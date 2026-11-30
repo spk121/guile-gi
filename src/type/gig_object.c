@@ -168,6 +168,22 @@ get_paramspec(const GObject *self, const char *prop)
     return g_object_class_find_property(oclass, prop);
 }
 
+// OBJ's property for PSPEC: PSPEC itself, or the property that OBJ's
+// class defines in place of an interface's or an ancestor's property
+// of the same name.  NULL if OBJ has neither.
+static GParamSpec *
+object_pspec(GObject *obj, GParamSpec *pspec)
+{
+    if (pspec == NULL)
+        return NULL;
+    GParamSpec *found = get_paramspec(obj, pspec->name);
+    if (found == pspec)
+        return found;
+    if (found != NULL && g_type_is_a(G_OBJECT_TYPE(obj), pspec->owner_type))
+        return found;
+    return NULL;
+}
+
 static SCM
 gig_i_scm_get_pspec(SCM self, SCM prop)
 {
@@ -204,8 +220,8 @@ gig_i_scm_get_property(SCM self, SCM property)
     SCM_ASSERT(SCM_IS_A_P(self, gig_object_type()), self, SCM_ARG1, "%get-property");
     SCM_ASSERT(SCM_IS_A_P(property, gig_paramspec_type()), property, SCM_ARG2, "%get-property");
     obj = gig_object_peek(self);
-    pspec = gig_paramspec_peek(property);
-    if (!pspec || pspec != get_paramspec(obj, pspec->name)) {
+    pspec = object_pspec(obj, gig_paramspec_peek(property));
+    if (!pspec) {
         scm_misc_error("%get-property",
                        "object of type ~A does not have a property ~A",
                        scm_list_2(SCM_CLASS_OF(self), property));
@@ -234,8 +250,8 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
     SCM_ASSERT(SCM_IS_A_P(property, gig_paramspec_type()), property, SCM_ARG2, "%set-property");
 
     obj = gig_object_peek(self);
-    pspec = gig_paramspec_peek(property);
-    if (!pspec || pspec != get_paramspec(obj, pspec->name)) {
+    pspec = object_pspec(obj, gig_paramspec_peek(property));
+    if (!pspec) {
         scm_misc_error("%set-property!",
                        "object of type ~A does not have a property ~A",
                        scm_list_2(SCM_CLASS_OF(self), property));

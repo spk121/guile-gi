@@ -625,4 +625,24 @@
   "made"
   (labeled:get-label (make <SchemeLabeled> #:label "made")))
 
+(test-equal "a Scheme type can define an interface property itself"
+  '("own default" "x")
+  (let* ((<Own> (register-type "SchemeLabeledOwn" <GObject>
+                               (list (param-spec-string "label" "label" "its own label"
+                                                        "own default"
+                                                        (list->param-flags '(readwrite))))
+                               '()
+                               #:interfaces (list <ExtraLabeled>)))
+         (obj (make <Own>))
+         (before (labeled:get-label obj)))
+    (set! (label obj) "x")
+    (list before (labeled:get-label obj))))
+
+(test-error "a property of another type"
+  #t
+  (let ((p (param-spec-string "label" "label" "a label" "x"
+                              (list->param-flags '(readwrite)))))
+    (register-type "SchemeLabeledOther" <GObject> (list p) '())
+    (p (make <SchemeLabeled>))))
+
 (test-end "extra")
