@@ -699,23 +699,32 @@
     (gc) (gc)
     (procedure? (guardian))))
 
-(test-assert "signal handlers are collected with their objects"
-  (let ((guardian (make-guardian)))
+;; The emitters are released by finalizers, which run in their own
+;; thread after a collection, and only then can the handlers be
+;; collected.  If this fails, the log says how many of each were.
+(define (collect-emitters-and-handlers)
+  (let ((handlers (make-guardian))
+        (emitters (make-guardian)))
     (do ((i 0 (1+ i))) ((= i 100))
-      (let ((handler (lambda (self) (values #t i))))
-        (guardian handler)
-        (connect (emitter:new) out handler)))
-    ;; The emitters are released by finalizers, which run in their own
-    ;; thread after a collection, and only then can the handlers be
-    ;; collected.
-    (let loop ((collected 0) (tries 0))
+      (let ((handler (lambda (self) (values #t i)))
+            (emitter (emitter:new)))
+        (handlers handler)
+        (emitters emitter)
+        (connect emitter out handler)))
+    (define (drain guardian n)
+      (if (guardian) (drain guardian (1+ n)) n))
+    (let loop ((n-emitters 0) (n-handlers 0) (tries 0))
       (gc)
-      (let count ((n collected))
-        (if (guardian)
-            (count (1+ n))
-            (cond ((> n 50) #t)
-                  ((= tries 50) #f)
-                  (else (usleep 20000) (loop n (1+ tries)))))))))
+      (let ((n-emitters (drain emitters n-emitters))
+            (n-handlers (drain handlers n-handlers)))
+        (if (or (> n-handlers 50) (= tries 50))
+            (list n-emitters n-handlers tries)
+            (begin (usleep 20000) (loop n-emitters n-handlers (1+ tries))))))))
+
+(test-assert "signal handlers are collected with their objects"
+  (let ((result (collect-emitters-and-handlers)))
+    (format #t "emitters collected, handlers collected, tries: ~a~%" result)
+    (> (cadr result) 50)))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
