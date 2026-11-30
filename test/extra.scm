@@ -555,4 +555,10 @@
   (let ((cb (return-callback)))
     (map (lambda (i) (gc) (cb i)) '(1 2 3))))
 
+(test-equal "a bytevector for an array C takes is copied"
+  '(10 #vu8(1 2 3 4))
+  (let* ((bv (u8-list->bytevector '(1 2 3 4)))
+         (sum (uint8-array-container-in bv)))
+    (list sum bv)))
+
 (test-end "extra")

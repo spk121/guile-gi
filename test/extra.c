@@ -1149,3 +1149,20 @@ extra_ghashtable_counted_full_return (void)
     g_hash_table_insert (h, "x", extra_counted_new (3));
     return h;
 }
+
+/**
+ * extra_uint8_array_container_in:
+ * @bytes: (array length=n) (transfer container): which it frees
+ * @n: the number of bytes
+ *
+ * Returns: their sum
+ */
+guint
+extra_uint8_array_container_in (guint8 *bytes, gsize n)
+{
+    guint sum = 0;
+    for (gsize i = 0; i < n; i++)
+        sum += bytes[i];
+    g_free (bytes);
+    return sum;
+}

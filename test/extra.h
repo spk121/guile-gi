@@ -511,4 +511,8 @@ _GI_TEST_EXTERN
 GHashTable *
 extra_ghashtable_counted_full_return (void);
 
+_GI_TEST_EXTERN
+guint
+extra_uint8_array_container_in (guint8 *bytes, gsize n);
+
 #endif /* _EXTRA_H_ */
