@@ -253,6 +253,14 @@
     (list (param-spec:get-name pspec)
           (param-spec:get-name (value-passthrough (get-gtype <GParam>) pspec)))))
 
+(test-error "transform to a type that can't be a GValue"
+  ;; It was passed to g_value_init (a GLib critical) and then
+  ;; transformed to anyway.
+  #t
+  (let ((value (make <GValue>)))
+    (set! (value G_TYPE_INT) 5)
+    (transform value G_TYPE_NONE)))
+
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
   ;; unset.  (Not test-equal, which passes when an expected #f is

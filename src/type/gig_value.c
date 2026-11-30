@@ -643,8 +643,11 @@ SCM
 gig_value_transform(SCM val, SCM type)
 {
     GValue *old_val = gig_type_peek_typed_object(val, gig_value_type());
+    GType new_type = scm_to_gtype_full(type, "transform", SCM_ARG2);
+    SCM_ASSERT_TYPE(G_TYPE_IS_VALUE_TYPE(new_type), type, SCM_ARG2, "transform",
+                    "GType that can be stored in a GValue");
     GValue *new_val = g_new0(GValue, 1);
-    g_value_init(new_val, scm_to_gtype(type));
+    g_value_init(new_val, new_type);
     if (g_value_transform(old_val, new_val))
         return gig_type_transfer_object(G_TYPE_VALUE, new_val, GI_TRANSFER_EVERYTHING);
     else {
