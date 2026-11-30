@@ -487,4 +487,16 @@ _GI_TEST_EXTERN
 gint
 extra_ghashtable_counted_kept_value (const gchar *key);
 
+_GI_TEST_EXTERN
+void
+extra_ghashtable_variant_keep (GHashTable *h);
+
+_GI_TEST_EXTERN
+gint
+extra_ghashtable_variant_kept_value (const gchar *key);
+
+_GI_TEST_EXTERN
+gint
+extra_variant_full_in (GVariant *v);
+
 #endif /* _EXTRA_H_ */

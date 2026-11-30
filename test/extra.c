@@ -1051,3 +1051,50 @@ extra_ghashtable_counted_kept_value (const gchar *key)
     counted = g_hash_table_lookup (kept_table, key);
     return counted ? counted->value : -1;
 }
+
+static GHashTable *kept_variants = NULL;
+
+/**
+ * extra_ghashtable_variant_keep:
+ * @h: (element-type utf8 GVariant) (transfer full): kept until the
+ *   next call
+ */
+void
+extra_ghashtable_variant_keep (GHashTable *h)
+{
+    if (kept_variants != NULL)
+        g_hash_table_unref (kept_variants);
+    kept_variants = h;
+}
+
+/**
+ * extra_ghashtable_variant_kept_value:
+ * @key: a key of the kept table
+ *
+ * Returns: its value, an int32 variant, or -1
+ */
+gint
+extra_ghashtable_variant_kept_value (const gchar *key)
+{
+    GVariant *v;
+    if (kept_variants == NULL)
+        return -1;
+    v = g_hash_table_lookup (kept_variants, key);
+    if (v == NULL || !g_variant_is_of_type (v, G_VARIANT_TYPE_INT32))
+        return -1;
+    return g_variant_get_int32 (v);
+}
+
+/**
+ * extra_variant_full_in:
+ * @v: (transfer full): an int32 variant, which it releases
+ *
+ * Returns: its value
+ */
+gint
+extra_variant_full_in (GVariant *v)
+{
+    gint n = g_variant_get_int32 (v);
+    g_variant_unref (v);
+    return n;
+}

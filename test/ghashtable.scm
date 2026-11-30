@@ -188,4 +188,24 @@
       (ghashtable-counted-keep (table (cons "y" (counted:new 9))))
       (list value (ghashtable-counted-kept-value "y")))))
 
+((@ (gi repository) load-by-name) "GLib" "Variant")
+
+(test-equal "variants in a table C keeps outlive their Scheme objects"
+  '(42 43)
+  (let ((keep (lambda (n)
+                (ghashtable-variant-keep (table (cons "x" (variant:new-int32 n))))
+                (gc) (gc)
+                ;; Reuse the memory of anything that was freed.
+                (for-each (lambda (i) (variant:new-int32 -1)) (iota 1000))
+                (ghashtable-variant-kept-value "x"))))
+    (list (keep 42) (keep 43))))
+
+(test-equal "a variant given to C is still usable"
+  '(5 5 5)
+  (let* ((v (variant:new-int32 5))
+         (n (variant-full-in v)))
+    (gc)
+    (for-each (lambda (i) (variant:new-int32 -1)) (iota 1000))
+    (list n (variant:get-int32 v) (variant-full-in v))))
+
 (test-end "ghashtable")

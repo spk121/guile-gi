@@ -785,6 +785,9 @@ scm_to_c_variant(S2C_ARG_DECL)
 {
     TRACE_S2C();
     arg->v_pointer = gig_type_peek_object(object);
+    // The receiver takes a reference; the Scheme object keeps its own.
+    if (meta->transfer == GI_TRANSFER_EVERYTHING && arg->v_pointer != NULL)
+        g_variant_ref(arg->v_pointer);
 }
 
 static void
@@ -1286,6 +1289,8 @@ hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
         return unref_if_object;
     if (hash_holds_boxed_copy(meta))
         return hash_boxed_free;
+    if (meta->gtype == G_TYPE_VARIANT)
+        return (GDestroyNotify)g_variant_unref;
     return NULL;
 }
 
