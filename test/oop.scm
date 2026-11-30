@@ -56,13 +56,19 @@
     (set! (test-param object) 200)
     (test-param object)))
 
-;; FIXME: value remains unchanged with a warning logged
-;;        maybe we should throw instead?
-(test-equal "set invalid value"
+(test-error "set invalid value"
+  #t
+  (set! (test-param object) -400))
+
+(test-equal "an invalid value leaves the property be"
   200
   (begin
-    (set! (test-param object) -400)
+    (false-if-exception (set! (test-param object) -400))
     (test-param object)))
+
+(test-error "make with an invalid value"
+  #t
+  (make <TestClass> #:test-param 1000))
 
 (test-equal "bind-property"
   -100
