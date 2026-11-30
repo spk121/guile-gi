@@ -544,3 +544,46 @@ extra_ghashtable_float_keys_in (GHashTable *h)
           && g_strcmp0 (g_hash_table_lookup (h, &a.key), "one and a half") == 0
           && g_strcmp0 (g_hash_table_lookup (h, &b.key), "minus") == 0);
 }
+
+/**
+ * extra_ghashtable_object_full_in:
+ * @h: (element-type utf8 GObject) (transfer full):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_object_full_in (GHashTable *h)
+{
+  guint n = g_hash_table_size (h);
+  g_hash_table_unref (h);
+  return n;
+}
+
+/**
+ * extra_ghashtable_object_none_in:
+ * @h: (element-type utf8 GObject) (transfer none):
+ *
+ * Returns: the number of entries in @h
+ */
+guint
+extra_ghashtable_object_none_in (GHashTable *h)
+{
+  return g_hash_table_size (h);
+}
+
+/**
+ * extra_ghashtable_object_return:
+ *
+ * Returns: (element-type utf8 GObject) (transfer container): a table
+ * whose value is an object it keeps
+ */
+GHashTable *
+extra_ghashtable_object_return (void)
+{
+  static GObject *object = NULL;
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  if (object == NULL)
+    object = g_object_new (G_TYPE_OBJECT, NULL);
+  g_hash_table_insert (h, (gpointer) "obj", object);
+  return h;
+}

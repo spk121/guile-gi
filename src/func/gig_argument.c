@@ -1007,12 +1007,25 @@ typedef enum _gig_hash_key_type
     GIG_HASH_POINTER
 } GigHashKeyType;
 
+// Whether a GHashTable stores keys or values of type META as
+// pointers to them.  Element types such as GObject aren't pointer
+// types in the typelib, but are stored as pointers all the same.
+static bool
+hash_stores_pointer(const GigTypeMeta *meta)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
+    return (meta->is_ptr || fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE
+            || fundamental == G_TYPE_BOXED || fundamental == G_TYPE_VARIANT
+            || fundamental == G_TYPE_PARAM || fundamental == G_TYPE_POINTER
+            || G_TYPE_IS_INSTANTIATABLE(fundamental));
+}
+
 // This procedure converts a GHashTable's key or value to a
 // GIArgument.
 static void
 c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
 {
-    if (!meta->is_ptr) {
+    if (!hash_stores_pointer(meta)) {
         GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
         if (meta->gtype == G_TYPE_INT && meta->item_size <= 4) {
             // 4-byte INT types are packed into the pointer storage,
@@ -1162,7 +1175,7 @@ float_equal(const void *a, const void *b)
 static GigHashKeyType
 hash_storage(const GigTypeMeta *meta)
 {
-    if (meta->is_ptr)
+    if (hash_stores_pointer(meta))
         return (meta->gtype == G_TYPE_STRING) ? GIG_HASH_STRING : GIG_HASH_POINTER;
 
     GType type = meta->gtype;

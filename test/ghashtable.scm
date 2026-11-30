@@ -9,7 +9,8 @@
 (test-begin "ghashtable")
 
 (use-typelibs (("Marshall" "1.0") #:renamer (protect* '(sizeof short int long size_t)))
-              ("Extra" "1.0"))
+              ("Extra" "1.0")
+              ("GObject" "2.0"))
 
 (define (contents table)
   ;; TABLE's entries, sorted, with enums and flags as symbols.
@@ -87,5 +88,15 @@
 (test-assert "float keys to C"
   ;; They were hashed and compared as doubles, which reads past them.
   (ghashtable-float-keys-in? (table '(1.5 . "one and a half") '(-2.25 . "minus"))))
+
+(test-assert "object values from C"
+  ;; Element types such as GObject aren't pointer types in the typelib,
+  ;; so they were left unconverted, and rejected going to C.
+  (let ((h (ghashtable-object-return)))
+    (is-a? (hash-ref h "obj") <GObject>)))
+
+(test-equal "object values to C"
+  1
+  (ghashtable-object-none-in (table (cons "x" (make <GObject>)))))
 
 (test-end "ghashtable")
