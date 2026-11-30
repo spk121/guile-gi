@@ -1219,6 +1219,63 @@ unref_if_object(void *p)
         g_object_unref(p);
 }
 
+// Whether keys or values of type META are boxed values, which a hash
+// table holds copies of.
+static bool
+hash_holds_boxed_copy(const GigTypeMeta *meta)
+{
+    GType t = meta->gtype;
+    return (G_TYPE_FUNDAMENTAL(t) == G_TYPE_BOXED && G_TYPE_IS_BOXED(t) && !G_TYPE_IS_ABSTRACT(t)
+            && t != G_TYPE_ARRAY && t != G_TYPE_PTR_ARRAY && t != G_TYPE_BYTE_ARRAY
+            && t != G_TYPE_HASH_TABLE);
+}
+
+// The boxed copies in hash tables that guile-gi made, and their types,
+// which the tables' destroy function needs.  A reference counted type
+// may give the same pointer for each copy.
+typedef struct
+{
+    GType type;
+    unsigned count;
+} HashBoxedCopy;
+
+static GMutex hash_boxed_lock;
+static GHashTable *hash_boxed_copies = NULL;
+
+static void *
+hash_boxed_copy(GType type, void *p)
+{
+    void *copy = g_boxed_copy(type, p);
+    g_mutex_lock(&hash_boxed_lock);
+    if (hash_boxed_copies == NULL)
+        hash_boxed_copies = g_hash_table_new_full(NULL, NULL, NULL, free);
+    HashBoxedCopy *entry = g_hash_table_lookup(hash_boxed_copies, copy);
+    if (entry == NULL) {
+        entry = xcalloc(1, sizeof(HashBoxedCopy));
+        entry->type = type;
+        g_hash_table_insert(hash_boxed_copies, copy, entry);
+    }
+    entry->count++;
+    g_mutex_unlock(&hash_boxed_lock);
+    return copy;
+}
+
+static void
+hash_boxed_free(void *copy)
+{
+    GType type = G_TYPE_INVALID;
+    g_mutex_lock(&hash_boxed_lock);
+    HashBoxedCopy *entry = hash_boxed_copies ? g_hash_table_lookup(hash_boxed_copies, copy) : NULL;
+    if (entry != NULL) {
+        type = entry->type;
+        if (--entry->count == 0)
+            g_hash_table_remove(hash_boxed_copies, copy);
+    }
+    g_mutex_unlock(&hash_boxed_lock);
+    if (type != G_TYPE_INVALID)
+        g_boxed_free(type, copy);
+}
+
 static GDestroyNotify
 hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
 {
@@ -1227,6 +1284,8 @@ hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
         return free;
     if (fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE)
         return unref_if_object;
+    if (hash_holds_boxed_copy(meta))
+        return hash_boxed_free;
     return NULL;
 }
 
@@ -1331,10 +1390,20 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
             for (int j = 0; j < 2; j++) {
                 size_t _size = GIG_ARRAY_SIZE_UNKNOWN;
                 GigTypeMeta _meta = meta->params[j];
-                _meta.transfer = GI_TRANSFER_EVERYTHING;
+                bool boxed = hash_holds_boxed_copy(&_meta);
+                if (boxed) {
+                    // Stored as pointers, though the typelib doesn't
+                    // say so, to copies that the table owns.
+                    _meta.is_ptr = true;
+                    _meta.transfer = GI_TRANSFER_NOTHING;
+                }
+                else
+                    _meta.transfer = GI_TRANSFER_EVERYTHING;
 
                 gig_argument_scm_to_c(subr, argpos, &_meta, keyval[j], must_free, &_keyval[j],
                                       &_size);
+                if (boxed && _keyval[j].v_pointer != NULL)
+                    _keyval[j].v_pointer = hash_boxed_copy(_meta.gtype, _keyval[j].v_pointer);
                 _keyval[j].v_pointer =
                     arg_to_c_hash_pointer(&_meta, ((j == 0) ? key_type : val_type), &_keyval[j]);
             }

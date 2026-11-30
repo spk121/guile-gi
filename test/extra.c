@@ -927,3 +927,127 @@ extra_object_array_full_in (GObject **objects, gsize n)
     g_free (objects);
     return count;
 }
+
+static gint counted_live = 0;
+
+G_DEFINE_BOXED_TYPE(ExtraCounted, extra_counted, extra_counted_copy, extra_counted_free)
+
+/**
+ * extra_counted_new:
+ * @value: its value
+ *
+ * Returns: (transfer full): a new #ExtraCounted
+ */
+ExtraCounted *
+extra_counted_new (gint value)
+{
+    ExtraCounted *counted = g_new (ExtraCounted, 1);
+    counted->value = value;
+    counted_live++;
+    return counted;
+}
+
+/**
+ * extra_counted_copy:
+ * @counted: an #ExtraCounted
+ *
+ * Returns: (transfer full): a copy of @counted
+ */
+ExtraCounted *
+extra_counted_copy (const ExtraCounted *counted)
+{
+    return extra_counted_new (counted->value);
+}
+
+/**
+ * extra_counted_free:
+ * @counted: an #ExtraCounted
+ */
+void
+extra_counted_free (ExtraCounted *counted)
+{
+    counted_live--;
+    g_free (counted);
+}
+
+/**
+ * extra_counted_live:
+ *
+ * Returns: how many #ExtraCounted exist
+ */
+gint
+extra_counted_live (void)
+{
+    return counted_live;
+}
+
+/**
+ * extra_ghashtable_counted_none_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer none):
+ *
+ * Returns: the number of entries in @h
+ */
+guint
+extra_ghashtable_counted_none_in (GHashTable *h)
+{
+    return g_hash_table_size (h);
+}
+
+/**
+ * extra_ghashtable_counted_container_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer container):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_counted_container_in (GHashTable *h)
+{
+    guint n = g_hash_table_size (h);
+    g_hash_table_unref (h);
+    return n;
+}
+
+/**
+ * extra_ghashtable_counted_full_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer full):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_counted_full_in (GHashTable *h)
+{
+    guint n = g_hash_table_size (h);
+    g_hash_table_unref (h);
+    return n;
+}
+
+static GHashTable *kept_table = NULL;
+
+/**
+ * extra_ghashtable_counted_keep:
+ * @h: (element-type utf8 ExtraCounted) (transfer full): kept until
+ *   the next call
+ */
+void
+extra_ghashtable_counted_keep (GHashTable *h)
+{
+    if (kept_table != NULL)
+        g_hash_table_unref (kept_table);
+    kept_table = h;
+}
+
+/**
+ * extra_ghashtable_counted_kept_value:
+ * @key: a key of the kept table
+ *
+ * Returns: its value's value, or -1
+ */
+gint
+extra_ghashtable_counted_kept_value (const gchar *key)
+{
+    ExtraCounted *counted;
+    if (kept_table == NULL)
+        return -1;
+    counted = g_hash_table_lookup (kept_table, key);
+    return counted ? counted->value : -1;
+}

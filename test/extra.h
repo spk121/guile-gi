@@ -433,4 +433,58 @@ _GI_TEST_EXTERN
 gsize
 extra_object_array_full_in (GObject **objects, gsize n);
 
+/* Boxed values in hash tables */
+
+/**
+ * ExtraCounted:
+ * @value: its value
+ *
+ * A boxed type that counts its live copies.
+ */
+typedef struct _ExtraCounted ExtraCounted;
+struct _ExtraCounted
+{
+    gint value;
+};
+
+_GI_TEST_EXTERN
+GType
+extra_counted_get_type (void) G_GNUC_CONST;
+
+_GI_TEST_EXTERN
+ExtraCounted *
+extra_counted_new (gint value);
+
+_GI_TEST_EXTERN
+ExtraCounted *
+extra_counted_copy (const ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+void
+extra_counted_free (ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+gint
+extra_counted_live (void);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_none_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_container_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_full_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+void
+extra_ghashtable_counted_keep (GHashTable *h);
+
+_GI_TEST_EXTERN
+gint
+extra_ghashtable_counted_kept_value (const gchar *key);
+
 #endif /* _EXTRA_H_ */
