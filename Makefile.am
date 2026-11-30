@@ -364,6 +364,9 @@ endif
 
 TEST_EXTENSIONS = .scm
 
+# Keep the log of a test that crashes, which make would delete.
+.PRECIOUS: $(TEST_LOGS)
+
 if HAVE_INTROSPECTION
 .gir.typelib:
 	$(INTROSPECTION_COMPILER) $< -o $@
