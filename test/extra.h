@@ -643,4 +643,18 @@ _GI_TEST_EXTERN
 GParamSpec **
 extra_param_array_return (gsize *n);
 
+/* Nullable arguments */
+
+_GI_TEST_EXTERN
+gboolean
+extra_nullable_labeled_in (ExtraLabeled *labeled);
+
+_GI_TEST_EXTERN
+gint
+extra_nullable_counted_in (ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+gint
+extra_counted_array_sum (ExtraCounted **counted, gsize n);
+
 #endif /* _EXTRA_H_ */

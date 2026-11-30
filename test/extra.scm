@@ -788,4 +788,36 @@
   #t
   (param-array-names (vector (int-spec "a") "b")))
 
+;;; Type checks of arguments that may be NULL
+
+(define (with-fatal-criticals thunk)
+  ;; A wrong argument used to be passed as NULL with a critical warning.
+  (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
+    (dynamic-wind (const #t) thunk (lambda () (log-set-always-fatal old)))))
+
+(test-equal "a nullable interface argument"
+  '(#t #f)
+  (list (nullable-labeled-in? #f) (nullable-labeled-in? (make <SchemeLabeled>))))
+
+(test-error "a nullable interface argument of another type"
+  'wrong-type-arg
+  (with-fatal-criticals (lambda () (nullable-labeled-in? (make <GObject>)))))
+
+(test-equal "a nullable boxed argument"
+  '(-1 5)
+  (list (nullable-counted-in #f) (nullable-counted-in (counted:new 5))))
+
+(test-error "a nullable boxed argument of another type"
+  'wrong-type-arg
+  (with-fatal-criticals (lambda () (nullable-counted-in (make <GObject>)))))
+
+(test-equal "an array of boxed values"
+  3
+  (counted-array-sum (vector (counted:new 1) (counted:new 2))))
+
+(test-error "an array of boxed values with something else in it"
+  'wrong-type-arg
+  (with-fatal-criticals
+   (lambda () (counted-array-sum (vector (counted:new 1) (make <GObject>))))))
+
 (test-end "extra")

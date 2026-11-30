@@ -312,8 +312,9 @@ scm_to_c_interface(S2C_ARG_DECL)
     if (meta->is_nullable && scm_is_false(object))
         arg->v_pointer = NULL;
     else {
-        arg->v_pointer = G_TYPE_CHECK_INSTANCE_CAST(gig_type_peek_object(object),
-                                                    meta->gtype, void);
+        if (!gig_type_check_typed_object(object, gig_type_get_scheme_type(meta->gtype)))
+            scm_wrong_type_arg_msg(subr, argpos, object, g_type_name(meta->gtype));
+        arg->v_pointer = gig_type_peek_object(object);
         // The receiver takes a reference; the Scheme object keeps its own.
         if (meta->transfer == GI_TRANSFER_EVERYTHING && G_IS_OBJECT(arg->v_pointer))
             g_object_ref(arg->v_pointer);
@@ -668,6 +669,8 @@ scm_to_c_boxed(S2C_ARG_DECL)
                        scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
 
     else {
+        if (!gig_type_check_typed_object(object, gig_type_get_scheme_type(t)))
+            scm_wrong_type_arg_msg(subr, argpos, object, g_type_name(t));
         arg->v_pointer = gig_type_peek_object(object);
         // The receiver, e.g. the caller of a callback that returns a
         // new GtkTreePath, frees what it is given; the Scheme object
@@ -1539,17 +1542,15 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             LATER_FREE_CONTAINER(arg->v_pointer);
             for (size_t i = 0; i < *size; i++) {
                 SCM elt = scm_c_vector_ref(object, i);
-                if ((fundamental_item_type == G_TYPE_OBJECT
-                     || fundamental_item_type == G_TYPE_INTERFACE)
-                    && !gig_type_check_typed_object(elt, scm_from_gtype(item_type)))
+                if (!gig_type_check_typed_object(elt, gig_type_get_scheme_type(item_type)))
                     scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
                 void *p = gig_type_peek_object(elt);
-                if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+                if (meta->transfer == GI_TRANSFER_EVERYTHING && p != NULL) {
                     if (fundamental_item_type == G_TYPE_BOXED) {
                         // The callee will release it with the type's
                         // free function, so copy it with the type's
                         // copy function.
-                        ((void **)(arg->v_pointer))[i] = p ? g_boxed_copy(item_type, p) : NULL;
+                        ((void **)(arg->v_pointer))[i] = g_boxed_copy(item_type, p);
                     }
                     else if (fundamental_item_type == G_TYPE_VARIANT) {
                         ((void **)(arg->v_pointer))[i] = p;
@@ -1575,7 +1576,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             // The structs are stored by value, so copying them into
             // the array is all that's needed.
             for (size_t i = 0; i < *size; i++) {
-                void *p = gig_type_peek_object(scm_c_vector_ref(object, i));
+                SCM elt = scm_c_vector_ref(object, i);
+                void *p = NULL;
+                if (gig_type_check_typed_object(elt, gig_type_get_scheme_type(item_type)))
+                    p = gig_type_peek_object(elt);
                 if (p == NULL)
                     scm_wrong_type_arg_msg(subr, argpos, object, "vector of structs");
                 memcpy((char *)(arg->v_pointer) + i * real_item_size, p, real_item_size);

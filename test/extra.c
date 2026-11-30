@@ -1489,3 +1489,43 @@ extra_param_array_return (gsize *n)
     *n = 2;
     return specs;
 }
+
+/**
+ * extra_nullable_labeled_in:
+ * @labeled: (nullable): an #ExtraLabeled, or %NULL
+ *
+ * Returns: whether @labeled is %NULL
+ */
+gboolean
+extra_nullable_labeled_in (ExtraLabeled *labeled)
+{
+    return labeled == NULL;
+}
+
+/**
+ * extra_nullable_counted_in:
+ * @counted: (nullable): an #ExtraCounted, or %NULL
+ *
+ * Returns: its value, or -1 for %NULL
+ */
+gint
+extra_nullable_counted_in (ExtraCounted *counted)
+{
+    return counted ? counted->value : -1;
+}
+
+/**
+ * extra_counted_array_sum:
+ * @counted: (array length=n): some #ExtraCounted
+ * @n: how many
+ *
+ * Returns: the sum of their values
+ */
+gint
+extra_counted_array_sum (ExtraCounted **counted, gsize n)
+{
+    gint sum = 0;
+    for (gsize i = 0; i < n; i++)
+        sum += counted[i]->value;
+    return sum;
+}
