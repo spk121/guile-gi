@@ -107,6 +107,16 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - Every error raised in a callback is reported, with a backtrace;
+   after the first, later ones went unreported until the call into C
+   returned, which for application:run is the end of the program.  One
+   raised again and again is reported once, with a count.
+ - A callback whose result is a boolean may return any value: every
+   value but #f is true, except the unspecified value, which is false.
+   Anything but #t or #f was an error.
+ - A callback that returns an interface, variant, param spec or
+   fundamental instance, such as a GtkTreeListModel's create function,
+   no longer prints a critical warning each time.
  - Arrays of GTypes from C, such as content-formats:get-gtypes returns,
    and arrays of param specs and of fundamental instances such as
    GskRenderNode, in either direction, are converted; guile-gi used to
