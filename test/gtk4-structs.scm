@@ -164,9 +164,8 @@
 
 ;;; Opaque structs
 
-(test-equal "opaque struct from a NULL pointer"
-  #f
-  (pointer->toplevel-size %null-pointer))
+(test-assert "opaque struct from a NULL pointer"
+  (not (pointer->toplevel-size %null-pointer)))
 
 (test-assert "opaque struct from a pointer"
   (is-a? (pointer->toplevel-size (make-pointer 1)) <GdkToplevelSize>))

@@ -13,14 +13,12 @@
   ;; free function.
   (member "2.0" (gir:enumerate-versions "GLib")))
 
-(test-equal "object-info-get-parent of a root class"
-  #f
-  (gir:object-info-get-parent object-info))
+(test-assert "object-info-get-parent of a root class"
+  (not (gir:object-info-get-parent object-info)))
 
-(test-equal "object-info-get-ref-function when there is none"
+(test-assert "object-info-get-ref-function when there is none"
   ;; Used to pass NULL to scm_from_utf8_string.
-  #f
-  (gir:object-info-get-ref-function object-info))
+  (not (gir:object-info-get-ref-function object-info)))
 
 (test-equal "callable-info-get-arg"
   ;; Was bound to callable-info-get-n-args.
@@ -73,10 +71,9 @@
          (eqv? (gir:field-info-get-size data)
                ((@@ (gi girepository) %field-info-get-size) data)))))
 
-(test-equal "namespace names may contain X"
+(test-assert "namespace names may contain X"
   ;; The character set of valid names spelled the alphabet "...WZYZ".
-  #f
-  (gir:is-registered? "GdkX11" "3.0"))
+  (not (gir:is-registered? "GdkX11" "3.0")))
 
 (let ((array-type
        ;; The first array argument of a GLib function; which functions

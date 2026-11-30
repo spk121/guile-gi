@@ -627,6 +627,20 @@ gig_type_transfer_object(GType type, void *ptr, GITransfer transfer)
     case GI_TRANSFER_CONTAINER:
     case GI_TRANSFER_EVERYTHING:
     default:
+        // A floating reference handed to us is ours: sink it, or a
+        // later ref_sink would sink it instead of taking a reference.
+        if (ptr != NULL && G_TYPE_FUNDAMENTAL(type) == G_TYPE_PARAM) {
+            // GParamSpec has no public is_floating; ref_sink doesn't
+            // add a reference to a floating spec.
+            GParamSpec *pspec = ptr;
+            unsigned count = pspec->ref_count;
+            g_param_spec_ref_sink(pspec);
+            if (pspec->ref_count != count)
+                g_param_spec_unref(pspec);
+        }
+        else if (ptr != NULL && G_TYPE_FUNDAMENTAL(type) == G_TYPE_OBJECT
+                 && g_object_is_floating(ptr))
+            g_object_ref_sink(ptr);
         pointer = scm_from_pointer(ptr, unref);
         break;
     }

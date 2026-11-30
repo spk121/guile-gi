@@ -101,8 +101,7 @@
   (test-equal "detail fired"
     #t detail-fired)
 
-  (test-equal "wrong detail not fired"
-    #f wrong-detail-fired))
+  (test-assert "wrong detail not fired" (not wrong-detail-fired)))
 
 (test-assert "blocked signal"
   (let ((blocked #t))

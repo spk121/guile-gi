@@ -501,10 +501,25 @@ callback_binding_inner(struct callback_binding_args *args)
     return (void *)1;
 }
 
-inline static void *
-callback_binding_inner_v(void *args)
+static SCM
+callback_binding_body(void *args)
 {
-    return callback_binding_inner(args);
+    callback_binding_inner(args);
+    return SCM_UNSPECIFIED;
+}
+
+// Calls the Scheme procedure.  An error it raises mustn't unwind through
+// the C code that called it, so it is caught, recorded and raised once
+// C returns to Scheme, and C gets a zero (FALSE or NULL) result.
+static void *
+callback_binding_catching(void *_args)
+{
+    struct callback_binding_args *args = _args;
+    if (gig_callerr_catch(args->gcb->name, callback_binding_body, args, NULL)) {
+        size_t size = args->cif->rtype->size;
+        memset(args->ret, 0, size > sizeof(ffi_arg) ? size : sizeof(ffi_arg));
+    }
+    return (void *)1;
 }
 
 static void
@@ -523,9 +538,9 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     // level catch.
 
     if (scm_is_true(scm_fluid_ref(gig_callback_thread_fluid)))
-        callback_binding_inner(&args);
+        callback_binding_catching(&args);
     else {
-        if (NULL == scm_with_guile(callback_binding_inner_v, &args))
+        if (NULL == scm_with_guile(callback_binding_catching, &args))
             scm_sad_quit();
     }
 }

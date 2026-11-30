@@ -125,6 +125,7 @@ guileextension_LTLIBRARIES = libguile-gi.la libguile-girepository.la
 #################
 
 libguile_gi_la_c_sources = \
+  src/core/callerr.c \
   src/core/keyval.c \
   src/core/logging.c \
   src/core/mem.c \
@@ -158,6 +159,7 @@ libguile_gi_la_c_sources = \
 
 libguile_gi_la_internal_headers = \
   src/core.h \
+  src/core/callerr.h \
   src/core/keyval.h \
   src/core/logging.h \
   src/core/mem.h \
@@ -513,6 +515,7 @@ TESTS = \
   test/task.scm \
   test/type.scm \
   test/signals.scm \
+  test/callback-errors.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

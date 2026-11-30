@@ -73,9 +73,20 @@ gig_value_from_scm(GValue *value, SCM obj)
 
     GType value_type = G_VALUE_TYPE(value);
 
+    // GType is a pointer type to GLib.
+    if (value_type == G_TYPE_GTYPE) {
+        if (!scm_is_unsigned_integer(obj, 0, SIZE_MAX) && !SCM_CLASSP(obj))
+            return GIG_VALUE_WRONG_TYPE;
+        g_value_set_gtype(value, scm_to_gtype(obj));
+        return 0;
+    }
+
     switch (G_TYPE_FUNDAMENTAL(value_type)) {
     case G_TYPE_CHAR:
     {
+        // A character or its code, as for function arguments.
+        if (scm_is_char(obj))
+            obj = scm_char_to_integer(obj);
         if (!scm_is_exact_integer(obj))
             return GIG_VALUE_WRONG_TYPE;
         if (!scm_is_signed_integer(obj, G_MININT8, G_MAXINT8))
@@ -86,6 +97,8 @@ gig_value_from_scm(GValue *value, SCM obj)
     }
     case G_TYPE_UCHAR:
     {
+        if (scm_is_char(obj))
+            obj = scm_char_to_integer(obj);
         if (!scm_is_exact_integer(obj))
             return GIG_VALUE_WRONG_TYPE;
         if (!scm_is_unsigned_integer(obj, 0, G_MAXUINT8))
@@ -174,6 +187,15 @@ gig_value_from_scm(GValue *value, SCM obj)
     {
         if (SCM_IS_A_P(obj, gig_enum_type()))
             g_value_set_enum(value, gig_enum_to_int(obj));
+        else if (scm_is_signed_integer(obj, G_MININT, G_MAXINT)) {
+            // One of the enum's values.
+            GEnumClass *klass = g_type_class_ref(value_type);
+            bool valid = g_enum_get_value(klass, scm_to_int(obj)) != NULL;
+            g_type_class_unref(klass);
+            if (!valid)
+                return GIG_VALUE_OUT_OF_RANGE;
+            g_value_set_enum(value, scm_to_int(obj));
+        }
         else if (scm_is_symbol(obj)) {
             SCM type = gig_type_get_scheme_type(value_type);
             obj = gig_symbol_to_enum(type, obj);
@@ -187,6 +209,8 @@ gig_value_from_scm(GValue *value, SCM obj)
     {
         if (SCM_IS_A_P(obj, gig_flags_type()))
             g_value_set_flags(value, gig_flags_to_uint(obj));
+        else if (scm_is_unsigned_integer(obj, 0, G_MAXUINT))
+            g_value_set_flags(value, scm_to_uint(obj));
         else if (scm_is_list(obj)) {
             SCM type = gig_type_get_scheme_type(value_type);
             obj = gig_list_to_flags(type, obj);
@@ -217,6 +241,10 @@ gig_value_from_scm(GValue *value, SCM obj)
     }
     case G_TYPE_STRING:
     {
+        if (scm_is_false(obj)) {
+            g_value_set_string(value, NULL);
+            return 0;
+        }
         if (!scm_is_string(obj))
             return GIG_VALUE_WRONG_TYPE;
         char *temp = scm_to_utf8_string(obj);
@@ -258,9 +286,32 @@ gig_value_from_scm(GValue *value, SCM obj)
                 return GIG_VALUE_WRONG_TYPE;
             return gig_value_from_scm(n_value, obj);
         }
-        else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING)) {
-            gig_critical("unhandled value type");
-            return GIG_VALUE_WRONG_TYPE;
+        else if (G_VALUE_HOLDS(value, G_TYPE_STRV) && scm_is_true(obj)) {
+            // A list or vector of strings.
+            SCM vec = scm_is_true(scm_list_p(obj)) ? scm_vector(obj) : obj;
+            if (!scm_is_vector(vec))
+                return GIG_VALUE_WRONG_TYPE;
+            size_t n = scm_c_vector_length(vec);
+            for (size_t i = 0; i < n; i++)
+                if (!scm_is_string(scm_c_vector_ref(vec, i)))
+                    return GIG_VALUE_WRONG_TYPE;
+            char **strv = g_new0(char *, n + 1);
+            for (size_t i = 0; i < n; i++) {
+                char *str = scm_to_utf8_string(scm_c_vector_ref(vec, i));
+                strv[i] = g_strdup(str);
+                free(str);
+            }
+            g_value_take_boxed(value, strv);
+            return 0;
+        }
+        else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING) && scm_is_true(obj)) {
+            if (!scm_is_string(obj))
+                return GIG_VALUE_WRONG_TYPE;
+            size_t len;
+            char *str = scm_to_utf8_stringn(obj, &len);
+            g_value_take_boxed(value, g_string_new_len(str, len));
+            free(str);
+            return 0;
         }
         else if (scm_is_false(obj))
             g_value_set_boxed(value, NULL);
@@ -274,6 +325,17 @@ gig_value_from_scm(GValue *value, SCM obj)
         }
         break;
     }
+
+    case G_TYPE_VARIANT:
+        if (scm_is_false(obj)) {
+            g_value_set_variant(value, NULL);
+            return 0;
+        }
+        if (gig_type_get_gtype_from_obj(obj) != G_TYPE_VARIANT)
+            return GIG_VALUE_WRONG_TYPE;
+        // g_value_set_variant takes its own reference.
+        g_value_set_variant(value, gig_type_peek_object(obj));
+        return 0;
 
     case G_TYPE_INTERFACE:
     case G_TYPE_OBJECT:
@@ -445,6 +507,16 @@ gig_value_to_scm_structured_type(const GValue *value, GType fundamental, bool co
                 return SCM_BOOL_F;
             return gig_value_as_scm(n_value, copy_boxed);
         }
+        else if (G_VALUE_HOLDS(value, G_TYPE_STRV)) {
+            char **strv = g_value_get_boxed(value);
+            if (strv == NULL)
+                return SCM_BOOL_F;
+            size_t n = g_strv_length(strv);
+            SCM vec = scm_c_make_vector(n, SCM_BOOL_F);
+            for (size_t i = 0; i < n; i++)
+                scm_c_vector_set_x(vec, i, scm_from_utf8_string(strv[i]));
+            return vec;
+        }
         else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING)) {
             GString *string = (GString *)g_value_get_boxed(value);
             if (string == NULL)
@@ -513,6 +585,10 @@ gig_value_as_scm(const GValue *value, bool copy_boxed)
     bool handled;
     GType fundamental = G_TYPE_FUNDAMENTAL(G_VALUE_TYPE(value));
 
+    // GType is a pointer type to GLib.
+    if (G_VALUE_HOLDS_GTYPE(value))
+        return scm_from_gtype(g_value_get_gtype(value));
+
 #if 0
     if (fundamental == G_TYPE_CHAR)
         return SCM_MAKE_CHAR(g_value_get_schar(value));
@@ -554,7 +630,9 @@ SCM
 gig_value_set_type(SCM where, SCM what)
 {
     GType type = scm_to_gtype(what);
-    SCM_ASSERT_TYPE(!G_TYPE_IS_ABSTRACT(type), what, SCM_ARG2, "%set-type!", "instantiable GType");
+    // Abstract types, such as GtkWidget, can be value types.
+    SCM_ASSERT_TYPE(G_TYPE_IS_VALUE_TYPE(type), what, SCM_ARG2, "%set-type!",
+                    "GType that can be stored in a GValue");
     GValue *value = gig_type_peek_typed_object(where, gig_value_type());
     g_value_unset(value);
     g_value_init(value, type);
@@ -565,8 +643,11 @@ SCM
 gig_value_transform(SCM val, SCM type)
 {
     GValue *old_val = gig_type_peek_typed_object(val, gig_value_type());
+    GType new_type = scm_to_gtype_full(type, "transform", SCM_ARG2);
+    SCM_ASSERT_TYPE(G_TYPE_IS_VALUE_TYPE(new_type), type, SCM_ARG2, "transform",
+                    "GType that can be stored in a GValue");
     GValue *new_val = g_new0(GValue, 1);
-    g_value_init(new_val, scm_to_gtype(type));
+    g_value_init(new_val, new_type);
     if (g_value_transform(old_val, new_val))
         return gig_type_transfer_object(G_TYPE_VALUE, new_val, GI_TRANSFER_EVERYTHING);
     else {

@@ -8,6 +8,15 @@
 
 (require "GLib" "2.0")
 (load-by-name "GLib" "MainLoop")
+(load-by-name "GLib" "Variant")
+(load-by-name "GLib" "strv_get_type")
+(load-by-name "GLib" "String")
+(require "GObject" "2.0")
+(require "Gio" "2.0")
+(for-each (lambda (name) (load-by-name "Gio" name))
+          '("InputStream" "MemoryInputStream" "FileType" "ApplicationFlags"))
+(for-each (lambda (name) (load-by-name "GObject" name))
+          '("ParamSpec" "param_spec_int" "ParamFlags" "type_from_name"))
 (test-begin "value")
 
 (define (value-passthrough type val)
@@ -153,6 +162,111 @@
   #t
   (value-passthrough <string> 'foo))
 
+(test-equal "getset variant"
+  ;; Variants weren't handled at all ("unhandled value type"), so e.g.
+  ;; GAction state properties couldn't be set.
+  5
+  (variant:get-int32 (value-passthrough (get-gtype <GVariant>) (variant:new-int32 5))))
+
+(test-assert "getset NULL variant"
+  (not (value-passthrough (get-gtype <GVariant>) #f)))
+
+(test-assert "getset value of an abstract type"
+  ;; GValues of abstract types, such as GInputStream or GtkWidget, which
+  ;; many properties have, were rejected.
+  (is-a? (value-passthrough (get-gtype <GInputStream>) (memory-input-stream:new))
+         <GMemoryInputStream>))
+
+(test-equal "getset param spec"
+  ;; GParamSpec is abstract, so its GValues were rejected.
+  "count"
+  (param-spec:get-name
+   (value-passthrough (get-gtype <GParam>)
+                      (param-spec-int "count" "Count" "A count" 0 10 0
+                                      (list->param-flags '(readable))))))
+
+(test-assert "getset NULL param spec"
+  (not (value-passthrough (get-gtype <GParam>) #f)))
+
+(test-equal "getset GType"
+  ;; GType values are pointer types to GLib, so they were rejected, and
+  ;; read back as pointers.
+  (list G_TYPE_INT G_TYPE_STRING)
+  (map (lambda (type)
+         (let ((result (value-passthrough (type-from-name "GType") type)))
+           (if (integer? result) result (get-gtype result))))
+       (list G_TYPE_INT <string>)))
+
+(test-equal "getset string array"
+  ;; G_TYPE_STRV GValues rejected lists and vectors of strings, and read
+  ;; back as an opaque object.
+  '(#("a" "b") #("c") #())
+  (list (value-passthrough (strv-get-type) #("a" "b"))
+        (value-passthrough (strv-get-type) '("c"))
+        (value-passthrough (strv-get-type) #())))
+
+(test-assert "getset NULL string array"
+  (not (value-passthrough (strv-get-type) #f)))
+
+(test-error "getset string array of non-strings"
+  #t
+  (value-passthrough (strv-get-type) #(1 2)))
+
+(test-equal "getset GString"
+  ;; Setting a GString GValue was "unhandled".
+  "abc"
+  (value-passthrough (get-gtype <GString>) "abc"))
+
+(test-equal "getset enum and flags as numbers"
+  ;; Symbols and lists of symbols worked, but numbers were rejected.
+  '(directory (is-service non-unique))
+  (list (enum->symbol (value-passthrough (get-gtype <GFileType>) 2))
+        (sort (flags->list (value-passthrough (get-gtype <GApplicationFlags>) 33))
+              (lambda (a b) (string<? (symbol->string a) (symbol->string b))))))
+
+(test-error "getset enum with a number that isn't one of its values"
+  #t
+  (value-passthrough (get-gtype <GFileType>) 1000))
+
+(test-equal "getset char and uchar as characters"
+  ;; Function arguments took characters, but these GValues didn't.
+  '(65 233)
+  (list (value-passthrough G_TYPE_CHAR #\A)
+        (value-passthrough G_TYPE_UCHAR #\xe9)))
+
+(test-error "getset char with a character out of range"
+  #t
+  (value-passthrough G_TYPE_CHAR #\xe9))
+
+(test-equal "floating param specs"
+  ;; A new param spec has a floating reference, which guile-gi took as
+  ;; its own without sinking; reading the spec back out of a GValue then
+  ;; sank it instead of taking another reference, so it was released
+  ;; twice.
+  '("count" "count")
+  (let* ((pspec (param-spec-int "count" "Count" "A count" 0 10 0
+                                (list->param-flags '(readable))))
+         (copies (map (lambda (i) (value-passthrough (get-gtype <GParam>) pspec))
+                      (iota 10))))
+    (set! copies #f)
+    (gc) (gc)
+    (list (param-spec:get-name pspec)
+          (param-spec:get-name (value-passthrough (get-gtype <GParam>) pspec)))))
+
+(test-error "transform to a type that can't be a GValue"
+  ;; It was passed to g_value_init (a GLib critical) and then
+  ;; transformed to anyway.
+  #t
+  (let ((value (make <GValue>)))
+    (set! (value G_TYPE_INT) 5)
+    (transform value G_TYPE_NONE)))
+
+(test-assert "getset NULL string"
+  ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
+  ;; unset.  (Not test-equal, which passes when an expected #f is
+  ;; instead an error.)
+  (not (value-passthrough <string> #f)))
+
 (let ((ptr (bytevector->pointer (u32vector 1 2 3))))
   (test-equal "getset pointer"
     ptr
@@ -273,14 +387,12 @@
     (set! (inner G_TYPE_INT) 42)
     (value-passthrough (get-gtype <GValue>) inner)))
 
-(test-equal "getset NULL nested GValue"
+(test-assert "getset NULL nested GValue"
   ;; Used to dereference NULL.
-  #f
-  (value-passthrough (get-gtype <GValue>) #f))
+  (not (value-passthrough (get-gtype <GValue>) #f)))
 
-(test-equal "get uninitialized nested GValue"
-  #f
-  (value-passthrough (get-gtype <GValue>) (make <GValue>)))
+(test-assert "get uninitialized nested GValue"
+  (not (value-passthrough (get-gtype <GValue>) (make <GValue>))))
 
 (test-equal "set into a nested GValue copies it"
   '(7 1)

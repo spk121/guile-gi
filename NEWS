@@ -1,6 +1,13 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - An error raised by a Scheme callback, virtual function override,
+   signal handler or accumulator no longer unwinds through the C code
+   that called it.  C gets a zero result and carries on, the error is
+   reported on the current error port, and it is raised when the call
+   into C returns: e.g. an error in a handler run by
+   application:run is raised when the application has finished, rather
+   than ending it.
  - A NULL object returned by C, or left in an output, where the typelib
    doesn't say it may be NULL is now #f; it used to raise an error.
  - A method, signal or property whose name is syntax in Guile no
@@ -74,6 +81,16 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - Scheme errors in callbacks no longer corrupt the C code they unwound
+   through: a failing g_list_store_sort comparison lost items, and a
+   failing signal handler or accumulator made a later emission crash.
+ - <GValue>s, property values and signal arguments: variants, GTypes,
+   string arrays, GStrings and NULL strings convert both ways; values of
+   abstract types (GtkWidget, GParamSpec) are allowed; enums and flags
+   accept numbers and chars accept characters; transform checks its
+   target type.
+ - Floating references handed over with transfer full (new param specs,
+   GInitiallyUnowned objects) are sunk, so they aren't released twice.
  - GHashTable arguments: keys and values that GLib stores in pointers
    (unsigned and 8-bit integers, booleans, unichars, enums, flags) are
    converted in both directions; objects and other pointer types can be

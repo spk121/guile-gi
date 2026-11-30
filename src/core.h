@@ -1,5 +1,6 @@
 #ifndef GI_CORE_H
 #define GI_CORE_H
+#include "core/callerr.h"
 #include "core/keyval.h"
 #include "core/logging.h"
 #include "core/mem.h"

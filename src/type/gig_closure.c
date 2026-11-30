@@ -43,9 +43,17 @@ _gig_closure_invalidate(void *data, GClosure *closure)
     }
 }
 
+struct marshal_args
+{
+    GClosure *closure;
+    GValue *ret;
+    unsigned n_params;
+    const GValue *params;
+};
+
 static void
-_gig_closure_marshal(GClosure *closure, GValue *ret, unsigned n_params, const GValue *params,
-                     void *hint, void *marshal_data)
+_gig_closure_marshal_inner(GClosure *closure, GValue *ret, unsigned n_params,
+                           const GValue *params)
 {
     GigClosure *pc = (GigClosure *)closure;
     SCM args = scm_make_list(scm_from_uint(n_params), SCM_UNDEFINED);
@@ -104,6 +112,27 @@ _gig_closure_marshal(GClosure *closure, GValue *ret, unsigned n_params, const GV
         }
         scm_array_handle_release(&handle);
     }
+}
+
+static SCM
+marshal_body(void *data)
+{
+    struct marshal_args *args = data;
+    _gig_closure_marshal_inner(args->closure, args->ret, args->n_params, args->params);
+    return SCM_UNSPECIFIED;
+}
+
+// A handler's error mustn't unwind through the signal emission, which
+// would skip the other handlers and leave GLib's emission state behind:
+// it is raised once the call into C returns.
+static void
+_gig_closure_marshal(GClosure *closure, GValue *ret, unsigned n_params, const GValue *params,
+                     void *hint, void *marshal_data)
+{
+    struct marshal_args args = { closure, ret, n_params, params };
+    (void)hint;
+    (void)marshal_data;
+    gig_callerr_catch("signal handler", marshal_body, &args, NULL);
 }
 
 GClosure *
