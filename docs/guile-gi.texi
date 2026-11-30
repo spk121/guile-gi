@@ -1154,6 +1154,14 @@ of a different type. Other than that, they behave no different from
 @code{<GParam>}s -- in fact, they work by constructing a @code{<GParam>}
 and using their getters and setters.
 
+Getting a property that isn't readable, or setting one that isn't
+writable, is an error, and so is setting a construct-only property
+after the object is made: those can only be given to @code{make}, as
+keyword arguments such as @code{#:name}.  Setting a property, with
+@code{set!} or @code{make}, to a value its parameter specification
+doesn't allow, such as an integer outside its range, is an error too,
+and leaves the property as it was.  A unichar property is a character.
+
 @node Custom GObjects
 @subsection Defining new GObject classes
 @cindex GObjects

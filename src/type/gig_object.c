@@ -84,6 +84,32 @@ unset_value_array(void *data)
             g_value_unset(&arr->values[i]);
 }
 
+// A unichar property, which is read as a character, can be set with one.
+static bool
+set_unichar_property_value(GParamSpec *pspec, GValue *value, SCM svalue)
+{
+    if (!G_IS_PARAM_SPEC_UNICHAR(pspec) || !SCM_CHARP(svalue))
+        return false;
+    g_value_set_uint(value, SCM_CHAR(svalue));
+    return true;
+}
+
+// Whether VALUE is one that PSPEC allows.  GLib only warns about
+// setting a property to one it doesn't, and leaves the property be.
+static bool
+is_valid_property_value(GParamSpec *pspec, const GValue *value)
+{
+    if (pspec->flags & G_PARAM_LAX_VALIDATION)
+        return true;
+    GValue copy = G_VALUE_INIT;
+    g_value_init(&copy, G_VALUE_TYPE(value));
+    g_value_copy(value, &copy);
+    // Validating changes an invalid value into a valid one.
+    bool valid = !g_param_value_validate(pspec, &copy);
+    g_value_unset(&copy);
+    return valid;
+}
+
 static SCM
 gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
 {
@@ -132,11 +158,19 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
             if (!pspec) {
                 scm_misc_error(FUNC, "unknown object parameter ~S", scm_list_1(key));
             }
+            // GLib only warns.
+            else if (!(pspec->flags & G_PARAM_WRITABLE)) {
+                scm_misc_error(FUNC, "property ~A is not writable", scm_list_1(key));
+            }
             else {
                 GValue *value = &values[i];
                 g_value_init(value, G_PARAM_SPEC_VALUE_TYPE(pspec));
-                if (gig_value_from_scm(value, s_value))
+                if (!set_unichar_property_value(pspec, value, s_value)
+                    && gig_value_from_scm(value, s_value))
                     scm_misc_error(FUNC, "unable to convert parameter ~S", scm_list_1(s_value));
+                if (!is_valid_property_value(pspec, value))
+                    scm_misc_error(FUNC, "~S is not a valid value of ~A",
+                                   scm_list_2(s_value, key));
             }
         }
     }
@@ -259,9 +293,18 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
     if (!(pspec->flags & G_PARAM_WRITABLE)) {
         scm_misc_error("%set-property!", "property ~A is not writable", scm_list_1(property));
     }
+    // GLib only warns.
+    if (pspec->flags & G_PARAM_CONSTRUCT_ONLY)
+        scm_misc_error("%set-property!", "property ~A can only be set when the object is made",
+                       scm_list_1(property));
 
     g_value_init(&value, G_PARAM_SPEC_VALUE_TYPE(pspec));
-    gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);
+    if (!set_unichar_property_value(pspec, &value, svalue))
+        gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);
+    if (!is_valid_property_value(pspec, &value)) {
+        g_value_unset(&value);
+        scm_out_of_range("%set-property!", svalue);
+    }
     SCM callerr = gig_callerr_begin();
     g_object_set_property(obj, pspec->name, &value);
     g_value_unset(&value);

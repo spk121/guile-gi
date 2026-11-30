@@ -56,13 +56,19 @@
     (set! (test-param object) 200)
     (test-param object)))
 
-;; FIXME: value remains unchanged with a warning logged
-;;        maybe we should throw instead?
-(test-equal "set invalid value"
+(test-error "set invalid value"
+  #t
+  (set! (test-param object) -400))
+
+(test-equal "an invalid value leaves the property be"
   200
   (begin
-    (set! (test-param object) -400)
+    (false-if-exception (set! (test-param object) -400))
     (test-param object)))
+
+(test-error "make with an invalid value"
+  #t
+  (make <TestClass> #:test-param 1000))
 
 (test-equal "bind-property"
   -100
@@ -199,5 +205,53 @@
 
 (test-assert "a type name with the characters GLib allows"
   (register-type "_Test-Name+2" <GObject>))
+
+;;; Property flags
+
+(define construct-param
+  (param-spec-int "construct-param" "construct-param" "Set only when made"
+                  0 100 1 (list->param-flags '(readwrite construct-only))))
+
+(define <TestConstruct>
+  (register-type "TestConstruct" <GObject> (list construct-param) '()))
+
+(test-equal "a construct-only property, set when made"
+  7
+  (construct-param (make <TestConstruct> #:construct-param 7)))
+
+(test-error "a construct-only property, set after"
+  #t
+  (set! (construct-param (make <TestConstruct>)) 7))
+
+(test-equal "a construct-only property keeps its value"
+  7
+  (let ((obj (make <TestConstruct> #:construct-param 7)))
+    (false-if-exception (set! (construct-param obj) 8))
+    (construct-param obj)))
+
+(define read-only-param
+  (param-spec-int "read-only-param" "read-only-param" "Read only"
+                  0 100 1 (list->param-flags '(readable))))
+
+(define <TestReadOnly>
+  (register-type "TestReadOnly" <GObject> (list read-only-param) '()))
+
+(test-error "make with a read-only property"
+  #t
+  (make <TestReadOnly> #:read-only-param 7))
+
+(define unichar-param
+  (param-spec-unichar "unichar-param" "unichar-param" "A character" #\a
+                      (list->param-flags '(readwrite))))
+
+(define <TestUnichar>
+  (register-type "TestUnichar" <GObject> (list unichar-param) '()))
+
+(test-equal "a unichar property is a character"
+  '(#\a #\x3bb #\b)
+  (let ((obj (make <TestUnichar>)))
+    (list (unichar-param obj)
+          (begin (set! (unichar-param obj) #\x3bb) (unichar-param obj))
+          (unichar-param (make <TestUnichar> #:unichar-param #\b)))))
 
 (test-end "oop")
