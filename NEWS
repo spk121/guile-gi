@@ -1,6 +1,10 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - Setting a property to a value its param spec doesn't allow, such as
+   an int out of its range, setting a construct-only property after
+   construction, and giving make a read-only property, are errors.
+   GLib used to warn and carry on without setting the property.
  - Handlers of signals that a typelib describes get and return values
    the way callbacks do.  An array argument is a vector, without the
    argument that gives its length: the handler of GApplication's open
@@ -88,6 +92,7 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - A unichar property can be set with a character, as it is read.
  - Arrays of objects and interfaces from C, such as the files of
    GApplication's open signal, are converted to vectors; guile-gi used
    to exit.
