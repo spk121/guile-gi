@@ -53,6 +53,8 @@ struct _GigCallback
     // Whether this record is the user data of its own destroy notify,
     // which the procedure gets as NULL.
     bool is_user_data;
+    // Whether S_FUNC is protected from the garbage collector.
+    bool is_protected;
 };
 
 // The live callbacks for Scheme procedures, and those C is done with,
@@ -809,13 +811,28 @@ free_released(void)
     slist_free(&done, callback_free_v);
 }
 
+static void *
+unprotect_body(void *gcb)
+{
+    scm_gc_unprotect_object(((GigCallback *)gcb)->s_func);
+    return NULL;
+}
+
+// Its procedure can be collected at once: one that is still running is
+// on the stack.  The closure is freed later, by free_released.
 static void
 callback_release(GigCallback *gcb)
 {
     g_mutex_lock(&callback_lock);
-    if (list_remove(&callback_list, gcb))
+    bool released = list_remove(&callback_list, gcb);
+    if (released)
         slist_prepend(&released_list, gcb);
+    bool unprotect = released && gcb->is_protected;
+    gcb->is_protected = false;
     g_mutex_unlock(&callback_lock);
+    // C can be done with a callback in a thread that isn't in Guile mode.
+    if (unprotect)
+        scm_with_guile(unprotect_body, gcb);
 }
 
 void
@@ -892,6 +909,7 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
     GigCallback *gcb = gig_callback_new(name, cb_info, s_func);
     gcb->scope = scope;
     scm_gc_protect_object(s_func);
+    gcb->is_protected = true;
     g_mutex_lock(&callback_lock);
     slist_prepend(&callback_list, gcb);
     g_mutex_unlock(&callback_lock);
@@ -1099,10 +1117,9 @@ callback_free(GigCallback *gcb)
     if (gcb->name) {
         free(gcb->name);
         gcb->name = NULL;
-        // only Scheme callbacks have names and those callbacks need to
-        // be GC'd.
-        scm_gc_unprotect_object(gcb->s_func);
     }
+    if (gcb->is_protected)
+        scm_gc_unprotect_object(gcb->s_func);
 
     free(gcb);
 }

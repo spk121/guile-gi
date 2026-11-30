@@ -430,6 +430,15 @@
     (catch #t (lambda () (run-stored-callback 3)) (lambda _ #t))
     (not (is-registered-callback? proc))))
 
+(test-assert "a callback with async scope can be collected after its call"
+  (let ((guardian (make-guardian)))
+    (let ((proc (lambda (x) x)))
+      (guardian proc)
+      (store-async-callback proc))
+    (run-stored-callback 0)
+    (gc) (gc)
+    (procedure? (guardian))))
+
 (test-equal "callbacks with async scope survive collection"
   '(1 2 3)
   (map (lambda (i)
