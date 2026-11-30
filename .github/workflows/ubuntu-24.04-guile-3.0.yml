@@ -32,6 +32,17 @@ jobs:
         make check
         status=$?
         cat test-suite.log
+        # Show the whole log of each test that failed or crashed: one
+        # that crashed has no .trs file, and isn't in test-suite.log.
+        if [ $status != 0 ]; then
+          for log in test/*.log; do
+            trs="${log%.log}.trs"
+            if [ ! -f "$trs" ] || grep -qE '^:test-result: (FAIL|ERROR|XPASS)' "$trs"; then
+              echo "======== $log"
+              cat "$log"
+            fi
+          done
+        fi
         exit $status
       shell: bash {0}
     - name: make install
