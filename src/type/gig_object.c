@@ -30,6 +30,9 @@ typedef struct _GigUserObjectInitInfo
     GParamSpec **properties;
     size_t n_signals;
     GigSignalSpec **signals;
+    // The interfaces the type adds.
+    size_t n_interfaces;
+    GType *interfaces;
     // Virtual function overrides: closures to store at OFFSET in the
     // class or interface struct of STRUCT_TYPE.
     size_t n_overrides;
@@ -165,6 +168,22 @@ get_paramspec(const GObject *self, const char *prop)
     return g_object_class_find_property(oclass, prop);
 }
 
+// OBJ's property for PSPEC: PSPEC itself, or the property that OBJ's
+// class defines in place of an interface's or an ancestor's property
+// of the same name.  NULL if OBJ has neither.
+static GParamSpec *
+object_pspec(GObject *obj, GParamSpec *pspec)
+{
+    if (pspec == NULL)
+        return NULL;
+    GParamSpec *found = get_paramspec(obj, pspec->name);
+    if (found == pspec)
+        return found;
+    if (found != NULL && g_type_is_a(G_OBJECT_TYPE(obj), pspec->owner_type))
+        return found;
+    return NULL;
+}
+
 static SCM
 gig_i_scm_get_pspec(SCM self, SCM prop)
 {
@@ -201,8 +220,8 @@ gig_i_scm_get_property(SCM self, SCM property)
     SCM_ASSERT(SCM_IS_A_P(self, gig_object_type()), self, SCM_ARG1, "%get-property");
     SCM_ASSERT(SCM_IS_A_P(property, gig_paramspec_type()), property, SCM_ARG2, "%get-property");
     obj = gig_object_peek(self);
-    pspec = gig_paramspec_peek(property);
-    if (!pspec || pspec != get_paramspec(obj, pspec->name)) {
+    pspec = object_pspec(obj, gig_paramspec_peek(property));
+    if (!pspec) {
         scm_misc_error("%get-property",
                        "object of type ~A does not have a property ~A",
                        scm_list_2(SCM_CLASS_OF(self), property));
@@ -231,8 +250,8 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
     SCM_ASSERT(SCM_IS_A_P(property, gig_paramspec_type()), property, SCM_ARG2, "%set-property");
 
     obj = gig_object_peek(self);
-    pspec = gig_paramspec_peek(property);
-    if (!pspec || pspec != get_paramspec(obj, pspec->name)) {
+    pspec = object_pspec(obj, gig_paramspec_peek(property));
+    if (!pspec) {
         scm_misc_error("%set-property!",
                        "object of type ~A does not have a property ~A",
                        scm_list_2(SCM_CLASS_OF(self), property));
@@ -292,8 +311,10 @@ gig_user_object_find_property(GObject *object, GParamSpec *pspec)
     GigUserObjectProperties *props = g_object_get_qdata(object, gig_user_object_properties);
     if (props == NULL)
         return NULL;
+    // GObject passes an interface's property that the class overrides
+    // as the interface's GParamSpec.
     for (unsigned i = 0; i < props->n; i++)
-        if (props->pspecs[i] == pspec)
+        if (props->pspecs[i] == pspec || g_param_spec_get_redirect_target(props->pspecs[i]) == pspec)
             return &props->values[i];
     return NULL;
 }
@@ -340,6 +361,20 @@ gig_user_class_init(GObjectClass *_class, void *class_info)
 
     for (size_t i = 0; i < init_info->n_properties; i++)
         g_object_class_install_property(_class, i + 1, init_info->properties[i]);
+
+    // A class must have the properties of the interfaces it implements.
+    // Those it doesn't define itself are stored like its own.
+    unsigned id = init_info->n_properties + 1;
+    for (size_t i = 0; i < init_info->n_interfaces; i++) {
+        void *iface = g_type_default_interface_ref(init_info->interfaces[i]);
+        unsigned n;
+        GParamSpec **pspecs = g_object_interface_list_properties(iface, &n);
+        for (unsigned j = 0; j < n; j++)
+            if (g_object_class_find_property(_class, pspecs[j]->name) == NULL)
+                g_object_class_override_property(_class, id++, pspecs[j]->name);
+        g_free(pspecs);
+        g_type_default_interface_unref(iface);
+    }
 
     // Overrides of the virtual functions of the class and its
     // ancestors.  Subclasses inherit them with the rest of the class.
@@ -402,6 +437,8 @@ gig_user_object_define(const char *type_name,
     class_init_info->properties = properties;
     class_init_info->n_signals = n_signals;
     class_init_info->signals = signals;
+    class_init_info->n_interfaces = n_interfaces;
+    class_init_info->interfaces = xmemdup(interfaces, (n_interfaces + 1) * sizeof(GType));
     class_init_info->n_overrides = scm_c_length(overrides);
     class_init_info->overrides = xcalloc(class_init_info->n_overrides + 1,
                                          sizeof(*class_init_info->overrides));

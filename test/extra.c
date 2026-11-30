@@ -1222,3 +1222,27 @@ extra_store_async_callback_then_int (ExtraIntCallbackInt func, gint n)
     stored_callback = func;
     return n;
 }
+
+G_DEFINE_INTERFACE (ExtraLabeled, extra_labeled, G_TYPE_OBJECT)
+
+static void
+extra_labeled_default_init (ExtraLabeledInterface *iface)
+{
+    g_object_interface_install_property (iface,
+                                         g_param_spec_string ("label", "label", "its label",
+                                                              "none", G_PARAM_READWRITE));
+}
+
+/**
+ * extra_labeled_get_label:
+ * @self: an #ExtraLabeled
+ *
+ * Returns: (transfer full): its label, read with g_object_get()
+ */
+gchar *
+extra_labeled_get_label (ExtraLabeled *self)
+{
+    gchar *label = NULL;
+    g_object_get (self, "label", &label, NULL);
+    return label;
+}

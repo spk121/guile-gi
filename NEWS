@@ -81,6 +81,10 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - A type made with register-type that implements an interface with
+   properties, such as GtkOrientable, has them; GLib used to report
+   that the class didn't implement them.  When the type defines one of
+   them itself, the interface's accessor uses it.
  - The procedure that a C function pointer becomes in Scheme is freed,
    with its closure, once it is collected.
  - When an argument can't be converted, what the arguments before it

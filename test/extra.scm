@@ -605,4 +605,44 @@
            (registered (is-registered-callback? proc)))
       (list n registered (run-stored-callback 3) (is-registered-callback? proc)))))
 
+;;; Scheme types implementing an interface with a property
+
+(define <SchemeLabeled>
+  (register-type "SchemeLabeled" <GObject> '() '() #:interfaces (list <ExtraLabeled>)))
+
+(test-equal "an interface property of a Scheme type has its default"
+  '("none" "none")
+  (let ((obj (make <SchemeLabeled>)))
+    (list (label obj) (labeled:get-label obj))))
+
+(test-equal "an interface property of a Scheme type can be set"
+  '("set" "set")
+  (let ((obj (make <SchemeLabeled>)))
+    (set! (label obj) "set")
+    (list (label obj) (labeled:get-label obj))))
+
+(test-equal "an interface property of a Scheme type can be set by make"
+  "made"
+  (labeled:get-label (make <SchemeLabeled> #:label "made")))
+
+(test-equal "a Scheme type can define an interface property itself"
+  '("own default" "x")
+  (let* ((<Own> (register-type "SchemeLabeledOwn" <GObject>
+                               (list (param-spec-string "label" "label" "its own label"
+                                                        "own default"
+                                                        (list->param-flags '(readwrite))))
+                               '()
+                               #:interfaces (list <ExtraLabeled>)))
+         (obj (make <Own>))
+         (before (labeled:get-label obj)))
+    (set! (label obj) "x")
+    (list before (labeled:get-label obj))))
+
+(test-error "a property of another type"
+  #t
+  (let ((p (param-spec-string "label" "label" "a label" "x"
+                              (list->param-flags '(readwrite)))))
+    (register-type "SchemeLabeledOther" <GObject> (list p) '())
+    (p (make <SchemeLabeled>))))
+
 (test-end "extra")
