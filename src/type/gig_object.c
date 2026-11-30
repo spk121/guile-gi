@@ -696,12 +696,20 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
 
     obj = gig_object_peek(self);
 
-    signal_lookup("%emit", obj, signal, s_detail, &sigid, &query_info, &detail);
-
     if (SCM_UNBNDP(args))
         args = SCM_EOL;
-    if (!(query_info.signal_flags & G_SIGNAL_DETAILED || SCM_UNBNDP(s_detail)))
+
+    signal_lookup("%emit", obj, signal, s_detail, &sigid, &query_info, &detail);
+
+    // The first value after the object is the detail of a detailed
+    // signal, unless the signal's arguments need it, as when it is
+    // emitted without a detail.
+    bool is_detail = (query_info.signal_flags & G_SIGNAL_DETAILED)
+        && !(scm_c_length(args) + 1 == query_info.n_params);
+    if (!is_detail && !SCM_UNBNDP(s_detail)) {
         args = scm_cons(s_detail, args);
+        detail = 0;
+    }
 
     if (scm_c_length(args) != query_info.n_params)
         scm_misc_error("%emit", "~A: signal ~A has ~A params, but ~A were supplied",
