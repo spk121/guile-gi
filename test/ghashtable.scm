@@ -106,4 +106,11 @@
     (list (ghashtable-object-full-in (table (cons "x" obj)))
           (object:ref-count obj))))
 
+(test-equal "tables lent to C are freed"
+  ;; A table passed with transfer none was never freed.
+  '(1 1)
+  (let ((obj (make <GObject>)))
+    (list (ghashtable-object-none-in (table (cons "x" obj)))
+          (object:ref-count obj))))
+
 (test-end "ghashtable")

@@ -1301,10 +1301,13 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
             g_hash_table_insert(hash, _keyval[0].v_pointer, _keyval[1].v_pointer);
         }
     }
-    if (meta->transfer == GI_TRANSFER_NOTHING) {
-        // Later free the hash table
-        ;
-    }
+    // A function argument with transfer none is ours to free once the
+    // call, and the conversion of its outputs, is done: when the
+    // dynwind context of the call ends.  (A callback's return value,
+    // converted without a free list, must outlive the callback.)
+    if (meta->transfer == GI_TRANSFER_NOTHING && must_free != NULL)
+        scm_dynwind_unwind_handler((void (*)(void *))g_hash_table_unref, hash,
+                                   SCM_F_WIND_EXPLICITLY);
     arg->v_pointer = hash;
 }
 
