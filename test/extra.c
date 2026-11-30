@@ -1529,3 +1529,56 @@ extra_counted_array_sum (ExtraCounted **counted, gsize n)
         sum += counted[i]->value;
     return sum;
 }
+
+static ExtraIntCallbackIntData two_first = NULL, two_second = NULL;
+static gpointer two_data = NULL;
+static GDestroyNotify two_destroy = NULL;
+
+/**
+ * extra_store_two_notified_callbacks:
+ * @first: (scope notified) (closure data) (destroy destroy): a callback
+ * @second: (scope notified) (closure data) (destroy destroy): another
+ * @data: their user data
+ * @destroy: called once for both by
+ *   extra_release_two_notified_callbacks()
+ */
+void
+extra_store_two_notified_callbacks (ExtraIntCallbackIntData first, ExtraIntCallbackIntData second,
+                                    gpointer data, GDestroyNotify destroy)
+{
+    extra_release_two_notified_callbacks ();
+    two_first = first;
+    two_second = second;
+    two_data = data;
+    two_destroy = destroy;
+}
+
+/**
+ * extra_run_two_notified_callbacks:
+ * @x: their argument
+ * @first: (out): what the first returns
+ * @second: (out): what the second returns
+ */
+void
+extra_run_two_notified_callbacks (gint x, gint *first, gint *second)
+{
+    *first = two_first ? two_first (x, two_data) : -1;
+    *second = two_second ? two_second (x, two_data) : -1;
+}
+
+/**
+ * extra_release_two_notified_callbacks:
+ *
+ * Calls their destroy notify, once, and forgets them.
+ */
+void
+extra_release_two_notified_callbacks (void)
+{
+    GDestroyNotify destroy = two_destroy;
+    gpointer data = two_data;
+    two_first = two_second = NULL;
+    two_data = NULL;
+    two_destroy = NULL;
+    if (destroy != NULL)
+        destroy (data);
+}

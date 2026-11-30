@@ -33,10 +33,11 @@ const char dir_strings[GIG_ARG_DIRECTION_COUNT][9] = {
     [GIG_ARG_DIRECTION_OUTPUT] = "output"
 };
 
-const char tuple_strings[GIG_ARG_TUPLE_COUNT][11] = {
+const char tuple_strings[GIG_ARG_TUPLE_COUNT][14] = {
     [GIG_ARG_TUPLE_SINGLETON] = "singleton",
     [GIG_ARG_TUPLE_ARRAY] = "array",
-    [GIG_ARG_TUPLE_ARRAY_SIZE] = "array_size"
+    [GIG_ARG_TUPLE_ARRAY_SIZE] = "array_size",
+    [GIG_ARG_TUPLE_CALLBACK_DATA] = "callback_data"
 };
 
 const char presence_strings[GIG_ARG_PRESENCE_COUNT][9] = {
@@ -47,7 +48,8 @@ const char presence_strings[GIG_ARG_PRESENCE_COUNT][9] = {
 
 static GigArgMap *arg_map_allocate(size_t n);
 static void arg_map_apply_function_info(GigArgMap *amap, GIFunctionInfo *func_info);
-static void arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info);
+static void arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info,
+                                                bool hide_data);
 static void arg_map_compute_c_invoke_positions(GigArgMap *amap);
 static void arg_map_compute_s_call_positions(GigArgMap *amap);
 static void arg_map_entry_init(GigArgMapEntry *map);
@@ -59,9 +61,27 @@ arg_map_entry_init(GigArgMapEntry *entry)
     entry->name = xstrdup("(uninitialized)");
 }
 
-// Gather information on how to map Scheme arguments to C arguments.
+static GigArgMap *amap_new(const char *name, GICallableInfo *function_info, bool hide_data);
+
+// Gather information on how to map Scheme arguments to C arguments,
+// for a call from Scheme to C: guile-gi supplies the user data and
+// destroy notify of callback arguments.
 GigArgMap *
 gig_amap_new(const char *name, GICallableInfo *function_info)
+{
+    return amap_new(name, function_info, true);
+}
+
+// For a Scheme procedure that C calls, which gets every argument: it
+// needs the user data of a C callback it is given, to call it.
+GigArgMap *
+gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info)
+{
+    return amap_new(name, function_info, false);
+}
+
+static GigArgMap *
+amap_new(const char *name, GICallableInfo *function_info, bool hide_data)
 {
     GigArgMap *amap;
     size_t n;
@@ -75,7 +95,7 @@ gig_amap_new(const char *name, GICallableInfo *function_info)
         gig_amap_free(amap);
         return NULL;
     }
-    arg_map_determine_argument_presence(amap, function_info);
+    arg_map_determine_argument_presence(amap, function_info, hide_data);
     arg_map_compute_c_invoke_positions(amap);
     arg_map_compute_s_call_positions(amap);
     gig_amap_dump(name, amap);
@@ -144,8 +164,36 @@ arg_map_determine_array_length_index(GigArgMap *amap, GigArgMapEntry *entry, GIT
     }
 }
 
+// Whether ENTRY is an input callback.
+static bool
+is_callback_input(GigArgMapEntry *entry)
+{
+    return (entry->meta.is_in && !entry->meta.is_out && entry->meta.gtype == G_TYPE_POINTER
+            && entry->meta.pointer_type == GIG_DATA_CALLBACK);
+}
+
+// The user data and destroy notify of callback arguments aren't
+// arguments in Scheme: a procedure keeps its own data, and guile-gi
+// supplies them.
 static void
-arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info)
+arg_map_hide_callback_data(GigArgMap *amap)
+{
+    for (int i = 0; i < amap->len; i++) {
+        GigArgMapEntry *entry = &amap->pdata[i];
+        if (!is_callback_input(entry))
+            continue;
+        int data[2] = { entry->meta.closure, entry->meta.destroy };
+        for (int k = 0; k < 2; k++)
+            if (data[k] >= 0 && data[k] < amap->len && data[k] != i
+                && amap->pdata[data[k]].meta.is_in && !amap->pdata[data[k]].meta.is_out) {
+                amap->pdata[data[k]].tuple = GIG_ARG_TUPLE_CALLBACK_DATA;
+                amap->pdata[data[k]].presence = GIG_ARG_PRESENCE_IMPLICIT;
+            }
+    }
+}
+
+static void
+arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info, bool hide_data)
 {
     GigArgMapEntry *entry;
     bool opt_flag = true;
@@ -153,11 +201,17 @@ arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info)
 
     n = amap->len;
 
+    for (i = 0; i < n; i++)
+        amap->pdata[i].tuple = GIG_ARG_TUPLE_SINGLETON;
+    if (hide_data)
+        arg_map_hide_callback_data(amap);
+
     // may-be-null parameters at the end of the C call can be made
     // optional parameters in the gsubr call.
     for (i = n - 1; i >= 0; i--) {
         entry = &amap->pdata[i];
-        entry->tuple = GIG_ARG_TUPLE_SINGLETON;
+        if (entry->tuple == GIG_ARG_TUPLE_CALLBACK_DATA)
+            continue;
         if (entry->meta.is_in || (entry->meta.is_out && entry->meta.is_caller_allocates)) {
             if (opt_flag && entry->meta.is_nullable)
                 entry->presence = GIG_ARG_PRESENCE_OPTIONAL;
@@ -253,7 +307,8 @@ arg_map_compute_s_call_positions(GigArgMap *amap)
 
         // TODO: Why check entry->tuple instead of entry->presence?
         //       The latter appears to be buggy in some way.
-        if (entry->tuple == GIG_ARG_TUPLE_ARRAY_SIZE)
+        if (entry->tuple == GIG_ARG_TUPLE_ARRAY_SIZE
+            || entry->tuple == GIG_ARG_TUPLE_CALLBACK_DATA)
             continue;
 
         switch (entry->s_direction) {

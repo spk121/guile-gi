@@ -60,7 +60,7 @@
   '(misc-error #f 1)
   (let* ((calls 0)
          (context (main-context:default)))
-    (idle-add 0 (lambda (data) (set! calls (1+ calls)) (error "idle failed")) #f #f)
+    (idle-add 0 (lambda (data) (set! calls (1+ calls)) (error "idle failed")))
     (list (error-key (main-context:iteration? context #f))
           ;; The source was removed, as for a callback that returned #f.
           (main-context:iteration? context #f)

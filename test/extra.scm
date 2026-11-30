@@ -458,7 +458,7 @@
   '(#t 10 #f #f)
   (let* ((data 'unset)
          (proc (lambda (x d) (set! data d) (* 5 x))))
-    (store-notified-callback proc #f #f)
+    (store-notified-callback proc)
     (let* ((before (is-registered-callback? proc))
            (result (run-notified-callback 2)))
       (release-notified-callback)
@@ -472,17 +472,21 @@
       (release-notified-callback)
       (list result (is-registered-callback? proc)))))
 
-(test-equal "a callback with notified scope and the caller's own destroy notify"
-  '(7 #t 7 #t)
-  (let* ((data #f)
-         (destroyed #f)
-         (proc (lambda (x d) (set! data (pointer-address d)) x)))
-    (store-notified-callback proc (make-pointer 7)
-                             (lambda (d) (set! destroyed (pointer-address d))))
-    (run-notified-callback 0)
-    (release-notified-callback)
-    ;; Its closure is kept, since guile-gi can't tell when it is done.
-    (list data (is-registered-callback? proc) destroyed (procedure? proc))))
+(test-error "a callback's user data and destroy notify aren't arguments"
+  #t
+  (store-notified-callback (lambda (x d) x) #f #f))
+
+(test-equal "callbacks that share a destroy notify that may not be NULL"
+  '(#t #t 3 4 #f #f)
+  (let ((first (lambda (x d) (+ x 1)))
+        (second (lambda (x d) (+ x 2))))
+    (store-two-notified-callbacks first second)
+    (let* ((registered (list (is-registered-callback? first) (is-registered-callback? second)))
+           (results (call-with-values (lambda () (run-two-notified-callbacks 2)) list)))
+      (release-two-notified-callbacks)
+      (append registered
+              results
+              (list (is-registered-callback? first) (is-registered-callback? second))))))
 
 ;;; GLib arrays lent to C
 

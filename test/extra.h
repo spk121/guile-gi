@@ -657,4 +657,17 @@ _GI_TEST_EXTERN
 gint
 extra_counted_array_sum (ExtraCounted **counted, gsize n);
 
+_GI_TEST_EXTERN
+void
+extra_store_two_notified_callbacks (ExtraIntCallbackIntData first, ExtraIntCallbackIntData second,
+                                    gpointer data, GDestroyNotify destroy);
+
+_GI_TEST_EXTERN
+void
+extra_run_two_notified_callbacks (gint x, gint *first, gint *second);
+
+_GI_TEST_EXTERN
+void
+extra_release_two_notified_callbacks (void);
+
 #endif /* _EXTRA_H_ */

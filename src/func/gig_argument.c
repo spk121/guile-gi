@@ -543,6 +543,10 @@ scm_to_c_pointer(S2C_ARG_DECL)
             // Only a function call, which has a list of things to
             // free, ends.  Anything else may keep the callback.
             GIScopeType scope = (must_free != NULL) ? meta->scope : GI_SCOPE_TYPE_FOREVER;
+            // One with a destroy notify, which guile-gi supplies, is
+            // freed when C calls it, whatever its annotated scope.
+            if (must_free != NULL && meta->destroy >= 0)
+                scope = GI_SCOPE_TYPE_NOTIFIED;
             arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object, scope);
             if (scope == GI_SCOPE_TYPE_CALL)
                 scm_dynwind_unwind_handler(gig_callback_release, arg->v_pointer,

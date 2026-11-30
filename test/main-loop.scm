@@ -59,10 +59,8 @@
   (idle-add PRIORITY_DEFAULT
             (lambda _
               (if (= n-idle 5)
-                  #f
-                  (begin (set! n-idle (1+ n-idle)) #t)))
-            #f
-            on-idle-quit))
+                  (on-idle-quit)
+                  (begin (set! n-idle (1+ n-idle)) #t)))))
 
 (if (test-passed?)
     (set! %idle-counter (1+ %idle-counter))
@@ -73,10 +71,8 @@
                100
                (lambda _
                  (if (= n-timeout 5)
-                     #f
-                     (begin (set! n-timeout (1+ n-timeout)) #t)))
-               #f
-               on-idle-quit))
+                     (on-idle-quit)
+                     (begin (set! n-timeout (1+ n-timeout)) #t)))))
 
 (if (test-passed?)
     (set! %idle-counter (1+ %idle-counter))
@@ -110,9 +106,7 @@
                             ((flags-set? condition 'hup)
                              ;; close in-port on SIGHUP
                              (close in-port)
-                             #f)))
-                         #f
-                         (const #f)))))
+                             #f)))))))
 
 (test-assert "run mainloop"
   (begin
@@ -131,7 +125,7 @@
   (let* ((n 0)
          (proc (lambda _ (set! n (1+ n)) (< n 3)))
          (context (main-context:default)))
-    (idle-add PRIORITY_DEFAULT proc #f #f)
+    (idle-add PRIORITY_DEFAULT proc)
     (let ((before (is-registered-callback? proc)))
       (do ((i 0 (1+ i)))
           ((or (= i 100) (not (main-context:iteration? context #f)))))
@@ -159,8 +153,7 @@
                      (do ((i 0 (1+ i))) ((= i 100))
                        (make <Disposed>)))
                    (when (< ticks 10) (gc))
-                   (or (< ticks 60) (begin (main-loop:quit loop) #f)))
-                 #f #f)
+                   (or (< ticks 60) (begin (main-loop:quit loop) #f))))
     (main-loop:run loop)
     (and (> on-main 50) (= elsewhere 0))))
 
