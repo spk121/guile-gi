@@ -84,6 +84,9 @@ gig_value_from_scm(GValue *value, SCM obj)
     switch (G_TYPE_FUNDAMENTAL(value_type)) {
     case G_TYPE_CHAR:
     {
+        // A character or its code, as for function arguments.
+        if (scm_is_char(obj))
+            obj = scm_char_to_integer(obj);
         if (!scm_is_exact_integer(obj))
             return GIG_VALUE_WRONG_TYPE;
         if (!scm_is_signed_integer(obj, G_MININT8, G_MAXINT8))
@@ -94,6 +97,8 @@ gig_value_from_scm(GValue *value, SCM obj)
     }
     case G_TYPE_UCHAR:
     {
+        if (scm_is_char(obj))
+            obj = scm_char_to_integer(obj);
         if (!scm_is_exact_integer(obj))
             return GIG_VALUE_WRONG_TYPE;
         if (!scm_is_unsigned_integer(obj, 0, G_MAXUINT8))

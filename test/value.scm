@@ -228,6 +228,16 @@
   #t
   (value-passthrough (get-gtype <GFileType>) 1000))
 
+(test-equal "getset char and uchar as characters"
+  ;; Function arguments took characters, but these GValues didn't.
+  '(65 233)
+  (list (value-passthrough G_TYPE_CHAR #\A)
+        (value-passthrough G_TYPE_UCHAR #\xe9)))
+
+(test-error "getset char with a character out of range"
+  #t
+  (value-passthrough G_TYPE_CHAR #\xe9))
+
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
   ;; unset.  (Not test-equal, which passes when an expected #f is
