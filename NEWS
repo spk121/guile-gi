@@ -81,6 +81,13 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - register-type can override a virtual function of an interface that
+   the parent type implements, such as get-n-items for a subclass of
+   GListStore; the rest of the parent's implementation is kept.
+ - A virtual function's invoker given the interface itself, rather than
+   a class that implements it, raises an error; it used to crash.
+ - register-type raises an error for a type name that is taken or that
+   GLib refuses; the process used to abort.
  - A type made with register-type that implements an interface with
    properties, such as GtkOrientable, has them; GLib used to report
    that the class didn't implement them.  When the type defines one of

@@ -103,6 +103,82 @@
   #t
   (list-model:do-get-n-items <ActionList> (make <GObject>)))
 
+(test-error "invoker with the interface itself"
+  #t
+  (list-model:do-get-n-items <GListModel> action-list))
+
+;;; Overrides in subclasses
+
+(define log '())
+
+(define (logged thunk)
+  (set! log '())
+  (thunk)
+  (reverse log))
+
+(define <Base>
+  (register-type "VfuncBase" <GObject>
+                 #:vfuncs `((dispose . ,(lambda (self)
+                                          (set! log (cons 'base log))
+                                          (object:do-dispose <GObject> self))))))
+
+(define <Derived>
+  (register-type "VfuncDerived" <Base>
+                 #:vfuncs `((dispose . ,(lambda (self)
+                                          (set! log (cons 'derived log))
+                                          (object:do-dispose <Base> self))))))
+
+(define <Inheriting> (register-type "VfuncInheriting" <Derived>))
+
+(define <Replacing>
+  (register-type "VfuncReplacing" <Inheriting>
+                 #:vfuncs `((dispose . ,(lambda (self) (set! log (cons 'replacing log)))))))
+
+(test-equal "each class has its own override, or its parent's"
+  '((base) (derived base) (derived base) (replacing) (base))
+  (map (lambda (class) (logged (lambda () (object:run-dispose (make class)))))
+       (list <Base> <Derived> <Inheriting> <Replacing> <Base>)))
+
+(test-equal "invokers call the given class's implementation, inherited or not"
+  '((derived base) (derived base) (base) ())
+  (list (logged (lambda () (object:do-dispose <Inheriting> (make <Inheriting>))))
+        (logged (lambda () (object:do-dispose <Derived> (make <Replacing>))))
+        (logged (lambda () (object:do-dispose <Base> (make <Replacing>))))
+        (logged (lambda () (object:do-dispose <GObject> (make <Replacing>))))))
+
+(test-error "invoker with a subclass of the instance's class"
+  #t
+  (object:do-dispose <Derived> (make <Base>)))
+
+(define <Counted>
+  (register-type "VfuncCounted" <ActionList>
+                 #:vfuncs `((get-n-items . ,(lambda (self)
+                                              ;; Chain up, to the parent's override.
+                                              (* 10 (list-model:do-get-n-items <ActionList>
+                                                                               self)))))))
+
+(test-equal "a subclass overrides a virtual function of its parent's interface"
+  (list 30 (car actions) (length actions))
+  (let ((counted (make <Counted>)))
+    ;; The rest of the parent's implementation is inherited.
+    (list (list-model:get-n-items counted)
+          (list-model:get-item counted 0)
+          (list-model:get-n-items action-list))))
+
+(test-equal "subclasses of that subclass inherit its override"
+  30
+  (list-model:get-n-items (make (register-type "VfuncSubCounted" <Counted>))))
+
+(test-equal "a subclass of a GLib class overrides its interface's virtual function"
+  '(42 1 1)
+  (let* ((<Store> (register-type "VfuncStore" <GListStore>
+                                 #:vfuncs `((get-n-items . ,(lambda (self) 42)))))
+         (store (make <Store> #:item-type (get-gtype <GSimpleAction>))))
+    (list-store:append store (car actions))
+    (list (list-model:get-n-items store)
+          (list-model:do-get-n-items <GListStore> store)
+          (if (equal? (list-model:get-item store 0) (car actions)) 1 0))))
+
 ;;; GTK, when a display is available
 
 (define gtk?

@@ -85,6 +85,11 @@ vfunc_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args = scm_cddr(args);
 
     GType implementor = scm_to_gtype_full(s_implementor, gvf->name, SCM_ARG1);
+    // An interface has no implementation of its own to call.
+    if (G_TYPE_IS_INTERFACE(implementor))
+        scm_misc_error(gvf->name, "~A is an interface, not a class that implements ~A",
+                       scm_list_2(s_implementor,
+                                  scm_from_utf8_string(g_type_name(gvf->container))));
     if (!g_type_is_a(implementor, gvf->container))
         scm_misc_error(gvf->name, "~A is not a ~A",
                        scm_list_2(s_implementor,
@@ -196,8 +201,22 @@ vfunc_name(SCM key, const char *subr)
     return name;
 }
 
-// The virtual function NAME of PARENT or an ancestor, or of one of
-// INTERFACES (a vector of GTypes).  Returns a new reference, or NULL.
+static GIVFuncInfo *
+find_interface_vfunc(GType iface, const char *name)
+{
+    GIBaseInfo *info = g_irepository_find_by_gtype(NULL, iface);
+    GIVFuncInfo *vf = NULL;
+    if (info != NULL && GI_IS_INTERFACE_INFO(info))
+        vf = g_interface_info_find_vfunc(info, name);
+    if (info != NULL)
+        g_base_info_unref(info);
+    return vf;
+}
+
+// The virtual function NAME of PARENT or an ancestor, of one of
+// INTERFACES (a vector of GTypes), or of an interface that PARENT
+// implements, which the new type then implements again.  Returns a new
+// reference, or NULL.
 static GIVFuncInfo *
 find_vfunc(GType parent, GType *interfaces, size_t n_interfaces, const char *name)
 {
@@ -213,16 +232,17 @@ find_vfunc(GType parent, GType *interfaces, size_t n_interfaces, const char *nam
             return vf;
     }
     for (size_t i = 0; i < n_interfaces; i++) {
-        GIBaseInfo *info = g_irepository_find_by_gtype(NULL, interfaces[i]);
-        GIVFuncInfo *vf = NULL;
-        if (info != NULL && GI_IS_INTERFACE_INFO(info))
-            vf = g_interface_info_find_vfunc(info, name);
-        if (info != NULL)
-            g_base_info_unref(info);
+        GIVFuncInfo *vf = find_interface_vfunc(interfaces[i], name);
         if (vf != NULL)
             return vf;
     }
-    return NULL;
+    unsigned n;
+    GType *inherited = g_type_interfaces(parent, &n);
+    GIVFuncInfo *vf = NULL;
+    for (unsigned i = 0; i < n && vf == NULL; i++)
+        vf = find_interface_vfunc(inherited[i], name);
+    g_free(inherited);
+    return vf;
 }
 
 // The offset of virtual function VF's slot in its container's class

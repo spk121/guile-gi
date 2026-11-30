@@ -464,8 +464,24 @@ gig_user_object_define(const char *type_name,
     for (size_t i = 0; i < n_interfaces; i++)
         g_type_add_interface_static(new_type, interfaces[i], &iface_info);
 
+    // An override of a virtual function of an interface that the parent
+    // implements: the new type implements the interface again, starting
+    // from the parent's implementation, which GLib copies.
+    for (size_t i = 0; i < class_init_info->n_overrides; i++) {
+        GType iface = class_init_info->overrides[i].struct_type;
+        bool added = !G_TYPE_IS_INTERFACE(iface);
+        for (size_t j = 0; j < n_interfaces && !added; j++)
+            added = (interfaces[j] == iface);
+        for (size_t j = 0; j < i && !added; j++)
+            added = (class_init_info->overrides[j].struct_type == iface);
+        if (!added)
+            g_type_add_interface_static(new_type, iface, &iface_info);
+    }
+
     return new_type;
 }
+
+static bool is_valid_type_name(const char *name);
 
 static SCM
 gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM s_signals,
@@ -483,6 +499,16 @@ gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM 
                "%define-type");
 
     type_name = scm_to_utf8_string(s_type_name);
+    bool valid = is_valid_type_name(type_name);
+    bool exists = valid && g_type_from_name(type_name) != 0;
+    if (!valid || exists) {
+        free(type_name);
+        scm_misc_error("%define-type",
+                       exists ? "a type named ~S already exists"
+                       : "~S is not a valid type name: it needs at least three letters, digits "
+                       "or characters -_+, and must start with a letter or _",
+                       scm_list_1(s_type_name));
+    }
 
     parent_type = scm_to_gtype(s_parent_type);
 
@@ -577,6 +603,19 @@ gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM 
     free(type_name);
     gig_type_define(new_type);
     return gig_type_get_scheme_type(new_type);
+}
+
+// Whether GLib can register a type named NAME: it only warns, and
+// returns no type, when it can't.
+static bool
+is_valid_type_name(const char *name)
+{
+    if (strlen(name) < 3 || !(g_ascii_isalpha(name[0]) || name[0] == '_'))
+        return false;
+    for (const char *p = name + 1; *p; p++)
+        if (!(g_ascii_isalnum(*p) || strchr("-_+", *p)))
+            return false;
+    return true;
 }
 
 static void

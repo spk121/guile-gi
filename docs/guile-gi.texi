@@ -1186,8 +1186,11 @@ Signals}.
 @var{overrides} is a list of pairs @code{(@var{name} . @var{procedure})}
 that override virtual functions.  @var{name} is a symbol or string,
 such as @code{snapshot} or @code{size-allocate}, naming a virtual
-function of @var{parent-type}, one of its ancestors, or one of
-@var{interfaces}.  @var{procedure} takes the instance and then the
+function of @var{parent-type}, one of its ancestors, one of
+@var{interfaces}, or an interface that @var{parent-type} implements.
+Overriding a virtual function of such an interface implements the
+interface again, keeping the parent's implementation of the rest of
+it.  @var{procedure} takes the instance and then the
 virtual function's arguments, and returns its return value and output
 arguments, as multiple values if there are several.  An output argument
 that the caller allocates, such as the @code{GtkTreeIter} of
