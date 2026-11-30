@@ -58,4 +58,30 @@
   '(("loud" . (bold underline)) ("plain" . ()))
   (contents (ghashtable-flags-return)))
 
+(define (table . entries)
+  (let ((h (make-hash-table)))
+    (for-each (lambda (e) (hash-set! h (car e) (cdr e))) entries)
+    h))
+
+(test-assert "unsigned keys and values to C"
+  ;; They used to be packed as signed integers, so keys didn't match
+  ;; and small values came out negative.
+  (ghashtable-uint-in? (table '(1 . 3000000000) '(3000000000 . 2))))
+
+(test-assert "small integer keys and values to C"
+  (ghashtable-small-ints-in? (table '(-5 . 200) '(100 . 7))))
+
+(test-assert "boolean values to C"
+  ;; Booleans, enums and flags were rejected as unsupported.
+  (ghashtable-boolean-in? (table '("yes" . #t) '("no" . #f))))
+
+(test-assert "enum keys and flags values to C"
+  (ghashtable-enum-flags-in?
+   (table (cons (symbol->color 'blue) "sky"))
+   (table (cons "loud" (list->style '(bold underline))))))
+
+(test-assert "64-bit unsigned keys to C"
+  ;; They used to be treated as pointers.
+  (ghashtable-uint64-keys-in? (table (cons (expt 2 40) "big"))))
+
 (test-end "ghashtable")

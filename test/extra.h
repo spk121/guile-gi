@@ -295,4 +295,24 @@ _GI_TEST_EXTERN
 GHashTable *
 extra_ghashtable_flags_return (void);
 
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_uint_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_small_ints_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_boolean_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_enum_flags_in (GHashTable *colors, GHashTable *styles);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_uint64_keys_in (GHashTable *h);
+
 #endif /* _EXTRA_H_ */

@@ -452,3 +452,77 @@ extra_ghashtable_flags_return (void)
   g_hash_table_insert (h, (gpointer) "plain", GUINT_TO_POINTER (0));
   return h;
 }
+
+/**
+ * extra_ghashtable_uint_in:
+ * @h: (element-type guint guint) (transfer none):
+ *
+ * Returns: whether @h is {1: 3000000000, 3000000000: 2}
+ */
+gboolean
+extra_ghashtable_uint_in (GHashTable *h)
+{
+  return (g_hash_table_size (h) == 2
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GUINT_TO_POINTER (1))) == 3000000000u
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GUINT_TO_POINTER (3000000000u))) == 2);
+}
+
+/**
+ * extra_ghashtable_small_ints_in:
+ * @h: (element-type gint8 guint8) (transfer none):
+ *
+ * Returns: whether @h is {-5: 200, 100: 7}
+ */
+gboolean
+extra_ghashtable_small_ints_in (GHashTable *h)
+{
+  return (g_hash_table_size (h) == 2
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GINT_TO_POINTER (-5))) == 200
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GINT_TO_POINTER (100))) == 7);
+}
+
+/**
+ * extra_ghashtable_boolean_in:
+ * @h: (element-type utf8 gboolean) (transfer none):
+ *
+ * Returns: whether @h is {"yes": TRUE, "no": FALSE}
+ */
+gboolean
+extra_ghashtable_boolean_in (GHashTable *h)
+{
+  gpointer value;
+  return (g_hash_table_size (h) == 2
+          && g_hash_table_lookup_extended (h, "no", NULL, &value) && value == GINT_TO_POINTER (FALSE)
+          && GPOINTER_TO_INT (g_hash_table_lookup (h, "yes")) == TRUE);
+}
+
+/**
+ * extra_ghashtable_enum_flags_in:
+ * @colors: (element-type ExtraColor utf8) (transfer none):
+ * @styles: (element-type utf8 ExtraStyle) (transfer none):
+ *
+ * Returns: whether @colors is {BLUE: "sky"} and @styles is {"loud": BOLD|UNDERLINE}
+ */
+gboolean
+extra_ghashtable_enum_flags_in (GHashTable *colors, GHashTable *styles)
+{
+  return (g_hash_table_size (colors) == 1
+          && g_strcmp0 (g_hash_table_lookup (colors, GINT_TO_POINTER (EXTRA_COLOR_BLUE)), "sky") == 0
+          && g_hash_table_size (styles) == 1
+          && GPOINTER_TO_UINT (g_hash_table_lookup (styles, "loud"))
+             == (EXTRA_STYLE_BOLD | EXTRA_STYLE_UNDERLINE));
+}
+
+/**
+ * extra_ghashtable_uint64_keys_in:
+ * @h: (element-type guint64 utf8) (transfer none):
+ *
+ * Returns: whether @h is {2^40: "big"}, with keys stored by reference
+ */
+gboolean
+extra_ghashtable_uint64_keys_in (GHashTable *h)
+{
+  guint64 key = G_GUINT64_CONSTANT (1) << 40;
+  return (g_hash_table_size (h) == 1
+          && g_strcmp0 (g_hash_table_lookup (h, &key), "big") == 0);
+}

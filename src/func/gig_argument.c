@@ -999,8 +999,9 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
 typedef enum _gig_hash_key_type
 {
     GIG_HASH_INVALID,
-    GIG_HASH_INT,
-    GIG_HASH_INT64,
+    GIG_HASH_INT,               // signed, stored in the pointer
+    GIG_HASH_UINT,              // unsigned, stored in the pointer
+    GIG_HASH_INT64,             // 64-bit, stored by reference
     GIG_HASH_REAL,
     GIG_HASH_STRING,
     GIG_HASH_POINTER
@@ -1073,15 +1074,37 @@ c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
 static void *
 arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *arg)
 {
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
     if (key_type == GIG_HASH_INT) {
         // GHashTables apparently expect that negative integers have
         // intptr_t sign extension.
-        if (meta->item_size == 1)
+        if (meta->gtype == G_TYPE_CHAR)
+            return GINT_TO_POINTER(arg->v_int8);
+        else if (meta->gtype == G_TYPE_BOOLEAN)
+            return GINT_TO_POINTER(arg->v_boolean);
+        else if (fundamental == G_TYPE_ENUM)
+            return GINT_TO_POINTER(arg->v_int);
+        else if (meta->item_size == 1)
             return GINT_TO_POINTER(arg->v_int8);
         else if (meta->item_size == 2)
             return GINT_TO_POINTER(arg->v_int16);
         else if (meta->item_size == 4)
             return GINT_TO_POINTER(arg->v_int32);
+        else
+            assert_not_reached();
+    }
+    else if (key_type == GIG_HASH_UINT) {
+        // And unsigned ones zero extension, as GUINT_TO_POINTER does.
+        if (meta->gtype == G_TYPE_UCHAR)
+            return GUINT_TO_POINTER(arg->v_uint8);
+        else if (fundamental == G_TYPE_FLAGS)
+            return GUINT_TO_POINTER(arg->v_uint);
+        else if (meta->item_size == 1)
+            return GUINT_TO_POINTER(arg->v_uint8);
+        else if (meta->item_size == 2)
+            return GUINT_TO_POINTER(arg->v_uint16);
+        else if (meta->item_size == 4)
+            return GUINT_TO_POINTER(arg->v_uint32);
         else
             assert_not_reached();
     }
@@ -1120,13 +1143,34 @@ arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *ar
     return arg->v_pointer;
 }
 
+// How a GHashTable stores keys or values of type META.
+static GigHashKeyType
+hash_storage(const GigTypeMeta *meta)
+{
+    if (meta->is_ptr)
+        return (meta->gtype == G_TYPE_STRING) ? GIG_HASH_STRING : GIG_HASH_POINTER;
+
+    GType type = meta->gtype;
+    GType fundamental = G_TYPE_FUNDAMENTAL(type);
+    if (type == G_TYPE_CHAR || type == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM
+        || (type == G_TYPE_INT && meta->item_size <= 4))
+        return GIG_HASH_INT;
+    if (type == G_TYPE_UCHAR || fundamental == G_TYPE_FLAGS
+        || (type == G_TYPE_UINT && meta->item_size <= 4))
+        return GIG_HASH_UINT;
+    // 64-bit integers and reals are stored by reference, even if they
+    // would fit in a pointer.
+    if (type == G_TYPE_INT || type == G_TYPE_INT64 || type == G_TYPE_UINT || type == G_TYPE_UINT64)
+        return GIG_HASH_INT64;
+    if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT)
+        return GIG_HASH_REAL;
+    return GIG_HASH_INVALID;
+}
+
 static void
 scm_to_c_ghashtable(S2C_ARG_DECL)
 {
     TRACE_S2C();
-    bool is_ptr;
-    GType type;
-    size_t siz;
     GHashFunc hash_func;
 
     // SCM_HASHTABLE_VECTOR below doesn't check its argument.
@@ -1139,86 +1183,45 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
     GDestroyNotify key_destroy_func = NULL;
     GDestroyNotify val_destroy_func = NULL;
 
-    is_ptr = meta->params[0].is_ptr;
-    type = meta->params[0].gtype;
-    siz = meta->params[0].item_size;
-    if (!is_ptr) {
-        if (type == G_TYPE_INT && siz <= 4) {
-            // INT types are packed into the pointer storage
-            key_type = GIG_HASH_INT;
-            hash_func = g_direct_hash;
-            equal_func = g_direct_equal;
-        }
-        // INT64, DOUBLE are stored by reference, even if they would
-        // fit in a pointer.
-        else if (type == G_TYPE_INT || type == G_TYPE_INT64) {
-            key_type = GIG_HASH_INT64;
-            hash_func = g_int64_hash;
-            equal_func = g_int64_equal;
-            key_destroy_func = free;
-        }
-        else if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT) {
-            key_type = GIG_HASH_REAL;
-            hash_func = g_double_hash;
-            equal_func = g_double_equal;
-            key_destroy_func = free;
-        }
-        else {
-            // Should be unreachable
-            gig_warn_if_reached();
-            key_type = GIG_HASH_POINTER;
-            hash_func = NULL;
-            equal_func = NULL;
-        }
-    }
-    else {
-        // POINTER TYPES
-        // For pointer types, strings are special because they have their own
-        // comparison function
-        if (meta->params[0].gtype == G_TYPE_STRING) {
-            key_type = GIG_HASH_STRING;
-            hash_func = g_str_hash;
-            equal_func = g_str_equal;
-            key_destroy_func = free;
-        }
-        else {
-            // All other pointer type are a straight pointer comparison
-            key_type = GIG_HASH_POINTER;
-            hash_func = NULL;
-            equal_func = NULL;
-        }
-    }
-    if (key_type == GIG_HASH_INVALID)
-        scm_misc_error("object->hashtable", "unsupported key type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(type))));
+    key_type = hash_storage(&meta->params[0]);
+    val_type = hash_storage(&meta->params[1]);
+    if (key_type == GIG_HASH_INVALID || val_type == GIG_HASH_INVALID)
+        scm_misc_error("object->hashtable", "unsupported ~A type ~S",
+                       scm_list_2(scm_from_utf8_string(key_type == GIG_HASH_INVALID
+                                                       ? "key" : "value"),
+                                  scm_from_utf8_string(g_type_name
+                                                       (meta->params[key_type == GIG_HASH_INVALID
+                                                                     ? 0 : 1].gtype))));
 
-    is_ptr = meta->params[1].is_ptr;
-    type = meta->params[1].gtype;
-    siz = meta->params[1].item_size;
-    if (!is_ptr) {
-        if ((type == G_TYPE_INT || type == G_TYPE_UINT) && siz <= 4)
-            val_type = GIG_HASH_INT;
-        else if (type == G_TYPE_INT || type == G_TYPE_UINT || type == G_TYPE_INT64 ||
-                 type == G_TYPE_UINT64) {
-            val_type = GIG_HASH_INT64;
-            val_destroy_func = free;
-        }
-        else if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT) {
-            val_type = GIG_HASH_REAL;
-            val_destroy_func = free;
-        }
+    switch (key_type) {
+    case GIG_HASH_INT:
+    case GIG_HASH_UINT:
+        hash_func = g_direct_hash;
+        equal_func = g_direct_equal;
+        break;
+    case GIG_HASH_INT64:
+        hash_func = g_int64_hash;
+        equal_func = g_int64_equal;
+        key_destroy_func = free;
+        break;
+    case GIG_HASH_REAL:
+        hash_func = g_double_hash;
+        equal_func = g_double_equal;
+        key_destroy_func = free;
+        break;
+    case GIG_HASH_STRING:
+        hash_func = g_str_hash;
+        equal_func = g_str_equal;
+        key_destroy_func = free;
+        break;
+    default:
+        // All other pointer types are compared as pointers.
+        hash_func = NULL;
+        equal_func = NULL;
+        break;
     }
-    else {
-        if (type == G_TYPE_STRING) {
-            val_type = GIG_HASH_STRING;
-            val_destroy_func = free;
-        }
-        else
-            val_type = GIG_HASH_POINTER;
-    }
-    if (val_type == GIG_HASH_INVALID)
-        scm_misc_error("object->hashtable", "unsupported value type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(type))));
+    if (val_type == GIG_HASH_INT64 || val_type == GIG_HASH_REAL || val_type == GIG_HASH_STRING)
+        val_destroy_func = free;
 
     GHashTable *hash =
         g_hash_table_new_full(hash_func, equal_func, key_destroy_func, val_destroy_func);
