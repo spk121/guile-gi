@@ -997,6 +997,65 @@ scm_allocate_boxed(SCM type)
     return scm_make_with_value(type, pointer);
 }
 
+// Objects whose release waits for the thread that owns the default
+// main context, and whether an idle source to release them is pending.
+static GMutex pending_unref_lock;
+static GSList *pending_unrefs = NULL;
+static bool pending_unref_scheduled = false;
+
+static void
+release_pending_unrefs(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    GSList *pending = pending_unrefs;
+    pending_unrefs = NULL;
+    g_mutex_unlock(&pending_unref_lock);
+    for (GSList *x = pending; x != NULL; x = x->next)
+        g_object_unref(x->data);
+    g_slist_free(pending);
+}
+
+static gboolean
+release_pending_unrefs_in_context(void *data)
+{
+    (void)data;
+    g_mutex_lock(&pending_unref_lock);
+    pending_unref_scheduled = false;
+    g_mutex_unlock(&pending_unref_lock);
+    release_pending_unrefs();
+    return G_SOURCE_REMOVE;
+}
+
+// The unref function of GObject wrappers.  The collector releases a
+// wrapper in a thread of its own, but objects such as GTK widgets must
+// be disposed of in the thread running their main loop: the default
+// main context's.  When this thread owns that context, or can acquire
+// it, the object is released at once.  Otherwise it waits for the
+// owner: an idle source releases it, or the next release that can.
+static void
+object_unref(void *object)
+{
+    GMainContext *context = g_main_context_default();
+    if (g_main_context_is_owner(context)) {
+        release_pending_unrefs();
+        g_object_unref(object);
+        return;
+    }
+    if (g_main_context_acquire(context)) {
+        release_pending_unrefs();
+        g_object_unref(object);
+        g_main_context_release(context);
+        return;
+    }
+    g_mutex_lock(&pending_unref_lock);
+    pending_unrefs = g_slist_prepend(pending_unrefs, object);
+    bool schedule = !pending_unref_scheduled;
+    pending_unref_scheduled = true;
+    g_mutex_unlock(&pending_unref_lock);
+    if (schedule)
+        g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);
+}
+
 void
 gig_type_define_fundamental(GType type, SCM extra_supers,
                             GigTypeRefFunction ref, GigTypeUnrefFunction unref)
@@ -1115,7 +1174,7 @@ gig_init_types_once(void)
     scm_c_define("SIZEOF_GVALUE", scm_from_size_t(sizeof(GValue)));
 
     scm_c_define("$object-ref-sink-ptr", scm_from_pointer(g_object_ref_sink, NULL));
-    scm_c_define("$object-unref-ptr", scm_from_pointer(g_object_unref, NULL));
+    scm_c_define("$object-unref-ptr", scm_from_pointer(object_unref, NULL));
     scm_c_define("$param-spec-ref-sink-ptr", scm_from_pointer(g_param_spec_ref_sink, NULL));
     scm_c_define("$param-spec-unref-ptr", scm_from_pointer(g_param_spec_unref, NULL));
     scm_c_define("$variant-ref-sink-ptr", scm_from_pointer(g_variant_ref_sink, NULL));

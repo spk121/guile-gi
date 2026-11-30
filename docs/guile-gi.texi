@@ -1349,6 +1349,13 @@ thread-safe.  Notably, applications using GTK or GLib's main loop need
 all rendering and main loop activities to occur in one thread.  Also, all
 calls to @code{typelib-load} need to be made from the same thread.
 
+Guile's garbage collector runs finalizers in a thread of its own, but an
+object such as a GTK widget has to be disposed of in the thread that runs
+its main loop.  So while a thread runs the default main context, as a
+main loop or @code{application:run} does, guile-gi releases the objects
+of collected wrappers in that thread.  When no main loop is running,
+they are released at once, in whichever thread collects them.
+
 @node Debugging and Profiling
 @section Debugging and Profiling
 @cindex debugging
