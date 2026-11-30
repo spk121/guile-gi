@@ -769,4 +769,23 @@
   (list G_TYPE_INT <string> <GObject>)
   (vector->list (gtype-array-return)))
 
+(define (int-spec name)
+  (param-spec-int name name name 0 1 0 (list->param-flags '(readwrite))))
+
+(test-equal "an array of param specs to C"
+  "a b"
+  (param-array-names (vector (int-spec "a") (int-spec "b"))))
+
+(test-equal "a list of param specs to C"
+  "a b"
+  (param-array-names (list (int-spec "a") (int-spec "b"))))
+
+(test-equal "an array of param specs from C"
+  '("first" "second")
+  (map param-spec:get-name (vector->list (param-array-return))))
+
+(test-error "an array of param specs with something else in it"
+  #t
+  (param-array-names (vector (int-spec "a") "b")))
+
 (test-end "extra")

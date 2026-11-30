@@ -635,4 +635,12 @@ _GI_TEST_EXTERN
 GType *
 extra_gtype_array_return (guint *n);
 
+_GI_TEST_EXTERN
+gchar *
+extra_param_array_names (GParamSpec **specs, gsize n);
+
+_GI_TEST_EXTERN
+GParamSpec **
+extra_param_array_return (gsize *n);
+
 #endif /* _EXTRA_H_ */

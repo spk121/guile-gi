@@ -1451,3 +1451,41 @@ extra_gtype_array_return (guint *n)
     *n = 3;
     return types;
 }
+
+/**
+ * extra_param_array_names:
+ * @specs: (array length=n): param specs
+ * @n: how many
+ *
+ * Returns: (transfer full): their names, separated by spaces
+ */
+gchar *
+extra_param_array_names (GParamSpec **specs, gsize n)
+{
+    GString *names = g_string_new (NULL);
+    for (gsize i = 0; i < n; i++)
+        g_string_append_printf (names, "%s%s", i ? " " : "", g_param_spec_get_name (specs[i]));
+    return g_string_free (names, FALSE);
+}
+
+/**
+ * extra_param_array_return:
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (transfer container): two param specs,
+ * named "first" and "second", that it keeps
+ */
+GParamSpec **
+extra_param_array_return (gsize *n)
+{
+    static GParamSpec *kept[2] = { NULL, NULL };
+    GParamSpec **specs = g_new (GParamSpec *, 2);
+    if (kept[0] == NULL) {
+        kept[0] = g_param_spec_ref_sink (g_param_spec_int ("first", NULL, NULL, 0, 1, 0, G_PARAM_READWRITE));
+        kept[1] = g_param_spec_ref_sink (g_param_spec_int ("second", NULL, NULL, 0, 1, 0, G_PARAM_READWRITE));
+    }
+    specs[0] = kept[0];
+    specs[1] = kept[1];
+    *n = 2;
+    return specs;
+}

@@ -42,6 +42,7 @@ static void *later_free(slist_t **must_free, GigTypeMeta *meta, void *ptr);
 // Fundamental types
 static void scm_to_c_interface(S2C_ARG_DECL);
 static void scm_to_c_char(S2C_ARG_DECL);
+static void scm_to_c_native_instance_array(S2C_ARG_DECL);
 static void scm_to_c_boolean(S2C_ARG_DECL);
 static void scm_to_c_integer(S2C_ARG_DECL);
 static void scm_to_c_enum(S2C_ARG_DECL);
@@ -827,6 +828,10 @@ scm_to_c_native_array(S2C_ARG_DECL)
              || fundamental_item_type == G_TYPE_OBJECT || fundamental_item_type == G_TYPE_INTERFACE
              || fundamental_item_type == G_TYPE_ENUM || fundamental_item_type == G_TYPE_FLAGS)
         scm_to_c_native_interface_array(S2C_ARGS);
+    else if (G_TYPE_IS_INSTANTIATABLE(fundamental_item_type))
+        // Param specs, and fundamental instance types from libraries,
+        // such as GskRenderNode.
+        scm_to_c_native_instance_array(S2C_ARGS);
     else
         UNHANDLED;
 
@@ -835,6 +840,37 @@ scm_to_c_native_array(S2C_ARG_DECL)
         scm_misc_error(subr, "array argument ~S has ~A elements, but ~A are required",
                        scm_list_3(object, scm_from_size_t(*size),
                                   scm_from_size_t(meta->length)));
+}
+
+// An array of pointers to instances, from a list or vector of them,
+// each converted as an argument of the element's type would be.
+static void
+scm_to_c_native_instance_array(S2C_ARG_DECL)
+{
+    TRACE_S2C();
+    if (scm_is_vector(object))
+        object = scm_vector_to_list(object);
+    if (!scm_is_true(scm_list_p(object)))
+        scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of instances");
+    size_t length = scm_c_length(object);
+    *size = length;
+    // One more than asked for ends a zero-terminated array.
+    void **ptrs = xcalloc(length + 1, sizeof(void *));
+    arg->v_pointer = ptrs;
+    LATER_FREE_CONTAINER(ptrs);
+    GigTypeMeta item_meta = meta->params[0];
+    item_meta.is_ptr = true;
+    // The elements are the callee's only with transfer everything.
+    item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
+                          ? GI_TRANSFER_EVERYTHING : GI_TRANSFER_NOTHING);
+    SCM iter = object;
+    for (size_t i = 0; i < length; i++, iter = scm_cdr(iter)) {
+        GIArgument _arg;
+        size_t _size;
+        memset(&_arg, 0, sizeof(_arg));
+        gig_argument_scm_to_c(subr, argpos, &item_meta, scm_car(iter), must_free, &_arg, &_size);
+        ptrs[i] = _arg.v_pointer;
+    }
 }
 
 // An array of pointers to arrays, such as an array of GStrv, from a
@@ -2057,11 +2093,12 @@ c_native_array_to_scm(C2S_ARG_DECL)
         }
         return;
     }
-    if (G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_OBJECT
+    if (G_TYPE_IS_INSTANTIATABLE(G_TYPE_FUNDAMENTAL(item_type))
         || G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_INTERFACE) {
-        // Objects are always stored as pointers, even when the typelib
-        // doesn't say so, as for GApplication's open signal.  They are
-        // the receiver's only with transfer everything.
+        // Objects, param specs and fundamental instances are always
+        // stored as pointers, even when the typelib doesn't say so, as
+        // for GApplication's open signal.  They are the receiver's only
+        // with transfer everything.
         GigTypeMeta item_meta = meta->params[0];
         item_meta.is_ptr = true;
         item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
