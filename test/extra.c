@@ -1246,3 +1246,21 @@ extra_labeled_get_label (ExtraLabeled *self)
     g_object_get (self, "label", &label, NULL);
     return label;
 }
+
+/**
+ * extra_object_array_container_return:
+ * @object: an object
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (element-type GObject) (transfer container):
+ * @object, twice
+ */
+GObject **
+extra_object_array_container_return (GObject *object, gsize *n)
+{
+    GObject **objects = g_new (GObject *, 2);
+    objects[0] = object;
+    objects[1] = object;
+    *n = 2;
+    return objects;
+}

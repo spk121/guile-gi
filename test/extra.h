@@ -560,4 +560,8 @@ _GI_TEST_EXTERN
 gchar *
 extra_labeled_get_label (ExtraLabeled *self);
 
+_GI_TEST_EXTERN
+GObject **
+extra_object_array_container_return (GObject *object, gsize *n);
+
 #endif /* _EXTRA_H_ */
