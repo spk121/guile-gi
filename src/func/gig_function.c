@@ -453,9 +453,13 @@ function_invoke(GIFunctionInfo *func_info, GigArgMap *amap, const char *name, GO
 
     GIArgument return_arg;
     return_arg.v_pointer = NULL;
+    // An error raised by Scheme code that C calls back is raised here,
+    // once C has returned.
+    SCM callerr = gig_callerr_begin();
     ok = g_function_info_invoke(func_info, store->in_args,
                                 amap->c_input_len + (self ? 1 : 0),
                                 store->out_args, amap->c_output_len, &return_arg, error);
+    gig_callerr_end(callerr);
     SCM ret = gig_args_store_return_value(store, amap, name, self, args, ok, &return_arg);
 
     scm_dynwind_end();
@@ -488,6 +492,7 @@ gig_callable_invoke(GICallableInfo *callable_info, void *callable, GigArgMap *am
                   name, amap->c_input_len, amap->c_output_len);
     gig_amap_dump(name, amap);
 
+    SCM callerr = gig_callerr_begin();
     ok = g_callable_info_invoke(callable_info, callable,
                                 store->in_args,
                                 amap->c_input_len + (self != NULL ? 1 : 0),
@@ -495,6 +500,7 @@ gig_callable_invoke(GICallableInfo *callable_info, void *callable, GigArgMap *am
                                 amap->c_output_len, &return_arg,
                                 g_callable_info_is_method(callable_info),
                                 g_callable_info_can_throw_gerror(callable_info), error);
+    gig_callerr_end(callerr);
 
     SCM ret = gig_args_store_return_value(store, amap, name, self, args, ok, &return_arg);
 
