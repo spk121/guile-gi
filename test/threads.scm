@@ -3,6 +3,8 @@
 
 (use-modules (gi) (gi repository) (gi types) (gi util)
              (ice-9 threads)
+             (oop goops)
+             (srfi srfi-1)
              (srfi srfi-64))
 
 (test-begin "threads")
@@ -12,6 +14,25 @@
           '("File" "ListStore" "ListModel" "SimpleAction" "Action"))
 (require "GObject" "2.0")
 (load-by-name "GObject" "Object")
+
+;; Guile's module system looks up a variable the first time it is used,
+;; which isn't safe in several threads at once: use these here first.
+(define (made-instance-of? class)
+  (eq? (class-of (make class)) class))
+(made-instance-of? (register-type (format #f "ThreadsType~a" 'main) <GObject>))
+
+(test-assert "types defined in eight threads at once"
+  (let ((results
+         (map join-thread
+              (map (lambda (i)
+                     (call-with-new-thread
+                      (lambda ()
+                        (map (lambda (j)
+                               (made-instance-of?
+                                (register-type (format #f "ThreadsType~a_~a" i j) <GObject>)))
+                             (iota 50)))))
+                   (iota 8)))))
+    (every (lambda (r) (every identity r)) results)))
 
 (define (work i)
   (let ((store (list-store:new (get-gtype <GSimpleAction>)))
@@ -24,6 +45,8 @@
         (file:get-basename (file:new-for-path (format #f "/tmp/file-~a" j)))))
     (list-store:sort store (lambda (a b data) 0) #f)
     (list (list-model:get-n-items store) activations)))
+
+(work 'main)
 
 (test-equal "calls, callbacks and signal handlers in eight threads"
   (make-list 8 '(200 200))

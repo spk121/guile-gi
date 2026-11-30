@@ -76,6 +76,34 @@ static SCM info_hash_var = SCM_UNDEFINED;
 // Maps SCM to GType
 static SCM reverse_hash_var = SCM_UNDEFINED;
 
+// Guile's hash tables aren't safe to use in several threads at once,
+// and types are defined, and looked up, in whichever thread meets them
+// first.  A recursive mutex guards the tables, and the module
+// definitions that go with them, while a type is being defined.
+static SCM type_mutex = SCM_BOOL_F;
+
+static void
+type_lock(void)
+{
+    scm_dynwind_begin(0);
+    scm_dynwind_lock_mutex(type_mutex);
+}
+
+static void
+type_unlock(void)
+{
+    scm_dynwind_end();
+}
+
+static SCM
+type_hash_ref(SCM table_var, SCM key, SCM dflt)
+{
+    type_lock();
+    SCM value = scm_hashq_ref(scm_variable_ref(table_var), key, dflt);
+    type_unlock();
+    return value;
+}
+
 static SCM enum_type;
 static SCM flags_type;
 static SCM fundamental_type;
@@ -96,8 +124,8 @@ static SCM gig_type_associate(GType gtype, SCM stype);
 // Given introspection info from a typelib library for a given GType,
 // this makes a new Guile foreign object type and it stores the type
 // in our hash table of known types.
-SCM
-gig_type_define_full(GType gtype, SCM extra_supers)
+static SCM
+type_define_full(GType gtype, SCM extra_supers)
 {
     assert(GSIZE_TO_POINTER(gtype) != NULL);
     SCM defs = SCM_EOL;
@@ -154,13 +182,33 @@ gig_type_define_full(GType gtype, SCM extra_supers)
 }
 
 SCM
+gig_type_define_full(GType gtype, SCM extra_supers)
+{
+    type_lock();
+    SCM defs = type_define_full(gtype, extra_supers);
+    type_unlock();
+    return defs;
+}
+
+SCM
 gig_type_define(GType gtype)
 {
     return gig_type_define_full(gtype, SCM_EOL);
 }
 
+static SCM type_define_with_info(GIRegisteredTypeInfo *info, SCM slots);
+
 SCM
 gig_type_define_with_info(GIRegisteredTypeInfo *info, SCM slots)
+{
+    type_lock();
+    SCM defs = type_define_with_info(info, slots);
+    type_unlock();
+    return defs;
+}
+
+static SCM
+type_define_with_info(GIRegisteredTypeInfo *info, SCM slots)
 {
     SCM defs = SCM_EOL;
     if (g_registered_type_info_get_g_type(info) != G_TYPE_NONE) {
@@ -432,9 +480,7 @@ make_type_with_info(GIRegisteredTypeInfo *info, SCM slots)
 bool
 gig_type_is_registered(GType gtype)
 {
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM x = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
-    return scm_is_true(x);
+    return scm_is_true(type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F));
 }
 
 bool
@@ -523,10 +569,8 @@ scm_to_gtype_full(SCM x, const char *subr, int argpos)
 {
     if (scm_is_unsigned_integer(x, 0, SIZE_MAX))
         return scm_to_size_t(x);
-    else if (SCM_CLASSP(x)) {
-        SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-        return scm_to_size_t(scm_hashq_ref(reverse_hash, x, scm_from_size_t(G_TYPE_INVALID)));
-    }
+    else if (SCM_CLASSP(x))
+        return scm_to_size_t(type_hash_ref(reverse_hash_var, x, scm_from_size_t(G_TYPE_INVALID)));
     else
         scm_wrong_type_arg_msg(subr, argpos, x, "GType integer or class");
 }
@@ -535,14 +579,9 @@ SCM
 scm_from_gtype(GType x)
 {
     // GType <-> SCM associations must go both ways
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM _value = scm_hashq_ref(hash, scm_from_size_t(x), SCM_BOOL_F);
-    if (scm_is_true(_value)) {
-        SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-        SCM _type = scm_hashq_ref(reverse_hash, _value, SCM_BOOL_F);
-        if (scm_is_true(_type))
-            return _value;
-    }
+    SCM _value = type_hash_ref(gtype_hash_var, scm_from_size_t(x), SCM_BOOL_F);
+    if (scm_is_true(_value) && scm_is_true(type_hash_ref(reverse_hash_var, _value, SCM_BOOL_F)))
+        return _value;
     return scm_from_size_t(x);
 }
 
@@ -552,13 +591,11 @@ scm_from_gtype(GType x)
 GType
 gig_type_get_gtype_from_obj(SCM x)
 {
-    SCM value;
-    SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-    value = scm_hashq_ref(reverse_hash, x, SCM_BOOL_F);
+    SCM value = type_hash_ref(reverse_hash_var, x, SCM_BOOL_F);
     if (scm_is_true(value))
         return scm_to_size_t(value);
     if (SCM_INSTANCEP(x)) {
-        value = scm_hashq_ref(reverse_hash, SCM_CLASS_OF(x), SCM_BOOL_F);
+        value = type_hash_ref(reverse_hash_var, SCM_CLASS_OF(x), SCM_BOOL_F);
         if (scm_is_true(value))
             return scm_to_size_t(value);
     }
@@ -569,14 +606,13 @@ gig_type_get_gtype_from_obj(SCM x)
 SCM
 gig_type_get_scheme_type(GType gtype)
 {
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM _value = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+    SCM _value = type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F);
 
     if (scm_is_true(_value))
         return _value;
     else {
         gig_type_define(gtype);
-        _value = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+        _value = type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F);
         if (scm_is_false(_value))
             return scm_get_unknown_class();
         return _value;
@@ -587,8 +623,7 @@ SCM
 gig_type_get_scheme_type_with_info(GIRegisteredTypeInfo *info)
 {
     char *_name = g_registered_type_info_get_qualified_name(info);
-    SCM info_hash = scm_variable_ref(info_hash_var);
-    SCM value = scm_hashq_ref(info_hash, scm_from_utf8_symbol(_name), SCM_BOOL_F);
+    SCM value = type_hash_ref(info_hash_var, scm_from_utf8_symbol(_name), SCM_BOOL_F);
     free(_name);
     if (scm_is_false(value))
         return scm_get_unknown_class();
@@ -690,10 +725,12 @@ gig_type_register_self(GType gtype, SCM stype)
 void
 gig_type_register(GType gtype, SCM stype)
 {
+    type_lock();
     GType parent = g_type_parent(gtype);
     if (parent != 0)
         gig_type_register_self(parent, scm_get_unknown_class());
     gig_type_register_self(gtype, stype);
+    type_unlock();
 }
 
 
@@ -1049,9 +1086,21 @@ object_unref(void *object)
         g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);
 }
 
+static void type_define_fundamental(GType type, SCM extra_supers,
+                                    GigTypeRefFunction ref, GigTypeUnrefFunction unref);
+
 void
 gig_type_define_fundamental(GType type, SCM extra_supers,
                             GigTypeRefFunction ref, GigTypeUnrefFunction unref)
+{
+    type_lock();
+    type_define_fundamental(type, extra_supers, ref, unref);
+    type_unlock();
+}
+
+static void
+type_define_fundamental(GType type, SCM extra_supers,
+                        GigTypeRefFunction ref, GigTypeUnrefFunction unref)
 {
     GIBaseInfo *info;
 
@@ -1131,6 +1180,7 @@ scm_make_type_with_gtype_unsafe(SCM gtype, SCM extra_supers)
 static void
 gig_init_types_once(void)
 {
+    type_mutex = scm_permanent_object(scm_make_recursive_mutex());
     init_core_oop();
 
     scm_c_define("G_TYPE_ARRAY", scm_from_size_t(G_TYPE_ARRAY));
