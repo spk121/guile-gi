@@ -807,42 +807,62 @@ free_released(void)
 }
 
 static void *
-unprotect_body(void *gcb)
+unprotect_body(void *func)
 {
-    scm_gc_unprotect_object(((GigCallback *)gcb)->s_func);
+    scm_gc_unprotect_object(*(SCM *)func);
     return NULL;
 }
 
+// With CALLBACK_LOCK held: moves GCB, if it is live, to the released
+// list.  Returns whether its procedure, FUNC, is to be unprotected.
+// Once the lock is released, another thread can free GCB.
+static bool
+release_locked(GigCallback *gcb, SCM *func)
+{
+    if (!list_remove(&callback_list, gcb))
+        return false;
+    slist_prepend(&released_list, gcb);
+    bool unprotect = gcb->is_protected;
+    gcb->is_protected = false;
+    *func = gcb->s_func;
+    return unprotect;
+}
+
 // Its procedure can be collected at once: one that is still running is
-// on the stack.  The closure is freed later, by free_released.
+// on the stack.  C can be done with a callback in a thread that isn't in
+// Guile mode.
+static void
+unprotect_procedure(SCM func)
+{
+    scm_with_guile(unprotect_body, &func);
+}
+
+// The closure is freed later, by free_released.
 static void
 callback_release(GigCallback *gcb)
 {
+    SCM func = SCM_BOOL_F;
     g_mutex_lock(&callback_lock);
-    bool released = list_remove(&callback_list, gcb);
-    if (released)
-        slist_prepend(&released_list, gcb);
-    bool unprotect = released && gcb->is_protected;
-    gcb->is_protected = false;
+    bool unprotect = release_locked(gcb, &func);
     g_mutex_unlock(&callback_lock);
-    // C can be done with a callback in a thread that isn't in Guile mode.
     if (unprotect)
-        scm_with_guile(unprotect_body, gcb);
+        unprotect_procedure(func);
 }
 
 void
 gig_callback_release(void *callback_ptr)
 {
-    GigCallback *gcb = NULL;
+    SCM func = SCM_BOOL_F;
+    bool unprotect = false;
     g_mutex_lock(&callback_lock);
     for (slist_t *x = callback_list; x != NULL; x = x->next)
         if (((GigCallback *)x->data)->callback_ptr == callback_ptr) {
-            gcb = x->data;
+            unprotect = release_locked(x->data, &func);
             break;
         }
     g_mutex_unlock(&callback_lock);
-    if (gcb != NULL)
-        callback_release(gcb);
+    if (unprotect)
+        unprotect_procedure(func);
 }
 
 static void
