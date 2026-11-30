@@ -97,6 +97,16 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - Arrays of GTypes from C, such as content-formats:get-gtypes returns,
+   and arrays of param specs and of fundamental instances such as
+   GskRenderNode, in either direction, are converted; guile-gi used to
+   exit.  So are single param spec arguments, as of
+   object:notify-by-pspec.  An argument guile-gi can't convert raises an
+   error instead of ending the process.
+ - Interface and boxed arguments that may be NULL, and the elements of
+   arrays of boxed values and variants, are type checked; one of the
+   wrong type was passed to C.
+ - make raises an error for an abstract class; GLib ended the process.
  - While a main loop runs, the GObjects of collected wrappers are
    released in its thread: the collector's own thread disposed of GTK
    widgets that only their wrappers kept.
