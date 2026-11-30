@@ -238,6 +238,21 @@
   #t
   (value-passthrough G_TYPE_CHAR #\xe9))
 
+(test-equal "floating param specs"
+  ;; A new param spec has a floating reference, which guile-gi took as
+  ;; its own without sinking; reading the spec back out of a GValue then
+  ;; sank it instead of taking another reference, so it was released
+  ;; twice.
+  '("count" "count")
+  (let* ((pspec (param-spec-int "count" "Count" "A count" 0 10 0
+                                (list->param-flags '(readable))))
+         (copies (map (lambda (i) (value-passthrough (get-gtype <GParam>) pspec))
+                      (iota 10))))
+    (set! copies #f)
+    (gc) (gc)
+    (list (param-spec:get-name pspec)
+          (param-spec:get-name (value-passthrough (get-gtype <GParam>) pspec)))))
+
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
   ;; unset.  (Not test-equal, which passes when an expected #f is
