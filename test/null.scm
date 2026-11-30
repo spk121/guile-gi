@@ -26,4 +26,9 @@
   '(#f #f "")
   (values->list (gerror-out-uninitialized)))
 
+(test-equal "NULL param spec outputs"
+  ;; They became objects that wrapped NULL.
+  '(#f #f)
+  (values->list (param-spec-out-uninitialized)))
+
 (test-end "null")

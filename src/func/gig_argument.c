@@ -1786,7 +1786,10 @@ static void
 c_param_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
-    *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
+    if (arg->v_pointer == NULL)
+        *object = SCM_BOOL_F;
+    else
+        *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
 }
 
 static void
