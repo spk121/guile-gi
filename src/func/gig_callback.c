@@ -70,6 +70,7 @@ static ffi_type *amap_entry_to_ffi_type(GigArgMapEntry *entry);
 static ffi_type *meta_to_ffi_type(GigTypeMeta *meta);
 static void callback_free(GigCallback *gcb);
 static void callback_free_v(void *gcb);
+static void callback_release(GigCallback *gcb);
 static void gig_fini_callback(void);
 
 static void
@@ -556,6 +557,9 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
         if (NULL == scm_with_guile(callback_binding_catching, &args))
             scm_sad_quit();
     }
+    // C calls a callback with async scope once.
+    if (args.gcb->scope == GI_SCOPE_TYPE_ASYNC)
+        callback_release(args.gcb);
     g_atomic_int_add(&args.gcb->active, -1);
 }
 

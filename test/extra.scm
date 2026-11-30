@@ -414,4 +414,35 @@
   #t
   (cursor:set-data! (make <ExtraCursor>) "string"))
 
+;;; Callbacks that C keeps
+
+(test-equal "a callback with async scope is kept until it is called"
+  '(#t 6 #f)
+  (let ((proc (lambda (x) (* 2 x))))
+    (store-async-callback proc)
+    (let* ((before (is-registered-callback? proc))
+           (result (run-stored-callback 3)))
+      (list before result (is-registered-callback? proc)))))
+
+(test-assert "a callback with async scope is freed when it raises"
+  (let ((proc (lambda (x) (error "failed"))))
+    (store-async-callback proc)
+    (catch #t (lambda () (run-stored-callback 3)) (lambda _ #t))
+    (not (is-registered-callback? proc))))
+
+(test-equal "callbacks with async scope survive collection"
+  '(1 2 3)
+  (map (lambda (i)
+         (store-async-callback (lambda (x) (+ x i)))
+         (gc)
+         (run-stored-callback 0))
+       '(1 2 3)))
+
+(test-equal "a callback with forever scope is kept"
+  '(9 #t)
+  (let ((proc (lambda (x) (* 3 x))))
+    (store-forever-callback proc)
+    (let ((result (run-stored-callback 3)))
+      (list result (is-registered-callback? proc)))))
+
 (test-end "extra")

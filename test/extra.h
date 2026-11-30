@@ -353,4 +353,18 @@ _GI_TEST_EXTERN
 void
 extra_return_null_callback (ExtraIntCallbackInt *func);
 
+/* Callbacks that C keeps */
+
+_GI_TEST_EXTERN
+void
+extra_store_async_callback (ExtraIntCallbackInt func);
+
+_GI_TEST_EXTERN
+void
+extra_store_forever_callback (ExtraIntCallbackInt func);
+
+_GI_TEST_EXTERN
+gint
+extra_run_stored_callback (gint x);
+
 #endif /* _EXTRA_H_ */

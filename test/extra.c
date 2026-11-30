@@ -646,3 +646,43 @@ extra_return_null_callback (ExtraIntCallbackInt *func)
 {
   *func = NULL;
 }
+
+static ExtraIntCallbackInt stored_callback = NULL;
+
+/**
+ * extra_store_async_callback:
+ * @func: (scope async): called once by extra_run_stored_callback()
+ */
+void
+extra_store_async_callback (ExtraIntCallbackInt func)
+{
+    stored_callback = func;
+}
+
+/**
+ * extra_store_forever_callback:
+ * @func: (scope forever): called by extra_run_stored_callback()
+ */
+void
+extra_store_forever_callback (ExtraIntCallbackInt func)
+{
+    stored_callback = func;
+}
+
+/**
+ * extra_run_stored_callback:
+ * @x: its argument
+ *
+ * Calls and forgets the stored callback.
+ *
+ * Returns: what it returns, or -1 when there is none
+ */
+gint
+extra_run_stored_callback (gint x)
+{
+    ExtraIntCallbackInt func = stored_callback;
+    stored_callback = NULL;
+    if (func == NULL)
+        return -1;
+    return func (x);
+}
