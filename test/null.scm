@@ -45,4 +45,8 @@
   '(#f #f)
   (values->list (object-out-null)))
 
+(test-assert "NULL callbacks"
+  ;; They became procedures that called address 0.
+  (not (return-null-callback)))
+
 (test-end "null")

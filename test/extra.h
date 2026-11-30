@@ -349,4 +349,8 @@ _GI_TEST_EXTERN
 gboolean
 extra_object_out_null (GObject **object);
 
+_GI_TEST_EXTERN
+void
+extra_return_null_callback (ExtraIntCallbackInt *func);
+
 #endif /* _EXTRA_H_ */

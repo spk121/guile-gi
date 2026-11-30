@@ -2305,8 +2305,13 @@ c_pointer_to_scm(C2S_ARG_DECL)
     else if (meta->gtype == G_TYPE_GTYPE)
         *object = scm_from_gtype(arg->v_size);
     else if (meta->pointer_type == GIG_DATA_CALLBACK) {
-        void *cb = meta->is_ptr ? *(void **)arg->v_pointer : arg->v_pointer;
-        *object = gig_callback_to_scm(subr, meta->callable_info, cb);
+        void *cb = NULL;
+        if (arg->v_pointer != NULL)
+            cb = meta->is_ptr ? *(void **)arg->v_pointer : arg->v_pointer;
+        if (cb == NULL)
+            *object = SCM_BOOL_F;
+        else
+            *object = gig_callback_to_scm(subr, meta->callable_info, cb);
     }
     else if (meta->pointer_type == GIG_DATA_LIST || meta->pointer_type == GIG_DATA_SLIST)
         c_list_to_scm(C2S_ARGS);

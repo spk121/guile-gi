@@ -636,3 +636,13 @@ extra_object_out_null (GObject **object)
   *object = NULL;
   return FALSE;
 }
+
+/**
+ * extra_return_null_callback:
+ * @func: (out) (scope local):
+ */
+void
+extra_return_null_callback (ExtraIntCallbackInt *func)
+{
+  *func = NULL;
+}
