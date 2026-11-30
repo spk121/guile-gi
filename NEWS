@@ -42,6 +42,11 @@ Incompatible changes
    (libtool interface 7:0:0).
 
 New features
+ - The misc-error raised for a GError carries the error's domain, as a
+   symbol such as g-io-error-quark, and its code, as its data: (catch
+   'misc-error thunk (lambda (key subr message args data) ...)) gets
+   (DOMAIN CODE) as DATA.  A callback that raises such an error again
+   gives C a GError with the same domain and code.
  - New (gi girepository) module: a binding of libgirepository for
    inspecting typelibs.
  - Builds with Guile 3.0 and current GLib and GObject Introspection
