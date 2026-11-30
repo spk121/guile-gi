@@ -107,6 +107,49 @@
   #t
   (list-model:do-get-n-items <GListModel> action-list))
 
+;;; Overrides in subclasses
+
+(define log '())
+
+(define (logged thunk)
+  (set! log '())
+  (thunk)
+  (reverse log))
+
+(define <Base>
+  (register-type "VfuncBase" <GObject>
+                 #:vfuncs `((dispose . ,(lambda (self)
+                                          (set! log (cons 'base log))
+                                          (object:do-dispose <GObject> self))))))
+
+(define <Derived>
+  (register-type "VfuncDerived" <Base>
+                 #:vfuncs `((dispose . ,(lambda (self)
+                                          (set! log (cons 'derived log))
+                                          (object:do-dispose <Base> self))))))
+
+(define <Inheriting> (register-type "VfuncInheriting" <Derived>))
+
+(define <Replacing>
+  (register-type "VfuncReplacing" <Inheriting>
+                 #:vfuncs `((dispose . ,(lambda (self) (set! log (cons 'replacing log)))))))
+
+(test-equal "each class has its own override, or its parent's"
+  '((base) (derived base) (derived base) (replacing) (base))
+  (map (lambda (class) (logged (lambda () (object:run-dispose (make class)))))
+       (list <Base> <Derived> <Inheriting> <Replacing> <Base>)))
+
+(test-equal "invokers call the given class's implementation, inherited or not"
+  '((derived base) (derived base) (base) ())
+  (list (logged (lambda () (object:do-dispose <Inheriting> (make <Inheriting>))))
+        (logged (lambda () (object:do-dispose <Derived> (make <Replacing>))))
+        (logged (lambda () (object:do-dispose <Base> (make <Replacing>))))
+        (logged (lambda () (object:do-dispose <GObject> (make <Replacing>))))))
+
+(test-error "invoker with a subclass of the instance's class"
+  #t
+  (object:do-dispose <Derived> (make <Base>)))
+
 ;;; GTK, when a display is available
 
 (define gtk?
