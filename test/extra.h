@@ -499,4 +499,16 @@ _GI_TEST_EXTERN
 gint
 extra_variant_full_in (GVariant *v);
 
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_none_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_container_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_full_return (void);
+
 #endif /* _EXTRA_H_ */

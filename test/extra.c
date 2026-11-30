@@ -1098,3 +1098,54 @@ extra_variant_full_in (GVariant *v)
     g_variant_unref (v);
     return n;
 }
+
+static GHashTable *counted_none_table = NULL;
+static ExtraCounted *counted_container_value = NULL;
+
+/**
+ * extra_ghashtable_counted_none_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer none): a table
+ * that it keeps, whose value has value 1
+ */
+GHashTable *
+extra_ghashtable_counted_none_return (void)
+{
+    if (counted_none_table == NULL) {
+        counted_none_table = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
+                                                    (GDestroyNotify) extra_counted_free);
+        g_hash_table_insert (counted_none_table, "x", extra_counted_new (1));
+    }
+    return counted_none_table;
+}
+
+/**
+ * extra_ghashtable_counted_container_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer container): a
+ * new table whose value, with value 2, it keeps
+ */
+GHashTable *
+extra_ghashtable_counted_container_return (void)
+{
+    GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+    if (counted_container_value == NULL)
+        counted_container_value = extra_counted_new (2);
+    g_hash_table_insert (h, "x", counted_container_value);
+    return h;
+}
+
+/**
+ * extra_ghashtable_counted_full_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer full): a new
+ * table that frees its value, with value 3
+ */
+GHashTable *
+extra_ghashtable_counted_full_return (void)
+{
+    GHashTable *h = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
+                                           (GDestroyNotify) extra_counted_free);
+    g_hash_table_insert (h, "x", extra_counted_new (3));
+    return h;
+}
