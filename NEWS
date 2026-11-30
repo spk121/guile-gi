@@ -81,6 +81,13 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - The procedure that a C function pointer becomes in Scheme is freed,
+   with its closure, once it is collected.
+ - When an argument can't be converted, what the arguments before it
+   gave C to own, such as object references, boxed copies, containers
+   and async or notified callbacks, is released.
+ - A bytevector passed for a numeric array with transfer container is
+   copied; C used to free the bytevector's own storage.
  - GArray, GPtrArray and GByteArray arguments that C only borrows are
    freed after the call, and so are their elements: objects in them
    are no longer referenced, nor strings copied, for C to release.
