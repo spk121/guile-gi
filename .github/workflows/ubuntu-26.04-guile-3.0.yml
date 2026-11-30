@@ -30,26 +30,6 @@ jobs:
       run: ./configure --enable-hardening --with-gnu-filesystem-hierarchy --prefix=`pwd`/dist
     - name: make
       run: make
-    - name: debug threads test (temporary)
-      run: |
-        sudo apt-get install -y gdb
-        sudo sysctl -w kernel.core_pattern=/tmp/core.%p
-        ulimit -c unlimited
-        for i in $(seq 1 40); do
-          tools/run-test test/threads.scm > /tmp/threads.out 2>&1
-          status=$?
-          if [ $status != 0 ]; then
-            echo "run $i: exit $status"
-            grep -v '^WARNING' /tmp/threads.out | tail -40
-            for core in /tmp/core.*; do
-              tools/uninstalled-test-env ./libtool --mode=execute -dlopen libguile-gi.la \
-                gdb -batch -ex 'thread apply all bt 30' /usr/bin/guile-3.0 "$core" 2>&1 | tail -250
-            done
-            break
-          fi
-        done
-        echo "debug runs done"
-      shell: bash {0}
     - name: make check
       run: |
         make check
