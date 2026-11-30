@@ -107,6 +107,11 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - Every GObject a program drops is released.  The collector releases
+   objects both in its own thread and in the thread that calls gc;
+   when both did at once, the objects one queued were released only by
+   the main loop, so a program without one kept them, and their signal
+   handlers, until its next release.
  - Every error raised in a callback is reported, with a backtrace;
    after the first, later ones went unreported until the call into C
    returned, which for application:run is the end of the program.  One

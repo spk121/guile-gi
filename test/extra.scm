@@ -3,6 +3,7 @@
              (oop goops)
              (srfi srfi-64)
              (ice-9 receive)
+             (ice-9 weak-vector)
              (system foreign))
 
 (use-typelibs ("GObject" "2.0")
@@ -734,6 +735,37 @@
   (let ((result (collect-emitters-and-handlers)))
     (format #t "emitters collected, handlers collected, tries: ~a~%" result)
     (> (cadr result) 50)))
+
+;; The collector releases objects both in its own thread and in the
+;; thread that calls gc.  Only one thread at a time can own the main
+;; context, and objects one thread queued while the other owned it were
+;; released only by an idle source: never, without a main loop.  Each
+;; round drops 100 emitters, and counts the handlers still connected.
+(define (handlers-left-connected)
+  (let ((handlers (make-weak-vector 100 #f)))
+    (do ((i 0 (1+ i))) ((= i 100))
+      (let ((handler (lambda (self) (values #t i))))
+        (weak-vector-set! handlers i handler)
+        (connect (emitter:new) out handler)))
+    (do ((i 0 (1+ i))) ((= i 20))
+      (gc))
+    (define (count-connected)
+      (let loop ((i 0) (n 0))
+        (if (= i 100)
+            n
+            (let ((handler (weak-vector-ref handlers i)))
+              (loop (1+ i)
+                    (if (and handler (is-registered-callback? handler)) (1+ n) n))))))
+    (let loop ((tries 0))
+      (gc)
+      (let ((n (count-connected)))
+        (if (or (zero? n) (= tries 50))
+            n
+            (begin (usleep 20000) (loop (1+ tries))))))))
+
+(test-equal "objects released by two threads at once are all released"
+  (make-list 20 0)
+  (map (lambda (round) (handlers-left-connected)) (iota 20)))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
