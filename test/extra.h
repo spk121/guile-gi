@@ -533,4 +533,31 @@ _GI_TEST_EXTERN
 gint
 extra_store_async_callback_then_int (ExtraIntCallbackInt func, gint n);
 
+/* An interface with a property */
+
+/**
+ * ExtraLabeled:
+ *
+ * An interface with a "label" property.
+ */
+typedef struct _ExtraLabeled ExtraLabeled;
+typedef struct _ExtraLabeledInterface ExtraLabeledInterface;
+
+/**
+ * ExtraLabeledInterface:
+ * @g_iface: the parent interface
+ */
+struct _ExtraLabeledInterface
+{
+    GTypeInterface g_iface;
+};
+
+_GI_TEST_EXTERN
+GType
+extra_labeled_get_type (void) G_GNUC_CONST;
+
+_GI_TEST_EXTERN
+gchar *
+extra_labeled_get_label (ExtraLabeled *self);
+
 #endif /* _EXTRA_H_ */

@@ -605,4 +605,24 @@
            (registered (is-registered-callback? proc)))
       (list n registered (run-stored-callback 3) (is-registered-callback? proc)))))
 
+;;; Scheme types implementing an interface with a property
+
+(define <SchemeLabeled>
+  (register-type "SchemeLabeled" <GObject> '() '() #:interfaces (list <ExtraLabeled>)))
+
+(test-equal "an interface property of a Scheme type has its default"
+  '("none" "none")
+  (let ((obj (make <SchemeLabeled>)))
+    (list (label obj) (labeled:get-label obj))))
+
+(test-equal "an interface property of a Scheme type can be set"
+  '("set" "set")
+  (let ((obj (make <SchemeLabeled>)))
+    (set! (label obj) "set")
+    (list (label obj) (labeled:get-label obj))))
+
+(test-equal "an interface property of a Scheme type can be set by make"
+  "made"
+  (labeled:get-label (make <SchemeLabeled> #:label "made")))
+
 (test-end "extra")
