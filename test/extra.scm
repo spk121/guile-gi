@@ -705,9 +705,17 @@
       (let ((handler (lambda (self) (values #t i))))
         (guardian handler)
         (connect (emitter:new) out handler)))
-    (gc) (gc) (gc)
-    (let loop ((n 0))
-      (if (guardian) (loop (1+ n)) (> n 50)))))
+    ;; The emitters are released by finalizers, which run in their own
+    ;; thread after a collection, and only then can the handlers be
+    ;; collected.
+    (let loop ((collected 0) (tries 0))
+      (gc)
+      (let count ((n collected))
+        (if (guardian)
+            (count (1+ n))
+            (cond ((> n 50) #t)
+                  ((= tries 50) #f)
+                  (else (usleep 20000) (loop n (1+ tries)))))))))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
