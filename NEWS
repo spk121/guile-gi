@@ -81,6 +81,12 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - The C closure made for a Scheme procedure passed as a callback, and
+   the procedure itself, are freed when C is done with them, as the
+   callback's scope says: when the call returns (call), after its one
+   call (async), or when C calls its destroy notify (notified), for
+   which guile-gi passes its own destroy notify when the caller gives
+   no user data or destroy notify.  They used to be kept forever.
  - Scheme errors in callbacks no longer corrupt the C code they unwound
    through: a failing g_list_store_sort comparison lost items, and a
    failing signal handler or accumulator made a later emission crash.
