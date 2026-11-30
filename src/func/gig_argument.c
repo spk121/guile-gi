@@ -2137,6 +2137,13 @@ c_ghashtable_to_scm(C2S_ARG_DECL)
     GHashTableIter iter;
     void *key, *value;
 
+    // E.g. an output that the C function didn't set: like unset array
+    // outputs, an empty table.
+    if (hash == NULL) {
+        *object = scm_c_make_hash_table(0);
+        return;
+    }
+
     *object = scm_c_make_hash_table(g_hash_table_size(hash));
 
     g_hash_table_iter_init(&iter, hash);
