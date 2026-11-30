@@ -720,4 +720,31 @@
   #t
   (variant-in? #f))
 
+;;; GErrors
+
+(define (error-data thunk)
+  (catch 'misc-error
+    (lambda () (thunk) 'no-error)
+    (lambda (key subr message args data) data)))
+
+(test-equal "a GError's domain and code"
+  '(g-io-error-quark 3)
+  (error-data (lambda () (fail-with-io-error? 3))))
+
+(test-equal "a GError's message"
+  "failed with 3"
+  (catch 'misc-error
+    (lambda () (fail-with-io-error? 3))
+    (lambda (key subr message args data) (apply format #f message args))))
+
+(test-equal "a Scheme error in a callback becomes a GError"
+  '(#f "guile-gi-scheme-error" 0)
+  (call-with-values
+      (lambda () (call-throwing-callback (lambda () (error "failed"))))
+    list))
+
+(test-equal "a callback that succeeds"
+  '(#t #f 0)
+  (call-with-values (lambda () (call-throwing-callback (lambda () #t))) list))
+
 (test-end "extra")

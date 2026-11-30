@@ -1400,3 +1400,36 @@ extra_variant_in (GVariant *v)
 {
     return v == NULL;
 }
+
+/**
+ * extra_fail_with_io_error:
+ * @code: a #GIOErrorEnum
+ * @error: set to a #G_IO_ERROR with @code
+ *
+ * Returns: %FALSE
+ */
+gboolean
+extra_fail_with_io_error (gint code, GError **error)
+{
+    g_set_error (error, g_quark_from_static_string ("g-io-error-quark"), code, "failed with %d", code);
+    return FALSE;
+}
+
+/**
+ * extra_call_throwing_callback:
+ * @func: (scope call): a callback that may fail
+ * @domain: (out) (transfer full) (nullable): the domain of its error
+ * @code: (out): the code of its error
+ *
+ * Returns: whether @func succeeded
+ */
+gboolean
+extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *code)
+{
+    GError *error = NULL;
+    gboolean ok = func (&error);
+    *domain = error ? g_strdup (g_quark_to_string (error->domain)) : NULL;
+    *code = error ? error->code : 0;
+    g_clear_error (&error);
+    return ok;
+}

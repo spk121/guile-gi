@@ -17,6 +17,7 @@
 #define CORE_CALLERR_H
 
 #include <stdbool.h>
+#include <glib.h>
 #include <libguile.h>
 
 // Errors raised by Scheme code that C calls back: callbacks, virtual
@@ -38,4 +39,11 @@ bool gig_callerr_catch(const char *what, SCM (*body)(void *), void *data, SCM *r
 SCM gig_callerr_begin(void);
 void gig_callerr_end(SCM saved);
 
+// GErrors and Scheme errors.  A GError from C is raised as a misc-error
+// whose data, the last of its arguments, is (DOMAIN CODE): DOMAIN is
+// the name of the error's domain as a symbol, such as g-io-error-quark,
+// and CODE its integer code.
+
+// Raises ERR, which it frees, as raised by SUBR.
+SCM_NORETURN void gig_gerror_raise(const char *subr, GError *err);
 #endif

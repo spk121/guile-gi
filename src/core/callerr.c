@@ -107,3 +107,14 @@ gig_callerr_end(SCM saved)
     if (scm_is_pair(error))
         scm_throw(scm_car(error), scm_cdr(error));
 }
+
+void
+gig_gerror_raise(const char *subr, GError *err)
+{
+    // The message is data, not a format string: it may contain '~'.
+    SCM message = scm_from_utf8_string(err->message);
+    SCM data = scm_list_2(scm_from_utf8_symbol(g_quark_to_string(err->domain)),
+                          scm_from_int(err->code));
+    g_error_free(err);
+    scm_error(scm_misc_error_key, subr, "~A", scm_list_1(message), data);
+}

@@ -617,4 +617,16 @@ _GI_TEST_EXTERN
 gboolean
 extra_variant_in (GVariant *v);
 
+/* GErrors */
+
+_GI_TEST_EXTERN
+gboolean
+extra_fail_with_io_error (gint code, GError **error);
+
+typedef gboolean (* ExtraThrowingCallback) (GError **error);
+
+_GI_TEST_EXTERN
+gboolean
+extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *code);
+
 #endif /* _EXTRA_H_ */

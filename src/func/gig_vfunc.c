@@ -112,11 +112,8 @@ vfunc_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     }
 
     SCM output = gig_callable_invoke(gvf->info, address, gvf->amap, gvf->name, self, args, &err);
-    if (err) {
-        SCM message = scm_from_utf8_string(err->message);
-        g_error_free(err);
-        scm_misc_error(gvf->name, "~A", scm_list_1(message));
-    }
+    if (err)
+        gig_gerror_raise(gvf->name, err);
     *(ffi_arg *)ret = SCM_UNPACK(output);
 }
 
