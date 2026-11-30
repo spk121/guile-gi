@@ -470,6 +470,7 @@ EVERYTHING_TESTS = \
   test/marshall.scm \
   test/ghashtable.scm \
   test/null.scm \
+  test/null-interface.scm \
   test/marshall-arrays.scm \
   test/vfunc-marshall.scm \
   test/field-marshall.scm \

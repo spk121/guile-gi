@@ -1691,6 +1691,10 @@ static void
 c_interface_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
+    if (arg->v_pointer == NULL) {
+        *object = SCM_BOOL_F;
+        return;
+    }
 
     // If the argument has a more specialized type than the function
     // argument required, try to keep that more specialized type.
