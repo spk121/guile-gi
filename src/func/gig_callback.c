@@ -76,7 +76,6 @@ static ffi_type *meta_to_ffi_type(GigTypeMeta *meta);
 static void callback_free(GigCallback *gcb);
 static void callback_free_v(void *gcb);
 static void callback_release(GigCallback *gcb);
-static void gig_fini_callback(void);
 
 static void
 convert_ffi_arg_to_giargument(void *_ffi_arg, ffi_type *arg_type, bool unpack, GIArgument *giarg)
@@ -1123,7 +1122,6 @@ scm_get_registered_callback_closure_pointer(SCM s_proc)
 void
 gig_init_callback(void)
 {
-    atexit(gig_fini_callback);
 
 #if HAVE_SCM_HOOKS
     gig_before_c_callback_hook = scm_permanent_object(scm_make_hook(scm_from_size_t(3)));
@@ -1172,14 +1170,4 @@ static void
 callback_free_v(void *gcb)
 {
     callback_free(gcb);
-}
-
-static void
-gig_fini_callback(void)
-{
-    gig_debug("Freeing callbacks");
-    slist_free(&callback_list, callback_free_v);
-    callback_list = NULL;
-    slist_free(&released_list, callback_free_v);
-    released_list = NULL;
 }

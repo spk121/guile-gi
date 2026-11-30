@@ -708,13 +708,6 @@ gig_type_associate(GType gtype, SCM stype)
     return scm_class_name(stype);
 }
 
-static void
-gig_type_free_types(void)
-{
-    gig_debug("Freeing gtype hash table");
-    _free_boxed_funcs();
-}
-
 GType
 gig_type_get_c_array_type()
 {
@@ -1220,8 +1213,6 @@ gig_init_types_once(void)
     scm_c_define_gsubr("gtype-is-derivable?", 1, 0, 0, scm_type_gtype_is_derivable_p);
     scm_c_define_gsubr("gtype-is-a?", 2, 0, 0, scm_type_gtype_is_a_p);
     scm_c_define_gsubr("%allocate-boxed", 1, 0, 0, scm_allocate_boxed);
-
-    atexit(gig_type_free_types);
 }
 
 void

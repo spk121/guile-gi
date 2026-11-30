@@ -35,6 +35,8 @@ typedef struct _GigFunction
     GigArgMap *amap;
 } GigFunction;
 
+// Never freed: other threads, such as Guile's finalizer thread, can
+// call these functions until the process ends.
 static keyval_t *function_cache = NULL;
 
 SCM top_type;
@@ -56,8 +58,6 @@ static void make_formals(GICallableInfo *, GigArgMap *, int n_inputs, SCM self_t
 static void function_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data);
 static SCM function_invoke(GIFunctionInfo *info, GigArgMap *amap, const char *name,
                            GObject *object, SCM args, GError **error);
-static void function_free(GigFunction *fn);
-static void gig_fini_function(void);
 
 static SCM proc4function(GIFunctionInfo *info, const char *name, SCM self_type,
                          int *req, int *opt, SCM *formals, SCM *specs);
@@ -590,39 +590,4 @@ gig_init_function(void)
     gig_before_function_hook = scm_permanent_object(scm_make_hook(scm_from_size_t(2)));
     scm_c_define("%before-function-hook", gig_before_function_hook);
 #endif
-
-    atexit(gig_fini_function);
-}
-
-static void
-function_free(GigFunction *gfn)
-{
-    free(gfn->name);
-    gfn->name = NULL;
-
-    ffi_closure_free(gfn->closure);
-    gfn->closure = NULL;
-
-    g_base_info_unref(gfn->function_info);
-    free(gfn->atypes);
-    gfn->atypes = NULL;
-
-    gig_amap_free(gfn->amap);
-
-    free(gfn);
-}
-
-inline static void
-function_free_v(uintptr_t gfn)
-{
-    function_free((GigFunction *)gfn);
-}
-
-
-static void
-gig_fini_function(void)
-{
-    gig_debug("Freeing functions");
-    keyval_free(function_cache, NULL, function_free_v);
-    function_cache = NULL;
 }
