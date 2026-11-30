@@ -182,6 +182,15 @@ gig_value_from_scm(GValue *value, SCM obj)
     {
         if (SCM_IS_A_P(obj, gig_enum_type()))
             g_value_set_enum(value, gig_enum_to_int(obj));
+        else if (scm_is_signed_integer(obj, G_MININT, G_MAXINT)) {
+            // One of the enum's values.
+            GEnumClass *klass = g_type_class_ref(value_type);
+            bool valid = g_enum_get_value(klass, scm_to_int(obj)) != NULL;
+            g_type_class_unref(klass);
+            if (!valid)
+                return GIG_VALUE_OUT_OF_RANGE;
+            g_value_set_enum(value, scm_to_int(obj));
+        }
         else if (scm_is_symbol(obj)) {
             SCM type = gig_type_get_scheme_type(value_type);
             obj = gig_symbol_to_enum(type, obj);
@@ -195,6 +204,8 @@ gig_value_from_scm(GValue *value, SCM obj)
     {
         if (SCM_IS_A_P(obj, gig_flags_type()))
             g_value_set_flags(value, gig_flags_to_uint(obj));
+        else if (scm_is_unsigned_integer(obj, 0, G_MAXUINT))
+            g_value_set_flags(value, scm_to_uint(obj));
         else if (scm_is_list(obj)) {
             SCM type = gig_type_get_scheme_type(value_type);
             obj = gig_list_to_flags(type, obj);

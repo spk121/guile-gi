@@ -13,7 +13,8 @@
 (load-by-name "GLib" "String")
 (require "GObject" "2.0")
 (require "Gio" "2.0")
-(for-each (lambda (name) (load-by-name "Gio" name)) '("InputStream" "MemoryInputStream"))
+(for-each (lambda (name) (load-by-name "Gio" name))
+          '("InputStream" "MemoryInputStream" "FileType" "ApplicationFlags"))
 (for-each (lambda (name) (load-by-name "GObject" name))
           '("ParamSpec" "param_spec_int" "ParamFlags" "type_from_name"))
 (test-begin "value")
@@ -215,6 +216,17 @@
   ;; Setting a GString GValue was "unhandled".
   "abc"
   (value-passthrough (get-gtype <GString>) "abc"))
+
+(test-equal "getset enum and flags as numbers"
+  ;; Symbols and lists of symbols worked, but numbers were rejected.
+  '(directory (is-service non-unique))
+  (list (enum->symbol (value-passthrough (get-gtype <GFileType>) 2))
+        (sort (flags->list (value-passthrough (get-gtype <GApplicationFlags>) 33))
+              (lambda (a b) (string<? (symbol->string a) (symbol->string b))))))
+
+(test-error "getset enum with a number that isn't one of its values"
+  #t
+  (value-passthrough (get-gtype <GFileType>) 1000))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
