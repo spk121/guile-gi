@@ -21,6 +21,12 @@
 #include "../core.h"
 
 SCM gig_property_define(GType type, GIPropertyInfo *info, const char *namespace);
+
+// Makes the closures of signal handlers that connect calls, from the
+// signal's introspection data; returns NULL for a signal it has none
+// for, whose handler then gets the signal's GValues.
+typedef GClosure *(*GigSignalClosureMaker)(const GSignalQuery *query, SCM handler);
+void gig_object_set_signal_closure_maker(GigSignalClosureMaker maker);
 GIG_API void gig_init_object(void);
 
 #endif

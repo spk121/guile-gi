@@ -335,4 +335,28 @@
     (call-with-values (lambda () (signalOscar instance 0 #f)) list)))
 
 
+(let* ((signalPapa (make-signal #:name "signal-papa"
+                                #:flags (list->signal-flags '(detailed run-last))
+                                #:return-type G_TYPE_NONE
+                                #:param-types (list G_TYPE_INT)))
+       (<ClassPapa> (register-type "ClassPapa" <GObject> '() (list signalPapa)))
+       (instance (make <ClassPapa>))
+       (seen '()))
+  (connect instance signalPapa (lambda (self n) (set! seen (cons n seen))))
+  (connect instance signalPapa 'foo (lambda (self n) (set! seen (cons (list 'foo n) seen))))
+
+  (test-equal "detailed signal with an argument, emitted with a detail"
+    '(1 (foo 1))
+    (begin
+      (set! seen '())
+      (signalPapa instance 'foo 1)
+      (reverse seen)))
+
+  (test-equal "detailed signal with an argument, emitted without a detail"
+    '(2)
+    (begin
+      (set! seen '())
+      (signalPapa instance 2)
+      (reverse seen))))
+
 (test-end "signals")

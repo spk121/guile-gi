@@ -1,6 +1,13 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - Handlers of signals that a typelib describes get and return values
+   the way callbacks do.  An array argument is a vector, without the
+   argument that gives its length: the handler of GApplication's open
+   signal takes the application, a vector of files and the hint, where
+   it took a pointer and a count.  An output argument, such as the
+   value of GtkSpinButton's input signal, is returned after the return
+   value; it used to be a pointer that couldn't be set.
  - An error raised by a Scheme callback, virtual function override,
    signal handler or accumulator no longer unwinds through the C code
    that called it.  C gets a zero result and carries on, the error is
@@ -81,6 +88,16 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - Arrays of objects and interfaces from C, such as the files of
+   GApplication's open signal, are converted to vectors; guile-gi used
+   to exit.
+ - A detailed signal can be emitted without a detail; its first
+   argument was taken for the detail.
+ - #f can be passed for a variant that may be NULL, such as the
+   parameter of action:activate, without a critical warning.
+ - A callback that C is done with, such as a disconnected signal
+   handler, no longer keeps its procedure from being collected until
+   the next callback is made.
  - register-type can override a virtual function of an interface that
    the parent type implements, such as get-n-items for a subclass of
    GListStore; the rest of the parent's implementation is kept.

@@ -645,6 +645,14 @@ signal_lookup(const char *proc, GObject *self,
         *c_detail = 0;
 }
 
+static GigSignalClosureMaker signal_closure_maker = NULL;
+
+void
+gig_object_set_signal_closure_maker(GigSignalClosureMaker maker)
+{
+    signal_closure_maker = maker;
+}
+
 static SCM
 gig_i_scm_connect(SCM self, SCM signal, SCM sdetail, SCM callback, SCM s_after, SCM reserved)
 {
@@ -664,7 +672,9 @@ gig_i_scm_connect(SCM self, SCM signal, SCM sdetail, SCM callback, SCM s_after, 
     signal_lookup("%connect", obj, signal, sdetail, &sigid, &query_info, &detail);
 
     after = !SCM_UNBNDP(s_after) && scm_to_bool(s_after);
-    closure = gig_closure_new(callback, gig_signal_ref(signal, GIG_SIGNAL_SLOT_OUTPUT_MASK));
+    closure = signal_closure_maker ? signal_closure_maker(&query_info, callback) : NULL;
+    if (closure == NULL)
+        closure = gig_closure_new(callback, gig_signal_ref(signal, GIG_SIGNAL_SLOT_OUTPUT_MASK));
 
     handlerid = g_signal_connect_closure_by_id(obj, sigid, detail, closure, after);
 
@@ -686,12 +696,20 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
 
     obj = gig_object_peek(self);
 
-    signal_lookup("%emit", obj, signal, s_detail, &sigid, &query_info, &detail);
-
     if (SCM_UNBNDP(args))
         args = SCM_EOL;
-    if (!(query_info.signal_flags & G_SIGNAL_DETAILED || SCM_UNBNDP(s_detail)))
+
+    signal_lookup("%emit", obj, signal, s_detail, &sigid, &query_info, &detail);
+
+    // The first value after the object is the detail of a detailed
+    // signal, unless the signal's arguments need it, as when it is
+    // emitted without a detail.
+    bool is_detail = (query_info.signal_flags & G_SIGNAL_DETAILED)
+        && !(scm_c_length(args) + 1 == query_info.n_params);
+    if (!is_detail && !SCM_UNBNDP(s_detail)) {
         args = scm_cons(s_detail, args);
+        detail = 0;
+    }
 
     if (scm_c_length(args) != query_info.n_params)
         scm_misc_error("%emit", "~A: signal ~A has ~A params, but ~A were supplied",

@@ -53,6 +53,8 @@ struct _GigCallback
     // Whether this record is the user data of its own destroy notify,
     // which the procedure gets as NULL.
     bool is_user_data;
+    // Whether S_FUNC is protected from the garbage collector.
+    bool is_protected;
 };
 
 // The live callbacks for Scheme procedures, and those C is done with,
@@ -809,13 +811,28 @@ free_released(void)
     slist_free(&done, callback_free_v);
 }
 
+static void *
+unprotect_body(void *gcb)
+{
+    scm_gc_unprotect_object(((GigCallback *)gcb)->s_func);
+    return NULL;
+}
+
+// Its procedure can be collected at once: one that is still running is
+// on the stack.  The closure is freed later, by free_released.
 static void
 callback_release(GigCallback *gcb)
 {
     g_mutex_lock(&callback_lock);
-    if (list_remove(&callback_list, gcb))
+    bool released = list_remove(&callback_list, gcb);
+    if (released)
         slist_prepend(&released_list, gcb);
+    bool unprotect = released && gcb->is_protected;
+    gcb->is_protected = false;
     g_mutex_unlock(&callback_lock);
+    // C can be done with a callback in a thread that isn't in Guile mode.
+    if (unprotect)
+        scm_with_guile(unprotect_body, gcb);
 }
 
 void
@@ -892,6 +909,7 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
     GigCallback *gcb = gig_callback_new(name, cb_info, s_func);
     gcb->scope = scope;
     scm_gc_protect_object(s_func);
+    gcb->is_protected = true;
     g_mutex_lock(&callback_lock);
     slist_prepend(&callback_list, gcb);
     g_mutex_unlock(&callback_lock);
@@ -1023,6 +1041,49 @@ meta_to_ffi_type(GigTypeMeta *meta)
     return &ffi_type_pointer;
 }
 
+// Signal handlers
+
+static void
+signal_closure_destroy(void *callback_ptr, GClosure *closure)
+{
+    (void)closure;
+    gig_callback_release(callback_ptr);
+}
+
+// A closure for HANDLER of the signal QUERY describes, made from the
+// signal's introspection data like a callback, so that its arrays,
+// output arguments and return value are converted as the data says:
+// GLib's generic marshaller calls the callback with the signal's C
+// arguments.  NULL if there is no data, or it can't be represented.
+static GClosure *
+make_signal_closure(const GSignalQuery *query, SCM handler)
+{
+    GIBaseInfo *owner = g_irepository_find_by_gtype(NULL, query->itype);
+    if (owner == NULL)
+        return NULL;
+    GISignalInfo *info = NULL;
+    if (GI_IS_OBJECT_INFO(owner))
+        info = g_object_info_find_signal(owner, query->signal_name);
+    else if (GI_IS_INTERFACE_INFO(owner))
+        info = g_interface_info_find_signal(owner, query->signal_name);
+    g_base_info_unref(owner);
+    if (info == NULL)
+        return NULL;
+
+    GigArgMap *amap = gig_amap_new(query->signal_name, info);
+    if (amap == NULL) {
+        g_base_info_unref(info);
+        return NULL;
+    }
+    gig_amap_free(amap);
+
+    void *ptr = gig_callback_to_c(query->signal_name, info, handler, GI_SCOPE_TYPE_NOTIFIED);
+    g_base_info_unref(info);
+    GClosure *closure = g_cclosure_new(G_CALLBACK(ptr), ptr, signal_closure_destroy);
+    g_closure_set_marshal(closure, g_cclosure_marshal_generic);
+    return closure;
+}
+
 static SCM
 scm_is_registered_callback_p(SCM s_proc)
 {
@@ -1075,6 +1136,7 @@ gig_init_callback(void)
     scm_fluid_set_x(gig_callback_thread_fluid, SCM_BOOL_T);
 
     scm_c_define("%callback-thread-fluid", gig_callback_thread_fluid);
+    gig_object_set_signal_closure_maker(make_signal_closure);
 
     c_callback_vtable = scm_permanent_object(scm_c_eval_string
                                              ("(make-struct/no-tail <applicable-struct-vtable>"
@@ -1099,10 +1161,9 @@ callback_free(GigCallback *gcb)
     if (gcb->name) {
         free(gcb->name);
         gcb->name = NULL;
-        // only Scheme callbacks have names and those callbacks need to
-        // be GC'd.
-        scm_gc_unprotect_object(gcb->s_func);
     }
+    if (gcb->is_protected)
+        scm_gc_unprotect_object(gcb->s_func);
 
     free(gcb);
 }

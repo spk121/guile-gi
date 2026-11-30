@@ -784,6 +784,12 @@ static void
 scm_to_c_variant(S2C_ARG_DECL)
 {
     TRACE_S2C();
+    if (meta->is_nullable && scm_is_false(object)) {
+        arg->v_pointer = NULL;
+        return;
+    }
+    if (!SCM_IS_A_P(object, gig_type_get_scheme_type(G_TYPE_VARIANT)))
+        scm_wrong_type_arg_msg(subr, argpos, object, "variant");
     arg->v_pointer = gig_type_peek_object(object);
     // The receiver takes a reference; the Scheme object keeps its own.
     if (meta->transfer == GI_TRANSFER_EVERYTHING && arg->v_pointer != NULL)
@@ -2042,6 +2048,30 @@ c_native_array_to_scm(C2S_ARG_DECL)
             GigTypeMeta element_meta = item_meta;
             _arg.v_pointer = ((void **)(arg->v_pointer))[k];
             gig_argument_c_to_scm(subr, argpos, &element_meta, &_arg, &element,
+                                  GIG_ARRAY_SIZE_UNKNOWN);
+            scm_c_vector_set_x(*object, k, element);
+        }
+        if (meta->transfer != GI_TRANSFER_NOTHING && arg->v_pointer != NULL) {
+            free(arg->v_pointer);
+            arg->v_pointer = NULL;
+        }
+        return;
+    }
+    if (G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_OBJECT
+        || G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_INTERFACE) {
+        // Objects are always stored as pointers, even when the typelib
+        // doesn't say so, as for GApplication's open signal.  They are
+        // the receiver's only with transfer everything.
+        GigTypeMeta item_meta = meta->params[0];
+        item_meta.is_ptr = true;
+        item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
+                              ? GI_TRANSFER_EVERYTHING : GI_TRANSFER_NOTHING);
+        *object = scm_c_make_vector(length, SCM_BOOL_F);
+        for (size_t k = 0; k < length; k++) {
+            GIArgument _arg;
+            SCM element = SCM_BOOL_F;
+            _arg.v_pointer = ((void **)(arg->v_pointer))[k];
+            gig_argument_c_to_scm(subr, argpos, &item_meta, &_arg, &element,
                                   GIG_ARRAY_SIZE_UNKNOWN);
             scm_c_vector_set_x(*object, k, element);
         }

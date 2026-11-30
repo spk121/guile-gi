@@ -560,4 +560,61 @@ _GI_TEST_EXTERN
 gchar *
 extra_labeled_get_label (ExtraLabeled *self);
 
+/* An object with signals */
+
+/**
+ * ExtraEmitter:
+ *
+ * An object whose signals have arguments that need introspection
+ * data to be converted.
+ */
+typedef struct _ExtraEmitter ExtraEmitter;
+typedef struct _ExtraEmitterClass ExtraEmitterClass;
+
+struct _ExtraEmitter
+{
+    GObject parent;
+};
+
+/**
+ * ExtraEmitterClass:
+ * @parent_class: the parent class
+ */
+struct _ExtraEmitterClass
+{
+    GObjectClass parent_class;
+};
+
+_GI_TEST_EXTERN
+GType
+extra_emitter_get_type (void) G_GNUC_CONST;
+
+_GI_TEST_EXTERN
+ExtraEmitter *
+extra_emitter_new (void);
+
+_GI_TEST_EXTERN
+gint
+extra_emitter_emit_strings (ExtraEmitter *self);
+
+_GI_TEST_EXTERN
+gint
+extra_emitter_emit_objects (ExtraEmitter *self);
+
+_GI_TEST_EXTERN
+gint
+extra_emitter_emit_out (ExtraEmitter *self);
+
+_GI_TEST_EXTERN
+GObject **
+extra_object_array_container_return (GObject *object, gsize *n);
+
+_GI_TEST_EXTERN
+gboolean
+extra_variant_nullable_in (GVariant *v);
+
+_GI_TEST_EXTERN
+gboolean
+extra_variant_in (GVariant *v);
+
 #endif /* _EXTRA_H_ */

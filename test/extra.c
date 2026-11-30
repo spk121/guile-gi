@@ -1246,3 +1246,157 @@ extra_labeled_get_label (ExtraLabeled *self)
     g_object_get (self, "label", &label, NULL);
     return label;
 }
+
+G_DEFINE_TYPE (ExtraEmitter, extra_emitter, G_TYPE_OBJECT)
+
+static guint emitter_signals[3];
+
+/**
+ * ExtraEmitter::strings:
+ * @self: the emitter
+ * @strings: (array length=n) (element-type utf8): some strings
+ * @n: how many
+ *
+ * Returns: the handler's count of them
+ */
+
+/**
+ * ExtraEmitter::objects:
+ * @self: the emitter
+ * @objects: (array length=n) (element-type GObject): some objects
+ * @n: how many
+ *
+ * Returns: the handler's count of them
+ */
+
+/**
+ * ExtraEmitter::out:
+ * @self: the emitter
+ * @x: (out) (type gint): set by the handler
+ *
+ * Returns: %TRUE if the handler set @x
+ */
+
+static void
+extra_emitter_class_init (ExtraEmitterClass *klass)
+{
+    emitter_signals[0] =
+        g_signal_new ("strings", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                      NULL, G_TYPE_INT, 2, G_TYPE_POINTER, G_TYPE_INT);
+    emitter_signals[1] =
+        g_signal_new ("objects", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                      NULL, G_TYPE_INT, 2, G_TYPE_POINTER, G_TYPE_INT);
+    emitter_signals[2] =
+        g_signal_new ("out", G_TYPE_FROM_CLASS (klass), G_SIGNAL_RUN_LAST, 0, NULL, NULL,
+                      NULL, G_TYPE_BOOLEAN, 1, G_TYPE_POINTER);
+}
+
+static void
+extra_emitter_init (ExtraEmitter *self)
+{
+    (void) self;
+}
+
+/**
+ * extra_emitter_new:
+ *
+ * Returns: (transfer full): a new #ExtraEmitter
+ */
+ExtraEmitter *
+extra_emitter_new (void)
+{
+    return g_object_new (extra_emitter_get_type (), NULL);
+}
+
+/**
+ * extra_emitter_emit_strings:
+ * @self: an #ExtraEmitter
+ *
+ * Emits #ExtraEmitter::strings with "one", "two" and "three".
+ *
+ * Returns: what the handler returns
+ */
+gint
+extra_emitter_emit_strings (ExtraEmitter *self)
+{
+    const gchar *strings[] = { "one", "two", "three" };
+    gint result = -1;
+    g_signal_emit (self, emitter_signals[0], 0, strings, 3, &result);
+    return result;
+}
+
+/**
+ * extra_emitter_emit_objects:
+ * @self: an #ExtraEmitter
+ *
+ * Emits #ExtraEmitter::objects with itself, twice.
+ *
+ * Returns: what the handler returns
+ */
+gint
+extra_emitter_emit_objects (ExtraEmitter *self)
+{
+    GObject *objects[] = { G_OBJECT (self), G_OBJECT (self) };
+    gint result = -1;
+    g_signal_emit (self, emitter_signals[1], 0, objects, 2, &result);
+    return result;
+}
+
+/**
+ * extra_emitter_emit_out:
+ * @self: an #ExtraEmitter
+ *
+ * Emits #ExtraEmitter::out.
+ *
+ * Returns: the value the handler set, or -1 if it didn't
+ */
+gint
+extra_emitter_emit_out (ExtraEmitter *self)
+{
+    gint x = -1;
+    gboolean set = FALSE;
+    g_signal_emit (self, emitter_signals[2], 0, &x, &set);
+    return set ? x : -1;
+}
+
+/**
+ * extra_object_array_container_return:
+ * @object: an object
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (element-type GObject) (transfer container):
+ * @object, twice
+ */
+GObject **
+extra_object_array_container_return (GObject *object, gsize *n)
+{
+    GObject **objects = g_new (GObject *, 2);
+    objects[0] = object;
+    objects[1] = object;
+    *n = 2;
+    return objects;
+}
+
+/**
+ * extra_variant_nullable_in:
+ * @v: (nullable): a variant, or %NULL
+ *
+ * Returns: whether @v is %NULL
+ */
+gboolean
+extra_variant_nullable_in (GVariant *v)
+{
+    return v == NULL;
+}
+
+/**
+ * extra_variant_in:
+ * @v: a variant
+ *
+ * Returns: whether @v is %NULL
+ */
+gboolean
+extra_variant_in (GVariant *v)
+{
+    return v == NULL;
+}

@@ -430,6 +430,15 @@
     (catch #t (lambda () (run-stored-callback 3)) (lambda _ #t))
     (not (is-registered-callback? proc))))
 
+(test-assert "a callback with async scope can be collected after its call"
+  (let ((guardian (make-guardian)))
+    (let ((proc (lambda (x) x)))
+      (guardian proc)
+      (store-async-callback proc))
+    (run-stored-callback 0)
+    (gc) (gc)
+    (procedure? (guardian))))
+
 (test-equal "callbacks with async scope survive collection"
   '(1 2 3)
   (map (lambda (i)
@@ -644,5 +653,71 @@
                               (list->param-flags '(readwrite)))))
     (register-type "SchemeLabeledOther" <GObject> (list p) '())
     (p (make <SchemeLabeled>))))
+
+(test-equal "an array of objects from C"
+  ;; The elements are borrowed: each wrapper takes a reference.
+  '(2 #t 3)
+  (let* ((obj (make <GObject>))
+         (objects (object-array-container-return obj)))
+    (list (vector-length objects)
+          (and (equal? (vector-ref objects 0) obj) (equal? (vector-ref objects 1) obj))
+          (object:ref-count obj))))
+
+;;; Signal handlers
+
+(test-equal "a signal handler gets an array of strings"
+  '(3 #("one" "two" "three"))
+  (let ((emitter (emitter:new))
+        (got #f))
+    (connect emitter strings (lambda (self strings)
+                               (set! got strings)
+                               (vector-length strings)))
+    (list (emitter:emit-strings emitter) got)))
+
+(test-equal "a signal handler gets an array of objects"
+  '(2 #t)
+  (let ((emitter (emitter:new))
+        (same #f))
+    (connect emitter objects (lambda (self objects)
+                               (set! same (and (equal? (vector-ref objects 0) self)
+                                               (equal? (vector-ref objects 1) self)))
+                               (vector-length objects)))
+    (list (emitter:emit-objects emitter) same)))
+
+(test-equal "a signal handler sets an output argument"
+  7
+  (let ((emitter (emitter:new)))
+    (connect emitter out (lambda (self) (values #t 7)))
+    (emitter:emit-out emitter)))
+
+(test-assert "a disconnected signal handler is collected"
+  (let ((emitter (emitter:new))
+        (guardian (make-guardian)))
+    (let ((handler (lambda (self) (values #t 1))))
+      (guardian handler)
+      (signal-handler-disconnect emitter (connect emitter out handler)))
+    (gc) (gc)
+    (procedure? (guardian))))
+
+(test-assert "signal handlers are collected with their objects"
+  (let ((guardian (make-guardian)))
+    (do ((i 0 (1+ i))) ((= i 100))
+      (let ((handler (lambda (self) (values #t i))))
+        (guardian handler)
+        (connect (emitter:new) out handler)))
+    (gc) (gc) (gc)
+    (let loop ((n 0))
+      (if (guardian) (loop (1+ n)) (> n 50)))))
+
+(test-assert "#f for a variant that may be NULL"
+  ;; It used to be passed, with a critical warning: make those fatal.
+  (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
+    (let ((result (variant-nullable-in? #f)))
+      (log-set-always-fatal old)
+      result)))
+
+(test-error "#f for a variant that may not be NULL"
+  #t
+  (variant-in? #f))
 
 (test-end "extra")
