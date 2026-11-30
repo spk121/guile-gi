@@ -229,4 +229,15 @@
     (false-if-exception (set! (construct-param obj) 8))
     (construct-param obj)))
 
+(define read-only-param
+  (param-spec-int "read-only-param" "read-only-param" "Read only"
+                  0 100 1 (list->param-flags '(readable))))
+
+(define <TestReadOnly>
+  (register-type "TestReadOnly" <GObject> (list read-only-param) '()))
+
+(test-error "make with a read-only property"
+  #t
+  (make <TestReadOnly> #:read-only-param 7))
+
 (test-end "oop")

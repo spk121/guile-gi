@@ -148,6 +148,10 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
             if (!pspec) {
                 scm_misc_error(FUNC, "unknown object parameter ~S", scm_list_1(key));
             }
+            // GLib only warns.
+            else if (!(pspec->flags & G_PARAM_WRITABLE)) {
+                scm_misc_error(FUNC, "property ~A is not writable", scm_list_1(key));
+            }
             else {
                 GValue *value = &values[i];
                 g_value_init(value, G_PARAM_SPEC_VALUE_TYPE(pspec));
