@@ -475,4 +475,65 @@
     ;; Its closure is kept, since guile-gi can't tell when it is done.
     (list data (is-registered-callback? proc) destroyed (procedure? proc))))
 
+;;; GLib arrays lent to C
+
+(test-equal "a GArray lent to C is freed"
+  '(3 3)
+  (let ((n (garray-watch-none #s32(1 2 3))))
+    (list n (array-elements-cleared))))
+
+(test-equal "a GPtrArray lent to C is freed"
+  '(2 2)
+  (let ((n (gptrarray-watch-none '("a" "b"))))
+    (list n (array-elements-cleared))))
+
+(test-equal "a GByteArray lent to C is freed"
+  '(4 4)
+  (let ((n (gbytearray-watch-none #vu8(1 2 3 4))))
+    (list n (array-elements-cleared))))
+
+;;; C arrays of objects
+
+(test-equal "an array of objects lent to C"
+  '(2 1)
+  (let ((obj (make <GObject>)))
+    (list (object-array-none-in (vector obj obj)) (object:ref-count obj))))
+
+(test-equal "an array of objects given to C"
+  '(2 1)
+  (let ((obj (make <GObject>)))
+    (list (object-array-full-in (vector obj obj)) (object:ref-count obj))))
+
+(test-error "an array of objects with something else in it"
+  'wrong-type-arg
+  (object-array-none-in (vector (make <GObject>) "string")))
+
+(define (object-ref-counts-after proc)
+  (let ((obj (make <GObject>)))
+    (list (proc (vector obj obj)) (object:ref-count obj))))
+
+(test-equal "objects in a GArray with transfer full are referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-full-in))
+
+(test-equal "objects in a GArray lent to C are not referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-none-in))
+
+(test-equal "objects in a GArray with transfer container are not referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-container-in))
+
+(test-equal "objects in a GPtrArray lent to C are not referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-none-in))
+
+(test-equal "objects in a GPtrArray with transfer container are not referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-container-in))
+
+(test-equal "objects in a GPtrArray with transfer full are referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-full-in))
+
 (test-end "extra")

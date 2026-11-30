@@ -737,3 +737,364 @@ extra_release_notified_callback (void)
     if (destroy != NULL)
         destroy (data);
 }
+
+static guint array_elements_cleared = 0;
+
+static void
+count_cleared (gpointer p)
+{
+    (void) p;
+    array_elements_cleared++;
+}
+
+/**
+ * extra_garray_watch_none:
+ * @a: (element-type gint) (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's elements when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_garray_watch_none (GArray *a)
+{
+    g_array_set_clear_func (a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_gptrarray_watch_none:
+ * @a: (element-type utf8) (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's elements when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_gptrarray_watch_none (GPtrArray *a)
+{
+    g_ptr_array_set_free_func (a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_gbytearray_watch_none:
+ * @a: (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's bytes when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_gbytearray_watch_none (GByteArray *a)
+{
+    /* A GByteArray is a GArray of bytes. */
+    g_array_set_clear_func ((GArray *) a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_array_elements_cleared:
+ *
+ * Returns: how many elements of watched arrays were freed since the
+ * last call
+ */
+guint
+extra_array_elements_cleared (void)
+{
+    guint n = array_elements_cleared;
+    array_elements_cleared = 0;
+    return n;
+}
+
+/**
+ * extra_garray_object_none_in:
+ * @a: (element-type GObject) (transfer none):
+ *
+ * Returns: its length
+ */
+guint
+extra_garray_object_none_in (GArray *a)
+{
+    return a->len;
+}
+
+/**
+ * extra_garray_object_container_in:
+ * @a: (element-type GObject) (transfer container):
+ *
+ * Returns: its length, after freeing it but not its elements
+ */
+guint
+extra_garray_object_container_in (GArray *a)
+{
+    guint n = a->len;
+    g_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_garray_object_full_in:
+ * @a: (element-type GObject) (transfer full):
+ *
+ * Returns: its length, after freeing it and its elements
+ */
+guint
+extra_garray_object_full_in (GArray *a)
+{
+    guint n = a->len;
+    for (guint i = 0; i < n; i++)
+        g_object_unref (g_array_index (a, GObject *, i));
+    g_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_gptrarray_object_none_in:
+ * @a: (element-type GObject) (transfer none):
+ *
+ * Returns: its length
+ */
+guint
+extra_gptrarray_object_none_in (GPtrArray *a)
+{
+    return a->len;
+}
+
+/**
+ * extra_gptrarray_object_container_in:
+ * @a: (element-type GObject) (transfer container):
+ *
+ * Returns: its length, after freeing it but not its elements
+ */
+guint
+extra_gptrarray_object_container_in (GPtrArray *a)
+{
+    guint n = a->len;
+    g_ptr_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_gptrarray_object_full_in:
+ * @a: (element-type GObject) (transfer full):
+ *
+ * Returns: its length, after freeing it and its elements
+ */
+guint
+extra_gptrarray_object_full_in (GPtrArray *a)
+{
+    guint n = a->len;
+    for (guint i = 0; i < n; i++)
+        g_object_unref (g_ptr_array_index (a, i));
+    g_ptr_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_object_array_none_in:
+ * @objects: (array length=n) (element-type GObject) (transfer none):
+ * @n: the number of objects
+ *
+ * Returns: how many of @objects are objects
+ */
+gsize
+extra_object_array_none_in (GObject **objects, gsize n)
+{
+    gsize count = 0;
+    for (gsize i = 0; i < n; i++)
+        if (G_IS_OBJECT (objects[i]))
+            count++;
+    return count;
+}
+
+/**
+ * extra_object_array_full_in:
+ * @objects: (array length=n) (element-type GObject) (transfer full):
+ * @n: the number of objects
+ *
+ * Returns: how many of @objects are objects, after releasing them
+ */
+gsize
+extra_object_array_full_in (GObject **objects, gsize n)
+{
+    gsize count = extra_object_array_none_in (objects, n);
+    for (gsize i = 0; i < n; i++)
+        g_object_unref (objects[i]);
+    g_free (objects);
+    return count;
+}
+
+static gint counted_live = 0;
+
+G_DEFINE_BOXED_TYPE(ExtraCounted, extra_counted, extra_counted_copy, extra_counted_free)
+
+/**
+ * extra_counted_new:
+ * @value: its value
+ *
+ * Returns: (transfer full): a new #ExtraCounted
+ */
+ExtraCounted *
+extra_counted_new (gint value)
+{
+    ExtraCounted *counted = g_new (ExtraCounted, 1);
+    counted->value = value;
+    counted_live++;
+    return counted;
+}
+
+/**
+ * extra_counted_copy:
+ * @counted: an #ExtraCounted
+ *
+ * Returns: (transfer full): a copy of @counted
+ */
+ExtraCounted *
+extra_counted_copy (const ExtraCounted *counted)
+{
+    return extra_counted_new (counted->value);
+}
+
+/**
+ * extra_counted_free:
+ * @counted: an #ExtraCounted
+ */
+void
+extra_counted_free (ExtraCounted *counted)
+{
+    counted_live--;
+    g_free (counted);
+}
+
+/**
+ * extra_counted_live:
+ *
+ * Returns: how many #ExtraCounted exist
+ */
+gint
+extra_counted_live (void)
+{
+    return counted_live;
+}
+
+/**
+ * extra_ghashtable_counted_none_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer none):
+ *
+ * Returns: the number of entries in @h
+ */
+guint
+extra_ghashtable_counted_none_in (GHashTable *h)
+{
+    return g_hash_table_size (h);
+}
+
+/**
+ * extra_ghashtable_counted_container_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer container):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_counted_container_in (GHashTable *h)
+{
+    guint n = g_hash_table_size (h);
+    g_hash_table_unref (h);
+    return n;
+}
+
+/**
+ * extra_ghashtable_counted_full_in:
+ * @h: (element-type utf8 ExtraCounted) (transfer full):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_counted_full_in (GHashTable *h)
+{
+    guint n = g_hash_table_size (h);
+    g_hash_table_unref (h);
+    return n;
+}
+
+static GHashTable *kept_table = NULL;
+
+/**
+ * extra_ghashtable_counted_keep:
+ * @h: (element-type utf8 ExtraCounted) (transfer full): kept until
+ *   the next call
+ */
+void
+extra_ghashtable_counted_keep (GHashTable *h)
+{
+    if (kept_table != NULL)
+        g_hash_table_unref (kept_table);
+    kept_table = h;
+}
+
+/**
+ * extra_ghashtable_counted_kept_value:
+ * @key: a key of the kept table
+ *
+ * Returns: its value's value, or -1
+ */
+gint
+extra_ghashtable_counted_kept_value (const gchar *key)
+{
+    ExtraCounted *counted;
+    if (kept_table == NULL)
+        return -1;
+    counted = g_hash_table_lookup (kept_table, key);
+    return counted ? counted->value : -1;
+}
+
+static GHashTable *kept_variants = NULL;
+
+/**
+ * extra_ghashtable_variant_keep:
+ * @h: (element-type utf8 GVariant) (transfer full): kept until the
+ *   next call
+ */
+void
+extra_ghashtable_variant_keep (GHashTable *h)
+{
+    if (kept_variants != NULL)
+        g_hash_table_unref (kept_variants);
+    kept_variants = h;
+}
+
+/**
+ * extra_ghashtable_variant_kept_value:
+ * @key: a key of the kept table
+ *
+ * Returns: its value, an int32 variant, or -1
+ */
+gint
+extra_ghashtable_variant_kept_value (const gchar *key)
+{
+    GVariant *v;
+    if (kept_variants == NULL)
+        return -1;
+    v = g_hash_table_lookup (kept_variants, key);
+    if (v == NULL || !g_variant_is_of_type (v, G_VARIANT_TYPE_INT32))
+        return -1;
+    return g_variant_get_int32 (v);
+}
+
+/**
+ * extra_variant_full_in:
+ * @v: (transfer full): an int32 variant, which it releases
+ *
+ * Returns: its value
+ */
+gint
+extra_variant_full_in (GVariant *v)
+{
+    gint n = g_variant_get_int32 (v);
+    g_variant_unref (v);
+    return n;
+}

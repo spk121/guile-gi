@@ -155,4 +155,57 @@
     (gc)
     #t))
 
+;;; Boxed values
+
+(test-equal "boxed values in tables lent to C are copied and freed"
+  '(1 0)
+  (let* ((c (counted:new 1))
+         (before (counted-live))
+         (n (ghashtable-counted-none-in (table (cons "x" c)))))
+    (list n (- (counted-live) before))))
+
+(test-equal "boxed values in a table with transfer container are freed"
+  '(1 0)
+  (let* ((c (counted:new 1))
+         (before (counted-live))
+         (n (ghashtable-counted-container-in (table (cons "x" c)))))
+    (list n (- (counted-live) before))))
+
+(test-equal "boxed values in a table given to C are freed by C"
+  '(2 0)
+  (let* ((a (counted:new 1))
+         (b (counted:new 2))
+         (before (counted-live))
+         (n (ghashtable-counted-full-in (table (cons "a" a) (cons "b" b)))))
+    (list n (- (counted-live) before))))
+
+(test-equal "boxed values in a table C keeps outlive their Scheme objects"
+  '(9 9)
+  (begin
+    (ghashtable-counted-keep (table (cons "x" (counted:new 9))))
+    (gc) (gc)
+    (let ((value (ghashtable-counted-kept-value "x")))
+      (ghashtable-counted-keep (table (cons "y" (counted:new 9))))
+      (list value (ghashtable-counted-kept-value "y")))))
+
+((@ (gi repository) load-by-name) "GLib" "Variant")
+
+(test-equal "variants in a table C keeps outlive their Scheme objects"
+  '(42 43)
+  (let ((keep (lambda (n)
+                (ghashtable-variant-keep (table (cons "x" (variant:new-int32 n))))
+                (gc) (gc)
+                ;; Reuse the memory of anything that was freed.
+                (for-each (lambda (i) (variant:new-int32 -1)) (iota 1000))
+                (ghashtable-variant-kept-value "x"))))
+    (list (keep 42) (keep 43))))
+
+(test-equal "a variant given to C is still usable"
+  '(5 5 5)
+  (let* ((v (variant:new-int32 5))
+         (n (variant-full-in v)))
+    (gc)
+    (for-each (lambda (i) (variant:new-int32 -1)) (iota 1000))
+    (list n (variant:get-int32 v) (variant-full-in v))))
+
 (test-end "ghashtable")

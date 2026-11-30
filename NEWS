@@ -81,6 +81,16 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - GArray, GPtrArray and GByteArray arguments that C only borrows are
+   freed after the call, and so are their elements: objects in them
+   are no longer referenced, nor strings copied, for C to release.
+ - Vectors of objects can be passed where C expects an array of
+   objects or interfaces, as for list-store:splice; guile-gi used to
+   exit.  GArrays of objects no longer crash.
+ - Hash tables with boxed values can be passed to C, which gets copies
+   that the table frees; they were refused.  C gets its own reference
+   to variants in hash tables, and to variants it takes ownership of,
+   which used to be freed while Scheme still used them.
  - The C closure made for a Scheme procedure passed as a callback, and
    the procedure itself, are freed when C is done with them, as the
    callback's scope says: when the call returns (call), after its one

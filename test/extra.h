@@ -381,4 +381,122 @@ _GI_TEST_EXTERN
 void
 extra_release_notified_callback (void);
 
+/* GLib arrays lent to C */
+
+_GI_TEST_EXTERN
+guint
+extra_garray_watch_none (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_watch_none (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gbytearray_watch_none (GByteArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_array_elements_cleared (void);
+
+_GI_TEST_EXTERN
+guint
+extra_garray_object_none_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_garray_object_container_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_garray_object_full_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_none_in (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_container_in (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_full_in (GPtrArray *a);
+
+/* C arrays of objects */
+
+_GI_TEST_EXTERN
+gsize
+extra_object_array_none_in (GObject **objects, gsize n);
+
+_GI_TEST_EXTERN
+gsize
+extra_object_array_full_in (GObject **objects, gsize n);
+
+/* Boxed values in hash tables */
+
+/**
+ * ExtraCounted:
+ * @value: its value
+ *
+ * A boxed type that counts its live copies.
+ */
+typedef struct _ExtraCounted ExtraCounted;
+struct _ExtraCounted
+{
+    gint value;
+};
+
+_GI_TEST_EXTERN
+GType
+extra_counted_get_type (void) G_GNUC_CONST;
+
+_GI_TEST_EXTERN
+ExtraCounted *
+extra_counted_new (gint value);
+
+_GI_TEST_EXTERN
+ExtraCounted *
+extra_counted_copy (const ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+void
+extra_counted_free (ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+gint
+extra_counted_live (void);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_none_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_container_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_counted_full_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+void
+extra_ghashtable_counted_keep (GHashTable *h);
+
+_GI_TEST_EXTERN
+gint
+extra_ghashtable_counted_kept_value (const gchar *key);
+
+_GI_TEST_EXTERN
+void
+extra_ghashtable_variant_keep (GHashTable *h);
+
+_GI_TEST_EXTERN
+gint
+extra_ghashtable_variant_kept_value (const gchar *key);
+
+_GI_TEST_EXTERN
+gint
+extra_variant_full_in (GVariant *v);
+
 #endif /* _EXTRA_H_ */

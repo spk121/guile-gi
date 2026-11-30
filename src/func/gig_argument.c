@@ -120,6 +120,15 @@ later_free_container(slist_t **must_free, GigTypeMeta *meta, void *ptr)
 
 #define LATER_FREE_CONTAINER(_ptr) later_free_container(must_free, meta, _ptr)
 
+// A GArray, GPtrArray or GByteArray argument with transfer none is
+// ours to free when the call is done, like a hash table.
+static void
+later_unref(slist_t **must_free, GigTypeMeta *meta, void (*unref)(void *), void *array)
+{
+    if (meta->transfer == GI_TRANSFER_NOTHING && must_free != NULL)
+        scm_dynwind_unwind_handler(unref, array, SCM_F_WIND_EXPLICITLY);
+}
+
 static GType
 child_type(GigTypeMeta *meta, GIArgument *arg)
 {
@@ -776,6 +785,9 @@ scm_to_c_variant(S2C_ARG_DECL)
 {
     TRACE_S2C();
     arg->v_pointer = gig_type_peek_object(object);
+    // The receiver takes a reference; the Scheme object keeps its own.
+    if (meta->transfer == GI_TRANSFER_EVERYTHING && arg->v_pointer != NULL)
+        g_variant_ref(arg->v_pointer);
 }
 
 static void
@@ -806,6 +818,7 @@ scm_to_c_native_array(S2C_ARG_DECL)
     else if (item_type == G_TYPE_PRIV_FOREIGN_STRUCT)
         scm_to_c_native_foreign_struct_array(S2C_ARGS);
     else if (fundamental_item_type == G_TYPE_BOXED || item_type == G_TYPE_VARIANT
+             || fundamental_item_type == G_TYPE_OBJECT || fundamental_item_type == G_TYPE_INTERFACE
              || fundamental_item_type == G_TYPE_ENUM || fundamental_item_type == G_TYPE_FLAGS)
         scm_to_c_native_interface_array(S2C_ARGS);
     else
@@ -963,6 +976,29 @@ scm_to_c_native_immediate_array(S2C_ARG_DECL)
 #undef FUNC_NAME
 }
 
+// How to convert the elements of a GArray or GPtrArray of META to the
+// C array that it copies them from, which is freed at once, so it
+// must be newly allocated.  Elements that own something, such as
+// strings and objects, belong to the receiver only with transfer
+// everything, and are freed after the call otherwise.
+static GigTypeMeta
+array_contents_meta(const GigTypeMeta *meta)
+{
+    GigTypeMeta _meta = *meta;
+    const GigTypeMeta *item = &meta->params[0];
+    GType fundamental = G_TYPE_FUNDAMENTAL(item->gtype);
+    bool owns = (item->is_ptr || item->gtype == G_TYPE_STRING || fundamental == G_TYPE_OBJECT
+                 || fundamental == G_TYPE_INTERFACE || fundamental == G_TYPE_BOXED
+                 || fundamental == G_TYPE_VARIANT);
+
+    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
+    if (!owns)
+        _meta.transfer = GI_TRANSFER_EVERYTHING;
+    else if (_meta.transfer == GI_TRANSFER_NOTHING)
+        _meta.transfer = GI_TRANSFER_CONTAINER;
+    return _meta;
+}
+
 static void
 scm_to_c_byte_array(S2C_ARG_DECL)
 {
@@ -974,6 +1010,7 @@ scm_to_c_byte_array(S2C_ARG_DECL)
         // The bytevector's storage belongs to Guile, so GLib always
         // gets its own copy.
         arg->v_pointer = g_byte_array_new_take(xmemdup(contents, len), len);
+        later_unref(must_free, meta, (void (*)(void *))g_byte_array_unref, arg->v_pointer);
     }
     else
         scm_wrong_type_arg_msg(subr, argpos, object, "bytevector");
@@ -984,12 +1021,10 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GIArgument _arg;
-    GigTypeMeta _meta = *meta;
-
-    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
+    GigTypeMeta _meta = array_contents_meta(meta);
 
     // Make a C array from this SCM.
-    gig_argument_scm_to_c(subr, argpos, &_meta, object, NULL, &_arg, size);
+    gig_argument_scm_to_c(subr, argpos, &_meta, object, must_free, &_arg, size);
 
     // Move the pointers inside of the C array into a GPtrArray.
     GPtrArray *ptrarray = g_ptr_array_new();
@@ -1001,6 +1036,7 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
     // Free the C array without clobbering the pointers it used to
     // contain.
     free(_arg.v_pointer);
+    later_unref(must_free, meta, (void (*)(void *))g_ptr_array_unref, ptrarray);
 }
 
 typedef enum _gig_hash_key_type
@@ -1186,6 +1222,63 @@ unref_if_object(void *p)
         g_object_unref(p);
 }
 
+// Whether keys or values of type META are boxed values, which a hash
+// table holds copies of.
+static bool
+hash_holds_boxed_copy(const GigTypeMeta *meta)
+{
+    GType t = meta->gtype;
+    return (G_TYPE_FUNDAMENTAL(t) == G_TYPE_BOXED && G_TYPE_IS_BOXED(t) && !G_TYPE_IS_ABSTRACT(t)
+            && t != G_TYPE_ARRAY && t != G_TYPE_PTR_ARRAY && t != G_TYPE_BYTE_ARRAY
+            && t != G_TYPE_HASH_TABLE);
+}
+
+// The boxed copies in hash tables that guile-gi made, and their types,
+// which the tables' destroy function needs.  A reference counted type
+// may give the same pointer for each copy.
+typedef struct
+{
+    GType type;
+    unsigned count;
+} HashBoxedCopy;
+
+static GMutex hash_boxed_lock;
+static GHashTable *hash_boxed_copies = NULL;
+
+static void *
+hash_boxed_copy(GType type, void *p)
+{
+    void *copy = g_boxed_copy(type, p);
+    g_mutex_lock(&hash_boxed_lock);
+    if (hash_boxed_copies == NULL)
+        hash_boxed_copies = g_hash_table_new_full(NULL, NULL, NULL, free);
+    HashBoxedCopy *entry = g_hash_table_lookup(hash_boxed_copies, copy);
+    if (entry == NULL) {
+        entry = xcalloc(1, sizeof(HashBoxedCopy));
+        entry->type = type;
+        g_hash_table_insert(hash_boxed_copies, copy, entry);
+    }
+    entry->count++;
+    g_mutex_unlock(&hash_boxed_lock);
+    return copy;
+}
+
+static void
+hash_boxed_free(void *copy)
+{
+    GType type = G_TYPE_INVALID;
+    g_mutex_lock(&hash_boxed_lock);
+    HashBoxedCopy *entry = hash_boxed_copies ? g_hash_table_lookup(hash_boxed_copies, copy) : NULL;
+    if (entry != NULL) {
+        type = entry->type;
+        if (--entry->count == 0)
+            g_hash_table_remove(hash_boxed_copies, copy);
+    }
+    g_mutex_unlock(&hash_boxed_lock);
+    if (type != G_TYPE_INVALID)
+        g_boxed_free(type, copy);
+}
+
 static GDestroyNotify
 hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
 {
@@ -1194,6 +1287,10 @@ hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
         return free;
     if (fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE)
         return unref_if_object;
+    if (hash_holds_boxed_copy(meta))
+        return hash_boxed_free;
+    if (meta->gtype == G_TYPE_VARIANT)
+        return (GDestroyNotify)g_variant_unref;
     return NULL;
 }
 
@@ -1298,10 +1395,20 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
             for (int j = 0; j < 2; j++) {
                 size_t _size = GIG_ARRAY_SIZE_UNKNOWN;
                 GigTypeMeta _meta = meta->params[j];
-                _meta.transfer = GI_TRANSFER_EVERYTHING;
+                bool boxed = hash_holds_boxed_copy(&_meta);
+                if (boxed) {
+                    // Stored as pointers, though the typelib doesn't
+                    // say so, to copies that the table owns.
+                    _meta.is_ptr = true;
+                    _meta.transfer = GI_TRANSFER_NOTHING;
+                }
+                else
+                    _meta.transfer = GI_TRANSFER_EVERYTHING;
 
                 gig_argument_scm_to_c(subr, argpos, &_meta, keyval[j], must_free, &_keyval[j],
                                       &_size);
+                if (boxed && _keyval[j].v_pointer != NULL)
+                    _keyval[j].v_pointer = hash_boxed_copy(_meta.gtype, _keyval[j].v_pointer);
                 _keyval[j].v_pointer =
                     arg_to_c_hash_pointer(&_meta, ((j == 0) ? key_type : val_type), &_keyval[j]);
             }
@@ -1343,13 +1450,9 @@ scm_to_c_garray(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GIArgument _arg;
-    GigTypeMeta _meta = *meta;
+    GigTypeMeta _meta = array_contents_meta(meta);
 
-    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
-    // The GArray is going to take ownership of the array contents
-    _meta.transfer = GI_TRANSFER_EVERYTHING;
-
-    gig_argument_scm_to_c(subr, argpos, &_meta, object, NULL, &_arg, size);
+    gig_argument_scm_to_c(subr, argpos, &_meta, object, must_free, &_arg, size);
 
     // item_size shares storage with pointer_type, so it isn't the
     // element size for strings and pointers.  And GArray tracks its own
@@ -1359,6 +1462,7 @@ scm_to_c_garray(S2C_ARG_DECL)
     g_array_append_vals(array, _arg.v_pointer, *size);
     free(_arg.v_pointer);
     arg->v_pointer = array;
+    later_unref(must_free, meta, (void (*)(void *))g_array_unref, array);
 }
 
 static void
@@ -1375,7 +1479,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
         if (!scm_is_vector(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
         *size = scm_c_vector_length(object);
-        if (meta->params[0].is_ptr) {
+        // Objects are always stored as pointers, even when the
+        // typelib doesn't say so, as for g_list_store_splice.
+        if (meta->params[0].is_ptr || fundamental_item_type == G_TYPE_OBJECT
+            || fundamental_item_type == G_TYPE_INTERFACE) {
             if (meta->is_zero_terminated) {
                 arg->v_pointer = xmalloc(sizeof(void *) * (*size + 1));
                 ((void **)arg->v_pointer)[*size] = 0;
@@ -1385,7 +1492,12 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             }
             LATER_FREE_CONTAINER(arg->v_pointer);
             for (size_t i = 0; i < *size; i++) {
-                void *p = gig_type_peek_object(scm_c_vector_ref(object, i));
+                SCM elt = scm_c_vector_ref(object, i);
+                if ((fundamental_item_type == G_TYPE_OBJECT
+                     || fundamental_item_type == G_TYPE_INTERFACE)
+                    && !gig_type_check_typed_object(elt, scm_from_gtype(item_type)))
+                    scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
+                void *p = gig_type_peek_object(elt);
                 if (meta->transfer == GI_TRANSFER_EVERYTHING) {
                     if (fundamental_item_type == G_TYPE_BOXED) {
                         // The callee will release it with the type's
