@@ -1041,6 +1041,49 @@ meta_to_ffi_type(GigTypeMeta *meta)
     return &ffi_type_pointer;
 }
 
+// Signal handlers
+
+static void
+signal_closure_destroy(void *callback_ptr, GClosure *closure)
+{
+    (void)closure;
+    gig_callback_release(callback_ptr);
+}
+
+// A closure for HANDLER of the signal QUERY describes, made from the
+// signal's introspection data like a callback, so that its arrays,
+// output arguments and return value are converted as the data says:
+// GLib's generic marshaller calls the callback with the signal's C
+// arguments.  NULL if there is no data, or it can't be represented.
+static GClosure *
+make_signal_closure(const GSignalQuery *query, SCM handler)
+{
+    GIBaseInfo *owner = g_irepository_find_by_gtype(NULL, query->itype);
+    if (owner == NULL)
+        return NULL;
+    GISignalInfo *info = NULL;
+    if (GI_IS_OBJECT_INFO(owner))
+        info = g_object_info_find_signal(owner, query->signal_name);
+    else if (GI_IS_INTERFACE_INFO(owner))
+        info = g_interface_info_find_signal(owner, query->signal_name);
+    g_base_info_unref(owner);
+    if (info == NULL)
+        return NULL;
+
+    GigArgMap *amap = gig_amap_new(query->signal_name, info);
+    if (amap == NULL) {
+        g_base_info_unref(info);
+        return NULL;
+    }
+    gig_amap_free(amap);
+
+    void *ptr = gig_callback_to_c(query->signal_name, info, handler, GI_SCOPE_TYPE_NOTIFIED);
+    g_base_info_unref(info);
+    GClosure *closure = g_cclosure_new(G_CALLBACK(ptr), ptr, signal_closure_destroy);
+    g_closure_set_marshal(closure, g_cclosure_marshal_generic);
+    return closure;
+}
+
 static SCM
 scm_is_registered_callback_p(SCM s_proc)
 {
@@ -1093,6 +1136,7 @@ gig_init_callback(void)
     scm_fluid_set_x(gig_callback_thread_fluid, SCM_BOOL_T);
 
     scm_c_define("%callback-thread-fluid", gig_callback_thread_fluid);
+    gig_object_set_signal_closure_maker(make_signal_closure);
 
     c_callback_vtable = scm_permanent_object(scm_c_eval_string
                                              ("(make-struct/no-tail <applicable-struct-vtable>"

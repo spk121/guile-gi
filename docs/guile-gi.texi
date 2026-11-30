@@ -1029,6 +1029,14 @@ If the @code{return-type} is @code{G_TYPE_NONE}, the number of expected
 outputs is the number of bits set in @code{output-mask}.  Otherwise,
 an additional (first) value is required for the return value of the signal
 itself.
+
+For a signal that a typelib describes, @var{handler} gets and returns
+values the way a callback does (@pxref{Argument Conversion}): an array
+argument is a vector, without the argument that gives its length, and
+@var{handler} returns an output argument, such as the @code{gdouble} of
+@code{GtkSpinButton}'s @code{input} signal, as a value after the return
+value.  For example, the handler of @code{GApplication}'s @code{open}
+signal takes the application, a vector of @code{<GFile>}s and the hint.
 @end deffn
 
 Signal objects can also be used to emit signals. Note that you shouldn't

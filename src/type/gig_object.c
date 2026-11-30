@@ -645,6 +645,14 @@ signal_lookup(const char *proc, GObject *self,
         *c_detail = 0;
 }
 
+static GigSignalClosureMaker signal_closure_maker = NULL;
+
+void
+gig_object_set_signal_closure_maker(GigSignalClosureMaker maker)
+{
+    signal_closure_maker = maker;
+}
+
 static SCM
 gig_i_scm_connect(SCM self, SCM signal, SCM sdetail, SCM callback, SCM s_after, SCM reserved)
 {
@@ -664,7 +672,9 @@ gig_i_scm_connect(SCM self, SCM signal, SCM sdetail, SCM callback, SCM s_after, 
     signal_lookup("%connect", obj, signal, sdetail, &sigid, &query_info, &detail);
 
     after = !SCM_UNBNDP(s_after) && scm_to_bool(s_after);
-    closure = gig_closure_new(callback, gig_signal_ref(signal, GIG_SIGNAL_SLOT_OUTPUT_MASK));
+    closure = signal_closure_maker ? signal_closure_maker(&query_info, callback) : NULL;
+    if (closure == NULL)
+        closure = gig_closure_new(callback, gig_signal_ref(signal, GIG_SIGNAL_SLOT_OUTPUT_MASK));
 
     handlerid = g_signal_connect_closure_by_id(obj, sigid, detail, closure, after);
 
