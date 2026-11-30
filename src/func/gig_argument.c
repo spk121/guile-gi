@@ -32,9 +32,12 @@
         gig_warning("Unusual argument type '%s' %s:%d", gig_type_meta_describe(meta), __FILE__, __LINE__); \
     } while(false)
 
+// An argument guile-gi has no conversion for: an error, which a
+// program can catch, rather than the end of the process.
 #define UNHANDLED                                                       \
     do {                                                                \
-        gig_error("unhandled argument type '%s' %s:%d", gig_type_meta_describe(meta), __FILE__, __LINE__); \
+        scm_misc_error(subr, "guile-gi can't convert ~A",              \
+                       scm_list_1(scm_from_utf8_string(gig_type_meta_describe(meta)))); \
     } while(false)
 
 static void *later_free(slist_t **must_free, GigTypeMeta *meta, void *ptr);
