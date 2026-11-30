@@ -255,4 +255,102 @@ _GI_TEST_EXTERN
 gint
 extra_call_callback_new_cursor(ExtraCallbackNewCursor func);
 
+/* Hash tables */
+
+typedef enum
+{
+    EXTRA_COLOR_RED,
+    EXTRA_COLOR_GREEN,
+    EXTRA_COLOR_BLUE
+} ExtraColor;
+
+typedef enum
+{
+    EXTRA_STYLE_BOLD = 1 << 0,
+    EXTRA_STYLE_ITALIC = 1 << 1,
+    EXTRA_STYLE_UNDERLINE = 1 << 2
+} ExtraStyle;
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_uint_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_small_ints_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_boolean_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_unichar_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_enum_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_flags_return (void);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_uint_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_small_ints_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_boolean_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_enum_flags_in (GHashTable *colors, GHashTable *styles);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_uint64_keys_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_float_keys_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_object_full_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+guint
+extra_ghashtable_object_none_in (GHashTable *h);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_object_return (void);
+
+/* NULL results without (nullable) */
+
+_GI_TEST_EXTERN
+GVariant *
+extra_variant_return_null (void);
+
+_GI_TEST_EXTERN
+GTypePlugin *
+extra_interface_return_null (void);
+
+_GI_TEST_EXTERN
+GObject *
+extra_object_return_null (void);
+
+_GI_TEST_EXTERN
+gboolean
+extra_object_out_null (GObject **object);
+
+_GI_TEST_EXTERN
+void
+extra_return_null_callback (ExtraIntCallbackInt *func);
+
 #endif /* _EXTRA_H_ */

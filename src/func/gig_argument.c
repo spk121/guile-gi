@@ -999,19 +999,34 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
 typedef enum _gig_hash_key_type
 {
     GIG_HASH_INVALID,
-    GIG_HASH_INT,
-    GIG_HASH_INT64,
+    GIG_HASH_INT,               // signed, stored in the pointer
+    GIG_HASH_UINT,              // unsigned, stored in the pointer
+    GIG_HASH_INT64,             // 64-bit, stored by reference
     GIG_HASH_REAL,
     GIG_HASH_STRING,
     GIG_HASH_POINTER
 } GigHashKeyType;
+
+// Whether a GHashTable stores keys or values of type META as
+// pointers to them.  Element types such as GObject aren't pointer
+// types in the typelib, but are stored as pointers all the same.
+static bool
+hash_stores_pointer(const GigTypeMeta *meta)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
+    return (meta->is_ptr || fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE
+            || fundamental == G_TYPE_BOXED || fundamental == G_TYPE_VARIANT
+            || fundamental == G_TYPE_PARAM || fundamental == G_TYPE_POINTER
+            || G_TYPE_IS_INSTANTIATABLE(fundamental));
+}
 
 // This procedure converts a GHashTable's key or value to a
 // GIArgument.
 static void
 c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
 {
-    if (!meta->is_ptr) {
+    if (!hash_stores_pointer(meta)) {
+        GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
         if (meta->gtype == G_TYPE_INT && meta->item_size <= 4) {
             // 4-byte INT types are packed into the pointer storage,
             // but with intptr_t sign extension.
@@ -1025,6 +1040,29 @@ c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
             else
                 assert_not_reached();
         }
+        // As are unsigned integers (and unichars), booleans, enums and
+        // flags, as GUINT_TO_POINTER and GINT_TO_POINTER store them.
+        else if (meta->gtype == G_TYPE_UINT && meta->item_size <= 4) {
+            unsigned x = GPOINTER_TO_UINT(p);
+            if (meta->item_size == 1)
+                arg->v_uint8 = x;
+            else if (meta->item_size == 2)
+                arg->v_uint16 = x;
+            else if (meta->item_size == 4)
+                arg->v_uint32 = x;
+            else
+                assert_not_reached();
+        }
+        else if (meta->gtype == G_TYPE_CHAR)
+            arg->v_int8 = GPOINTER_TO_INT(p);
+        else if (meta->gtype == G_TYPE_UCHAR)
+            arg->v_uint8 = GPOINTER_TO_UINT(p);
+        else if (meta->gtype == G_TYPE_BOOLEAN)
+            arg->v_boolean = GPOINTER_TO_INT(p);
+        else if (fundamental == G_TYPE_ENUM)
+            arg->v_int32 = GPOINTER_TO_INT(p);
+        else if (fundamental == G_TYPE_FLAGS)
+            arg->v_uint32 = GPOINTER_TO_UINT(p);
         // 8-byte INT, INT64, DOUBLE and FLOAT are stored by
         // reference, even if they would fit in a pointer.
         else if (meta->gtype == G_TYPE_INT || meta->gtype == G_TYPE_INT64)
@@ -1049,15 +1087,37 @@ c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
 static void *
 arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *arg)
 {
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
     if (key_type == GIG_HASH_INT) {
         // GHashTables apparently expect that negative integers have
         // intptr_t sign extension.
-        if (meta->item_size == 1)
+        if (meta->gtype == G_TYPE_CHAR)
+            return GINT_TO_POINTER(arg->v_int8);
+        else if (meta->gtype == G_TYPE_BOOLEAN)
+            return GINT_TO_POINTER(arg->v_boolean);
+        else if (fundamental == G_TYPE_ENUM)
+            return GINT_TO_POINTER(arg->v_int);
+        else if (meta->item_size == 1)
             return GINT_TO_POINTER(arg->v_int8);
         else if (meta->item_size == 2)
             return GINT_TO_POINTER(arg->v_int16);
         else if (meta->item_size == 4)
             return GINT_TO_POINTER(arg->v_int32);
+        else
+            assert_not_reached();
+    }
+    else if (key_type == GIG_HASH_UINT) {
+        // And unsigned ones zero extension, as GUINT_TO_POINTER does.
+        if (meta->gtype == G_TYPE_UCHAR)
+            return GUINT_TO_POINTER(arg->v_uint8);
+        else if (fundamental == G_TYPE_FLAGS)
+            return GUINT_TO_POINTER(arg->v_uint);
+        else if (meta->item_size == 1)
+            return GUINT_TO_POINTER(arg->v_uint8);
+        else if (meta->item_size == 2)
+            return GUINT_TO_POINTER(arg->v_uint16);
+        else if (meta->item_size == 4)
+            return GUINT_TO_POINTER(arg->v_uint32);
         else
             assert_not_reached();
     }
@@ -1084,7 +1144,7 @@ arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *ar
             return p;
         }
         else if (meta->gtype == G_TYPE_FLOAT) {
-            float *p = xmalloc(sizeof(double));
+            float *p = xmalloc(sizeof(float));
             *p = arg->v_float;
             return p;
         }
@@ -1096,13 +1156,68 @@ arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *ar
     return arg->v_pointer;
 }
 
+// GLib has hash and equality functions for doubles stored by
+// reference, but not for floats.
+static unsigned
+float_hash(const void *p)
+{
+    double d = *(const float *)p;
+    return g_double_hash(&d);
+}
+
+static gboolean
+float_equal(const void *a, const void *b)
+{
+    return *(const float *)a == *(const float *)b;
+}
+
+// Keys and values are converted as owned, so objects are referenced.
+static void
+unref_if_object(void *p)
+{
+    if (G_IS_OBJECT(p))
+        g_object_unref(p);
+}
+
+static GDestroyNotify
+hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
+    if (storage == GIG_HASH_INT64 || storage == GIG_HASH_REAL || storage == GIG_HASH_STRING)
+        return free;
+    if (fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE)
+        return unref_if_object;
+    return NULL;
+}
+
+// How a GHashTable stores keys or values of type META.
+static GigHashKeyType
+hash_storage(const GigTypeMeta *meta)
+{
+    if (hash_stores_pointer(meta))
+        return (meta->gtype == G_TYPE_STRING) ? GIG_HASH_STRING : GIG_HASH_POINTER;
+
+    GType type = meta->gtype;
+    GType fundamental = G_TYPE_FUNDAMENTAL(type);
+    if (type == G_TYPE_CHAR || type == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM
+        || (type == G_TYPE_INT && meta->item_size <= 4))
+        return GIG_HASH_INT;
+    if (type == G_TYPE_UCHAR || fundamental == G_TYPE_FLAGS
+        || (type == G_TYPE_UINT && meta->item_size <= 4))
+        return GIG_HASH_UINT;
+    // 64-bit integers and reals are stored by reference, even if they
+    // would fit in a pointer.
+    if (type == G_TYPE_INT || type == G_TYPE_INT64 || type == G_TYPE_UINT || type == G_TYPE_UINT64)
+        return GIG_HASH_INT64;
+    if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT)
+        return GIG_HASH_REAL;
+    return GIG_HASH_INVALID;
+}
+
 static void
 scm_to_c_ghashtable(S2C_ARG_DECL)
 {
     TRACE_S2C();
-    bool is_ptr;
-    GType type;
-    size_t siz;
     GHashFunc hash_func;
 
     // SCM_HASHTABLE_VECTOR below doesn't check its argument.
@@ -1115,86 +1230,48 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
     GDestroyNotify key_destroy_func = NULL;
     GDestroyNotify val_destroy_func = NULL;
 
-    is_ptr = meta->params[0].is_ptr;
-    type = meta->params[0].gtype;
-    siz = meta->params[0].item_size;
-    if (!is_ptr) {
-        if (type == G_TYPE_INT && siz <= 4) {
-            // INT types are packed into the pointer storage
-            key_type = GIG_HASH_INT;
-            hash_func = g_direct_hash;
-            equal_func = g_direct_equal;
+    key_type = hash_storage(&meta->params[0]);
+    val_type = hash_storage(&meta->params[1]);
+    if (key_type == GIG_HASH_INVALID || val_type == GIG_HASH_INVALID)
+        scm_misc_error("object->hashtable", "unsupported ~A type ~S",
+                       scm_list_2(scm_from_utf8_string(key_type == GIG_HASH_INVALID
+                                                       ? "key" : "value"),
+                                  scm_from_utf8_string(g_type_name
+                                                       (meta->params[key_type == GIG_HASH_INVALID
+                                                                     ? 0 : 1].gtype))));
+
+    switch (key_type) {
+    case GIG_HASH_INT:
+    case GIG_HASH_UINT:
+        hash_func = g_direct_hash;
+        equal_func = g_direct_equal;
+        break;
+    case GIG_HASH_INT64:
+        hash_func = g_int64_hash;
+        equal_func = g_int64_equal;
+        break;
+    case GIG_HASH_REAL:
+        if (meta->params[0].gtype == G_TYPE_FLOAT) {
+            hash_func = float_hash;
+            equal_func = float_equal;
         }
-        // INT64, DOUBLE are stored by reference, even if they would
-        // fit in a pointer.
-        else if (type == G_TYPE_INT || type == G_TYPE_INT64) {
-            key_type = GIG_HASH_INT64;
-            hash_func = g_int64_hash;
-            equal_func = g_int64_equal;
-            key_destroy_func = free;
-        }
-        else if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT) {
-            key_type = GIG_HASH_REAL;
+        else {
             hash_func = g_double_hash;
             equal_func = g_double_equal;
-            key_destroy_func = free;
         }
-        else {
-            // Should be unreachable
-            gig_warn_if_reached();
-            key_type = GIG_HASH_POINTER;
-            hash_func = NULL;
-            equal_func = NULL;
-        }
+        break;
+    case GIG_HASH_STRING:
+        hash_func = g_str_hash;
+        equal_func = g_str_equal;
+        break;
+    default:
+        // All other pointer types are compared as pointers.
+        hash_func = NULL;
+        equal_func = NULL;
+        break;
     }
-    else {
-        // POINTER TYPES
-        // For pointer types, strings are special because they have their own
-        // comparison function
-        if (meta->params[0].gtype == G_TYPE_STRING) {
-            key_type = GIG_HASH_STRING;
-            hash_func = g_str_hash;
-            equal_func = g_str_equal;
-            key_destroy_func = free;
-        }
-        else {
-            // All other pointer type are a straight pointer comparison
-            key_type = GIG_HASH_POINTER;
-            hash_func = NULL;
-            equal_func = NULL;
-        }
-    }
-    if (key_type == GIG_HASH_INVALID)
-        scm_misc_error("object->hashtable", "unsupported key type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(type))));
-
-    is_ptr = meta->params[1].is_ptr;
-    type = meta->params[1].gtype;
-    siz = meta->params[1].item_size;
-    if (!is_ptr) {
-        if ((type == G_TYPE_INT || type == G_TYPE_UINT) && siz <= 4)
-            val_type = GIG_HASH_INT;
-        else if (type == G_TYPE_INT || type == G_TYPE_UINT || type == G_TYPE_INT64 ||
-                 type == G_TYPE_UINT64) {
-            val_type = GIG_HASH_INT64;
-            val_destroy_func = free;
-        }
-        else if (type == G_TYPE_DOUBLE || type == G_TYPE_FLOAT) {
-            val_type = GIG_HASH_REAL;
-            val_destroy_func = free;
-        }
-    }
-    else {
-        if (type == G_TYPE_STRING) {
-            val_type = GIG_HASH_STRING;
-            val_destroy_func = free;
-        }
-        else
-            val_type = GIG_HASH_POINTER;
-    }
-    if (val_type == GIG_HASH_INVALID)
-        scm_misc_error("object->hashtable", "unsupported value type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(type))));
+    key_destroy_func = hash_destroy_func(&meta->params[0], key_type);
+    val_destroy_func = hash_destroy_func(&meta->params[1], val_type);
 
     GHashTable *hash =
         g_hash_table_new_full(hash_func, equal_func, key_destroy_func, val_destroy_func);
@@ -1224,10 +1301,13 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
             g_hash_table_insert(hash, _keyval[0].v_pointer, _keyval[1].v_pointer);
         }
     }
-    if (meta->transfer == GI_TRANSFER_NOTHING) {
-        // Later free the hash table
-        ;
-    }
+    // A function argument with transfer none is ours to free once the
+    // call, and the conversion of its outputs, is done: when the
+    // dynwind context of the call ends.  (A callback's return value,
+    // converted without a free list, must outlive the callback.)
+    if (meta->transfer == GI_TRANSFER_NOTHING && must_free != NULL)
+        scm_dynwind_unwind_handler((void (*)(void *))g_hash_table_unref, hash,
+                                   SCM_F_WIND_EXPLICITLY);
     arg->v_pointer = hash;
 }
 
@@ -1600,6 +1680,9 @@ c_boxed_to_scm(C2S_ARG_DECL)
         c_gptrarray_to_scm(C2S_ARGS);
     else if (meta->gtype == G_TYPE_HASH_TABLE)
         c_ghashtable_to_scm(C2S_ARGS);
+    else if (arg->v_pointer == NULL)
+        // E.g. an output the C function didn't set.
+        *object = SCM_BOOL_F;
     else
         *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
 }
@@ -1608,6 +1691,10 @@ static void
 c_interface_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
+    if (arg->v_pointer == NULL) {
+        *object = SCM_BOOL_F;
+        return;
+    }
 
     // If the argument has a more specialized type than the function
     // argument required, try to keep that more specialized type.
@@ -1622,24 +1709,23 @@ static void
 c_object_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
+    // Typelibs often leave out (nullable), so this isn't an error.
     if (arg->v_pointer == NULL)
-        // The valid is_nullable NULL pointers should already have been handled.
-        // Any NULLs here must be an error.
-        scm_misc_error("%object-arg->scm", "cannot convert a NULL pointer to an object of type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
-
-    *object = gig_type_transfer_object(child_type(meta, arg), arg->v_pointer, meta->transfer);
+        *object = SCM_BOOL_F;
+    else
+        *object = gig_type_transfer_object(child_type(meta, arg), arg->v_pointer,
+                                           meta->transfer);
 }
 
 static void
 c_fundamental_instance_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
-    if (arg->v_pointer == NULL)
-        // Valid nullable NULLs were handled already.
-        scm_misc_error("%fundamental-arg->scm",
-                       "cannot convert a NULL pointer to an object of type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
+    // Typelibs often leave out (nullable), so this isn't an error.
+    if (arg->v_pointer == NULL) {
+        *object = SCM_BOOL_F;
+        return;
+    }
     // gig_type_transfer_object takes the instance's own (most derived)
     // type and its class's ref and unref functions.
     *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
@@ -1696,14 +1782,20 @@ static void
 c_variant_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
-    *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
+    if (arg->v_pointer == NULL)
+        *object = SCM_BOOL_F;
+    else
+        *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
 }
 
 static void
 c_param_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
-    *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
+    if (arg->v_pointer == NULL)
+        *object = SCM_BOOL_F;
+    else
+        *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
 }
 
 static void
@@ -2137,6 +2229,13 @@ c_ghashtable_to_scm(C2S_ARG_DECL)
     GHashTableIter iter;
     void *key, *value;
 
+    // E.g. an output that the C function didn't set: like unset array
+    // outputs, an empty table.
+    if (hash == NULL) {
+        *object = scm_c_make_hash_table(0);
+        return;
+    }
+
     *object = scm_c_make_hash_table(g_hash_table_size(hash));
 
     g_hash_table_iter_init(&iter, hash);
@@ -2206,8 +2305,13 @@ c_pointer_to_scm(C2S_ARG_DECL)
     else if (meta->gtype == G_TYPE_GTYPE)
         *object = scm_from_gtype(arg->v_size);
     else if (meta->pointer_type == GIG_DATA_CALLBACK) {
-        void *cb = meta->is_ptr ? *(void **)arg->v_pointer : arg->v_pointer;
-        *object = gig_callback_to_scm(subr, meta->callable_info, cb);
+        void *cb = NULL;
+        if (arg->v_pointer != NULL)
+            cb = meta->is_ptr ? *(void **)arg->v_pointer : arg->v_pointer;
+        if (cb == NULL)
+            *object = SCM_BOOL_F;
+        else
+            *object = gig_callback_to_scm(subr, meta->callable_info, cb);
     }
     else if (meta->pointer_type == GIG_DATA_LIST || meta->pointer_type == GIG_DATA_SLIST)
         c_list_to_scm(C2S_ARGS);

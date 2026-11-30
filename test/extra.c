@@ -364,3 +364,285 @@ extra_call_callback_new_cursor(ExtraCallbackNewCursor func)
     extra_cursor_free(cursor);
     return index;
 }
+
+/* Hash tables.  Keys and values that fit in a pointer are stored in
+ * it, as GINT_TO_POINTER and GUINT_TO_POINTER do. */
+
+/**
+ * extra_ghashtable_uint_return:
+ *
+ * Returns: (element-type guint guint) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_uint_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GUINT_TO_POINTER (1), GUINT_TO_POINTER (3000000000u));
+  g_hash_table_insert (h, GUINT_TO_POINTER (3000000000u), GUINT_TO_POINTER (2));
+  return h;
+}
+
+/**
+ * extra_ghashtable_small_ints_return:
+ *
+ * Returns: (element-type gint8 guint16) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_small_ints_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GINT_TO_POINTER (-5), GUINT_TO_POINTER (65535));
+  g_hash_table_insert (h, GINT_TO_POINTER (100), GUINT_TO_POINTER (7));
+  return h;
+}
+
+/**
+ * extra_ghashtable_boolean_return:
+ *
+ * Returns: (element-type utf8 gboolean) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_boolean_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "yes", GINT_TO_POINTER (TRUE));
+  g_hash_table_insert (h, (gpointer) "no", GINT_TO_POINTER (FALSE));
+  return h;
+}
+
+/**
+ * extra_ghashtable_unichar_return:
+ *
+ * Returns: (element-type gunichar utf8) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_unichar_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GUINT_TO_POINTER (0x2665), (gpointer) "heart");
+  g_hash_table_insert (h, GUINT_TO_POINTER ('a'), (gpointer) "a");
+  return h;
+}
+
+/**
+ * extra_ghashtable_enum_return:
+ *
+ * Returns: (element-type utf8 ExtraColor) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_enum_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "sky", GINT_TO_POINTER (EXTRA_COLOR_BLUE));
+  g_hash_table_insert (h, (gpointer) "grass", GINT_TO_POINTER (EXTRA_COLOR_GREEN));
+  return h;
+}
+
+/**
+ * extra_ghashtable_flags_return:
+ *
+ * Returns: (element-type utf8 ExtraStyle) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_flags_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "loud",
+                       GUINT_TO_POINTER (EXTRA_STYLE_BOLD | EXTRA_STYLE_UNDERLINE));
+  g_hash_table_insert (h, (gpointer) "plain", GUINT_TO_POINTER (0));
+  return h;
+}
+
+/**
+ * extra_ghashtable_uint_in:
+ * @h: (element-type guint guint) (transfer none):
+ *
+ * Returns: whether @h is {1: 3000000000, 3000000000: 2}
+ */
+gboolean
+extra_ghashtable_uint_in (GHashTable *h)
+{
+  return (g_hash_table_size (h) == 2
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GUINT_TO_POINTER (1))) == 3000000000u
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GUINT_TO_POINTER (3000000000u))) == 2);
+}
+
+/**
+ * extra_ghashtable_small_ints_in:
+ * @h: (element-type gint8 guint8) (transfer none):
+ *
+ * Returns: whether @h is {-5: 200, 100: 7}
+ */
+gboolean
+extra_ghashtable_small_ints_in (GHashTable *h)
+{
+  return (g_hash_table_size (h) == 2
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GINT_TO_POINTER (-5))) == 200
+          && GPOINTER_TO_UINT (g_hash_table_lookup (h, GINT_TO_POINTER (100))) == 7);
+}
+
+/**
+ * extra_ghashtable_boolean_in:
+ * @h: (element-type utf8 gboolean) (transfer none):
+ *
+ * Returns: whether @h is {"yes": TRUE, "no": FALSE}
+ */
+gboolean
+extra_ghashtable_boolean_in (GHashTable *h)
+{
+  gpointer value;
+  return (g_hash_table_size (h) == 2
+          && g_hash_table_lookup_extended (h, "no", NULL, &value) && value == GINT_TO_POINTER (FALSE)
+          && GPOINTER_TO_INT (g_hash_table_lookup (h, "yes")) == TRUE);
+}
+
+/**
+ * extra_ghashtable_enum_flags_in:
+ * @colors: (element-type ExtraColor utf8) (transfer none):
+ * @styles: (element-type utf8 ExtraStyle) (transfer none):
+ *
+ * Returns: whether @colors is {BLUE: "sky"} and @styles is {"loud": BOLD|UNDERLINE}
+ */
+gboolean
+extra_ghashtable_enum_flags_in (GHashTable *colors, GHashTable *styles)
+{
+  return (g_hash_table_size (colors) == 1
+          && g_strcmp0 (g_hash_table_lookup (colors, GINT_TO_POINTER (EXTRA_COLOR_BLUE)), "sky") == 0
+          && g_hash_table_size (styles) == 1
+          && GPOINTER_TO_UINT (g_hash_table_lookup (styles, "loud"))
+             == (EXTRA_STYLE_BOLD | EXTRA_STYLE_UNDERLINE));
+}
+
+/**
+ * extra_ghashtable_uint64_keys_in:
+ * @h: (element-type guint64 utf8) (transfer none):
+ *
+ * Returns: whether @h is {2^40: "big"}, with keys stored by reference
+ */
+gboolean
+extra_ghashtable_uint64_keys_in (GHashTable *h)
+{
+  guint64 key = G_GUINT64_CONSTANT (1) << 40;
+  return (g_hash_table_size (h) == 1
+          && g_strcmp0 (g_hash_table_lookup (h, &key), "big") == 0);
+}
+
+/**
+ * extra_ghashtable_float_keys_in:
+ * @h: (element-type gfloat utf8) (transfer none):
+ *
+ * Returns: whether @h is {1.5: "one and a half", -2.25: "minus"}, with
+ * keys stored by reference
+ */
+gboolean
+extra_ghashtable_float_keys_in (GHashTable *h)
+{
+  /* Lookups use the table's own hash and equality functions, which
+   * are given pointers to floats. */
+  struct { float key; guint32 after; } a = { 1.5f, 0xdeadbeef }, b = { -2.25f, 0x12345678 };
+  return (g_hash_table_size (h) == 2
+          && g_strcmp0 (g_hash_table_lookup (h, &a.key), "one and a half") == 0
+          && g_strcmp0 (g_hash_table_lookup (h, &b.key), "minus") == 0);
+}
+
+/**
+ * extra_ghashtable_object_full_in:
+ * @h: (element-type utf8 GObject) (transfer full):
+ *
+ * Returns: the number of entries in @h, which it releases
+ */
+guint
+extra_ghashtable_object_full_in (GHashTable *h)
+{
+  guint n = g_hash_table_size (h);
+  g_hash_table_unref (h);
+  return n;
+}
+
+/**
+ * extra_ghashtable_object_none_in:
+ * @h: (element-type utf8 GObject) (transfer none):
+ *
+ * Returns: the number of entries in @h
+ */
+guint
+extra_ghashtable_object_none_in (GHashTable *h)
+{
+  return g_hash_table_size (h);
+}
+
+/**
+ * extra_ghashtable_object_return:
+ *
+ * Returns: (element-type utf8 GObject) (transfer container): a table
+ * whose value is an object it keeps
+ */
+GHashTable *
+extra_ghashtable_object_return (void)
+{
+  static GObject *object = NULL;
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  if (object == NULL)
+    object = g_object_new (G_TYPE_OBJECT, NULL);
+  g_hash_table_insert (h, (gpointer) "obj", object);
+  return h;
+}
+
+/* Functions that return NULL, or leave an output NULL, although their
+ * annotations don't say they may. */
+
+/**
+ * extra_variant_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GVariant *
+extra_variant_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_interface_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GTypePlugin *
+extra_interface_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_object_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GObject *
+extra_object_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_object_out_null:
+ * @object: (out) (transfer none):
+ *
+ * Returns: %FALSE
+ */
+gboolean
+extra_object_out_null (GObject **object)
+{
+  *object = NULL;
+  return FALSE;
+}
+
+/**
+ * extra_return_null_callback:
+ * @func: (out) (scope local):
+ */
+void
+extra_return_null_callback (ExtraIntCallbackInt *func)
+{
+  *func = NULL;
+}

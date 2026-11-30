@@ -468,6 +468,9 @@ EVERYTHING_TESTS = \
   test/everything.scm \
   test/gir-coverage.scm \
   test/marshall.scm \
+  test/ghashtable.scm \
+  test/null.scm \
+  test/null-interface.scm \
   test/marshall-arrays.scm \
   test/vfunc-marshall.scm \
   test/field-marshall.scm \
