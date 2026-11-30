@@ -149,6 +149,7 @@
       (load-by-name "Gio" "ListModel")
       (load-by-name "Gio" "ListStore")
       (load-by-name "Gio" "SimpleAction")
+      (load-by-name "Gio" "Action")
 
       (let ((store (list-store:new (get-gtype <GSimpleAction>)))
             (action (simple-action:new "one" #f))
@@ -163,6 +164,17 @@
           (not (equal? (list-model:get-item store 0)
                        (list-model:get-item store 1)))))
 
+      (test-equal "an array of objects to C"
+        '(3 "b" 2)
+        (let ((store (list-store:new (get-gtype <GSimpleAction>)))
+              (b (simple-action:new "b" #f)))
+          (list-store:splice store 0 0 (vector (simple-action:new "a" #f) b
+                                               (simple-action:new "c" #f)))
+          (let ((refs (object:ref-count b)))
+            (list (list-model:get-n-items store)
+                  (action:get-name (list-model:get-item store 1))
+                  refs))))
+
       (test-assert "interface"
         (begin
           ;; Test that Applications are ActionMaps, which they should be
@@ -170,7 +182,7 @@
           (load-by-name "Gio" "Application")
           (memq <GActionMap> (class-precedence-list <GApplication>)))))
     (begin
-      (test-skip 3)
+      (test-skip 4)
       (test-assert "interface" #f)))
 
 (test-end "oop")

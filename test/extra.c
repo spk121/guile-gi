@@ -809,3 +809,121 @@ extra_array_elements_cleared (void)
     array_elements_cleared = 0;
     return n;
 }
+
+/**
+ * extra_garray_object_none_in:
+ * @a: (element-type GObject) (transfer none):
+ *
+ * Returns: its length
+ */
+guint
+extra_garray_object_none_in (GArray *a)
+{
+    return a->len;
+}
+
+/**
+ * extra_garray_object_container_in:
+ * @a: (element-type GObject) (transfer container):
+ *
+ * Returns: its length, after freeing it but not its elements
+ */
+guint
+extra_garray_object_container_in (GArray *a)
+{
+    guint n = a->len;
+    g_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_garray_object_full_in:
+ * @a: (element-type GObject) (transfer full):
+ *
+ * Returns: its length, after freeing it and its elements
+ */
+guint
+extra_garray_object_full_in (GArray *a)
+{
+    guint n = a->len;
+    for (guint i = 0; i < n; i++)
+        g_object_unref (g_array_index (a, GObject *, i));
+    g_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_gptrarray_object_none_in:
+ * @a: (element-type GObject) (transfer none):
+ *
+ * Returns: its length
+ */
+guint
+extra_gptrarray_object_none_in (GPtrArray *a)
+{
+    return a->len;
+}
+
+/**
+ * extra_gptrarray_object_container_in:
+ * @a: (element-type GObject) (transfer container):
+ *
+ * Returns: its length, after freeing it but not its elements
+ */
+guint
+extra_gptrarray_object_container_in (GPtrArray *a)
+{
+    guint n = a->len;
+    g_ptr_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_gptrarray_object_full_in:
+ * @a: (element-type GObject) (transfer full):
+ *
+ * Returns: its length, after freeing it and its elements
+ */
+guint
+extra_gptrarray_object_full_in (GPtrArray *a)
+{
+    guint n = a->len;
+    for (guint i = 0; i < n; i++)
+        g_object_unref (g_ptr_array_index (a, i));
+    g_ptr_array_unref (a);
+    return n;
+}
+
+/**
+ * extra_object_array_none_in:
+ * @objects: (array length=n) (element-type GObject) (transfer none):
+ * @n: the number of objects
+ *
+ * Returns: how many of @objects are objects
+ */
+gsize
+extra_object_array_none_in (GObject **objects, gsize n)
+{
+    gsize count = 0;
+    for (gsize i = 0; i < n; i++)
+        if (G_IS_OBJECT (objects[i]))
+            count++;
+    return count;
+}
+
+/**
+ * extra_object_array_full_in:
+ * @objects: (array length=n) (element-type GObject) (transfer full):
+ * @n: the number of objects
+ *
+ * Returns: how many of @objects are objects, after releasing them
+ */
+gsize
+extra_object_array_full_in (GObject **objects, gsize n)
+{
+    gsize count = extra_object_array_none_in (objects, n);
+    for (gsize i = 0; i < n; i++)
+        g_object_unref (objects[i]);
+    g_free (objects);
+    return count;
+}

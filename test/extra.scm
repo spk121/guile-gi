@@ -492,4 +492,20 @@
   (let ((n (gbytearray-watch-none #vu8(1 2 3 4))))
     (list n (array-elements-cleared))))
 
+;;; C arrays of objects
+
+(test-equal "an array of objects lent to C"
+  '(2 1)
+  (let ((obj (make <GObject>)))
+    (list (object-array-none-in (vector obj obj)) (object:ref-count obj))))
+
+(test-equal "an array of objects given to C"
+  '(2 1)
+  (let ((obj (make <GObject>)))
+    (list (object-array-full-in (vector obj obj)) (object:ref-count obj))))
+
+(test-error "an array of objects with something else in it"
+  'wrong-type-arg
+  (object-array-none-in (vector (make <GObject>) "string")))
+
 (test-end "extra")

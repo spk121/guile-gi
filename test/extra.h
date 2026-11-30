@@ -399,4 +399,38 @@ _GI_TEST_EXTERN
 guint
 extra_array_elements_cleared (void);
 
+_GI_TEST_EXTERN
+guint
+extra_garray_object_none_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_garray_object_container_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_garray_object_full_in (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_none_in (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_container_in (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_object_full_in (GPtrArray *a);
+
+/* C arrays of objects */
+
+_GI_TEST_EXTERN
+gsize
+extra_object_array_none_in (GObject **objects, gsize n);
+
+_GI_TEST_EXTERN
+gsize
+extra_object_array_full_in (GObject **objects, gsize n);
+
 #endif /* _EXTRA_H_ */

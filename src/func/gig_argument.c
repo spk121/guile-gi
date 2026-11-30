@@ -815,6 +815,7 @@ scm_to_c_native_array(S2C_ARG_DECL)
     else if (item_type == G_TYPE_PRIV_FOREIGN_STRUCT)
         scm_to_c_native_foreign_struct_array(S2C_ARGS);
     else if (fundamental_item_type == G_TYPE_BOXED || item_type == G_TYPE_VARIANT
+             || fundamental_item_type == G_TYPE_OBJECT || fundamental_item_type == G_TYPE_INTERFACE
              || fundamental_item_type == G_TYPE_ENUM || fundamental_item_type == G_TYPE_FLAGS)
         scm_to_c_native_interface_array(S2C_ARGS);
     else
@@ -1387,7 +1388,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
         if (!scm_is_vector(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
         *size = scm_c_vector_length(object);
-        if (meta->params[0].is_ptr) {
+        // Objects are always stored as pointers, even when the
+        // typelib doesn't say so, as for g_list_store_splice.
+        if (meta->params[0].is_ptr || fundamental_item_type == G_TYPE_OBJECT
+            || fundamental_item_type == G_TYPE_INTERFACE) {
             if (meta->is_zero_terminated) {
                 arg->v_pointer = xmalloc(sizeof(void *) * (*size + 1));
                 ((void **)arg->v_pointer)[*size] = 0;
@@ -1397,7 +1401,12 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             }
             LATER_FREE_CONTAINER(arg->v_pointer);
             for (size_t i = 0; i < *size; i++) {
-                void *p = gig_type_peek_object(scm_c_vector_ref(object, i));
+                SCM elt = scm_c_vector_ref(object, i);
+                if ((fundamental_item_type == G_TYPE_OBJECT
+                     || fundamental_item_type == G_TYPE_INTERFACE)
+                    && !gig_type_check_typed_object(elt, scm_from_gtype(item_type)))
+                    scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
+                void *p = gig_type_peek_object(elt);
                 if (meta->transfer == GI_TRANSFER_EVERYTHING) {
                     if (fundamental_item_type == G_TYPE_BOXED) {
                         // The callee will release it with the type's
