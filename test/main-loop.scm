@@ -1,4 +1,5 @@
 (use-modules (gi) (gi types) (gi repository) (gi util)
+             (ice-9 threads)
              (ice-9 textual-ports)
              (srfi srfi-1)
              (srfi srfi-64))
@@ -13,6 +14,8 @@
 (load-by-name "GLib" "PRIORITY_DEFAULT")
 (load-by-name "GLib" "idle_add")
 (load-by-name "GLib" "timeout_add")
+(require "GObject" "2.0")
+(load-by-name "GObject" "Object")
 
 ;; g_unix_fd_add_full is GLibUnix.fd_add_full since GLib 2.80, and
 ;; GLib 2.88 dropped the old GLib.unix_fd_add_full name.  GLibUnix
@@ -133,5 +136,32 @@
       (do ((i 0 (1+ i)))
           ((or (= i 100) (not (main-context:iteration? context #f)))))
       (list before n (is-registered-callback? proc)))))
+
+(test-assert "objects are disposed of in the thread running the main loop"
+  ;; The collector releases them in a thread of its own.
+  (let* ((main (current-thread))
+         (on-main 0)
+         (elsewhere 0)
+         (<Disposed>
+          (register-type "MainLoopDisposed" <GObject>
+                         #:vfuncs `((dispose . ,(lambda (self)
+                                                  (if (eq? (current-thread) main)
+                                                      (set! on-main (1+ on-main))
+                                                      (set! elsewhere (1+ elsewhere)))
+                                                  (object:do-dispose <GObject> self))))))
+         (loop (main-loop:new #f #f))
+         (ticks 0))
+    (timeout-add PRIORITY_DEFAULT 20
+                 (lambda _
+                   (set! ticks (1+ ticks))
+                   ;; Made, and collected, while the loop runs.
+                   (when (= ticks 1)
+                     (do ((i 0 (1+ i))) ((= i 100))
+                       (make <Disposed>)))
+                   (when (< ticks 10) (gc))
+                   (or (< ticks 60) (begin (main-loop:quit loop) #f)))
+                 #f #f)
+    (main-loop:run loop)
+    (and (> on-main 50) (= elsewhere 0))))
 
 (test-end "main-loop")

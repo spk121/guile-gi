@@ -76,6 +76,34 @@ static SCM info_hash_var = SCM_UNDEFINED;
 // Maps SCM to GType
 static SCM reverse_hash_var = SCM_UNDEFINED;
 
+// Guile's hash tables aren't safe to use in several threads at once,
+// and types are defined, and looked up, in whichever thread meets them
+// first.  A recursive mutex guards the tables, and the module
+// definitions that go with them, while a type is being defined.
+static SCM type_mutex = SCM_BOOL_F;
+
+static void
+type_lock(void)
+{
+    scm_dynwind_begin(0);
+    scm_dynwind_lock_mutex(type_mutex);
+}
+
+static void
+type_unlock(void)
+{
+    scm_dynwind_end();
+}
+
+static SCM
+type_hash_ref(SCM table_var, SCM key, SCM dflt)
+{
+    type_lock();
+    SCM value = scm_hashq_ref(scm_variable_ref(table_var), key, dflt);
+    type_unlock();
+    return value;
+}
+
 static SCM enum_type;
 static SCM flags_type;
 static SCM fundamental_type;
@@ -96,8 +124,8 @@ static SCM gig_type_associate(GType gtype, SCM stype);
 // Given introspection info from a typelib library for a given GType,
 // this makes a new Guile foreign object type and it stores the type
 // in our hash table of known types.
-SCM
-gig_type_define_full(GType gtype, SCM extra_supers)
+static SCM
+type_define_full(GType gtype, SCM extra_supers)
 {
     assert(GSIZE_TO_POINTER(gtype) != NULL);
     SCM defs = SCM_EOL;
@@ -154,13 +182,33 @@ gig_type_define_full(GType gtype, SCM extra_supers)
 }
 
 SCM
+gig_type_define_full(GType gtype, SCM extra_supers)
+{
+    type_lock();
+    SCM defs = type_define_full(gtype, extra_supers);
+    type_unlock();
+    return defs;
+}
+
+SCM
 gig_type_define(GType gtype)
 {
     return gig_type_define_full(gtype, SCM_EOL);
 }
 
+static SCM type_define_with_info(GIRegisteredTypeInfo *info, SCM slots);
+
 SCM
 gig_type_define_with_info(GIRegisteredTypeInfo *info, SCM slots)
+{
+    type_lock();
+    SCM defs = type_define_with_info(info, slots);
+    type_unlock();
+    return defs;
+}
+
+static SCM
+type_define_with_info(GIRegisteredTypeInfo *info, SCM slots)
 {
     SCM defs = SCM_EOL;
     if (g_registered_type_info_get_g_type(info) != G_TYPE_NONE) {
@@ -432,9 +480,7 @@ make_type_with_info(GIRegisteredTypeInfo *info, SCM slots)
 bool
 gig_type_is_registered(GType gtype)
 {
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM x = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
-    return scm_is_true(x);
+    return scm_is_true(type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F));
 }
 
 bool
@@ -523,10 +569,8 @@ scm_to_gtype_full(SCM x, const char *subr, int argpos)
 {
     if (scm_is_unsigned_integer(x, 0, SIZE_MAX))
         return scm_to_size_t(x);
-    else if (SCM_CLASSP(x)) {
-        SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-        return scm_to_size_t(scm_hashq_ref(reverse_hash, x, scm_from_size_t(G_TYPE_INVALID)));
-    }
+    else if (SCM_CLASSP(x))
+        return scm_to_size_t(type_hash_ref(reverse_hash_var, x, scm_from_size_t(G_TYPE_INVALID)));
     else
         scm_wrong_type_arg_msg(subr, argpos, x, "GType integer or class");
 }
@@ -535,14 +579,9 @@ SCM
 scm_from_gtype(GType x)
 {
     // GType <-> SCM associations must go both ways
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM _value = scm_hashq_ref(hash, scm_from_size_t(x), SCM_BOOL_F);
-    if (scm_is_true(_value)) {
-        SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-        SCM _type = scm_hashq_ref(reverse_hash, _value, SCM_BOOL_F);
-        if (scm_is_true(_type))
-            return _value;
-    }
+    SCM _value = type_hash_ref(gtype_hash_var, scm_from_size_t(x), SCM_BOOL_F);
+    if (scm_is_true(_value) && scm_is_true(type_hash_ref(reverse_hash_var, _value, SCM_BOOL_F)))
+        return _value;
     return scm_from_size_t(x);
 }
 
@@ -552,13 +591,11 @@ scm_from_gtype(GType x)
 GType
 gig_type_get_gtype_from_obj(SCM x)
 {
-    SCM value;
-    SCM reverse_hash = scm_variable_ref(reverse_hash_var);
-    value = scm_hashq_ref(reverse_hash, x, SCM_BOOL_F);
+    SCM value = type_hash_ref(reverse_hash_var, x, SCM_BOOL_F);
     if (scm_is_true(value))
         return scm_to_size_t(value);
     if (SCM_INSTANCEP(x)) {
-        value = scm_hashq_ref(reverse_hash, SCM_CLASS_OF(x), SCM_BOOL_F);
+        value = type_hash_ref(reverse_hash_var, SCM_CLASS_OF(x), SCM_BOOL_F);
         if (scm_is_true(value))
             return scm_to_size_t(value);
     }
@@ -569,14 +606,13 @@ gig_type_get_gtype_from_obj(SCM x)
 SCM
 gig_type_get_scheme_type(GType gtype)
 {
-    SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM _value = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+    SCM _value = type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F);
 
     if (scm_is_true(_value))
         return _value;
     else {
         gig_type_define(gtype);
-        _value = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+        _value = type_hash_ref(gtype_hash_var, scm_from_size_t(gtype), SCM_BOOL_F);
         if (scm_is_false(_value))
             return scm_get_unknown_class();
         return _value;
@@ -587,8 +623,7 @@ SCM
 gig_type_get_scheme_type_with_info(GIRegisteredTypeInfo *info)
 {
     char *_name = g_registered_type_info_get_qualified_name(info);
-    SCM info_hash = scm_variable_ref(info_hash_var);
-    SCM value = scm_hashq_ref(info_hash, scm_from_utf8_symbol(_name), SCM_BOOL_F);
+    SCM value = type_hash_ref(info_hash_var, scm_from_utf8_symbol(_name), SCM_BOOL_F);
     free(_name);
     if (scm_is_false(value))
         return scm_get_unknown_class();
@@ -690,10 +725,12 @@ gig_type_register_self(GType gtype, SCM stype)
 void
 gig_type_register(GType gtype, SCM stype)
 {
+    type_lock();
     GType parent = g_type_parent(gtype);
     if (parent != 0)
         gig_type_register_self(parent, scm_get_unknown_class());
     gig_type_register_self(gtype, stype);
+    type_unlock();
 }
 
 
@@ -706,13 +743,6 @@ gig_type_associate(GType gtype, SCM stype)
     scm_set_object_property_x(stype, sym_sort_key, scm_from_size_t(SCM_HASHTABLE_N_ITEMS(hash)));
     scm_hashq_set_x(reverse_hash, stype, scm_from_size_t(gtype));
     return scm_class_name(stype);
-}
-
-static void
-gig_type_free_types(void)
-{
-    gig_debug("Freeing gtype hash table");
-    _free_boxed_funcs();
 }
 
 GType
@@ -997,9 +1027,80 @@ scm_allocate_boxed(SCM type)
     return scm_make_with_value(type, pointer);
 }
 
+// Objects whose release waits for the thread that owns the default
+// main context, and whether an idle source to release them is pending.
+static GMutex pending_unref_lock;
+static GSList *pending_unrefs = NULL;
+static bool pending_unref_scheduled = false;
+
+static void
+release_pending_unrefs(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    GSList *pending = pending_unrefs;
+    pending_unrefs = NULL;
+    g_mutex_unlock(&pending_unref_lock);
+    for (GSList *x = pending; x != NULL; x = x->next)
+        g_object_unref(x->data);
+    g_slist_free(pending);
+}
+
+static gboolean
+release_pending_unrefs_in_context(void *data)
+{
+    (void)data;
+    g_mutex_lock(&pending_unref_lock);
+    pending_unref_scheduled = false;
+    g_mutex_unlock(&pending_unref_lock);
+    release_pending_unrefs();
+    return G_SOURCE_REMOVE;
+}
+
+// The unref function of GObject wrappers.  The collector releases a
+// wrapper in a thread of its own, but objects such as GTK widgets must
+// be disposed of in the thread running their main loop: the default
+// main context's.  When this thread owns that context, or can acquire
+// it, the object is released at once.  Otherwise it waits for the
+// owner: an idle source releases it, or the next release that can.
+static void
+object_unref(void *object)
+{
+    GMainContext *context = g_main_context_default();
+    if (g_main_context_is_owner(context)) {
+        release_pending_unrefs();
+        g_object_unref(object);
+        return;
+    }
+    if (g_main_context_acquire(context)) {
+        release_pending_unrefs();
+        g_object_unref(object);
+        g_main_context_release(context);
+        return;
+    }
+    g_mutex_lock(&pending_unref_lock);
+    pending_unrefs = g_slist_prepend(pending_unrefs, object);
+    bool schedule = !pending_unref_scheduled;
+    pending_unref_scheduled = true;
+    g_mutex_unlock(&pending_unref_lock);
+    if (schedule)
+        g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);
+}
+
+static void type_define_fundamental(GType type, SCM extra_supers,
+                                    GigTypeRefFunction ref, GigTypeUnrefFunction unref);
+
 void
 gig_type_define_fundamental(GType type, SCM extra_supers,
                             GigTypeRefFunction ref, GigTypeUnrefFunction unref)
+{
+    type_lock();
+    type_define_fundamental(type, extra_supers, ref, unref);
+    type_unlock();
+}
+
+static void
+type_define_fundamental(GType type, SCM extra_supers,
+                        GigTypeRefFunction ref, GigTypeUnrefFunction unref)
 {
     GIBaseInfo *info;
 
@@ -1079,6 +1180,7 @@ scm_make_type_with_gtype_unsafe(SCM gtype, SCM extra_supers)
 static void
 gig_init_types_once(void)
 {
+    type_mutex = scm_permanent_object(scm_make_recursive_mutex());
     init_core_oop();
 
     scm_c_define("G_TYPE_ARRAY", scm_from_size_t(G_TYPE_ARRAY));
@@ -1115,7 +1217,7 @@ gig_init_types_once(void)
     scm_c_define("SIZEOF_GVALUE", scm_from_size_t(sizeof(GValue)));
 
     scm_c_define("$object-ref-sink-ptr", scm_from_pointer(g_object_ref_sink, NULL));
-    scm_c_define("$object-unref-ptr", scm_from_pointer(g_object_unref, NULL));
+    scm_c_define("$object-unref-ptr", scm_from_pointer(object_unref, NULL));
     scm_c_define("$param-spec-ref-sink-ptr", scm_from_pointer(g_param_spec_ref_sink, NULL));
     scm_c_define("$param-spec-unref-ptr", scm_from_pointer(g_param_spec_unref, NULL));
     scm_c_define("$variant-ref-sink-ptr", scm_from_pointer(g_variant_ref_sink, NULL));
@@ -1161,8 +1263,6 @@ gig_init_types_once(void)
     scm_c_define_gsubr("gtype-is-derivable?", 1, 0, 0, scm_type_gtype_is_derivable_p);
     scm_c_define_gsubr("gtype-is-a?", 2, 0, 0, scm_type_gtype_is_a_p);
     scm_c_define_gsubr("%allocate-boxed", 1, 0, 0, scm_allocate_boxed);
-
-    atexit(gig_type_free_types);
 }
 
 void

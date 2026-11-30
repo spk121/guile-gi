@@ -503,6 +503,7 @@ TESTS = \
   test/datetime.scm \
   test/byte-array.scm \
   test/main-loop.scm \
+  test/threads.scm \
   test/application.scm \
   test/gtk.scm \
   test/gtk4-cclosure.scm \

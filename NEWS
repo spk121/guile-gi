@@ -92,6 +92,14 @@ New features
    GSK's rounded clips, gradients and shadows, are now bound.
 
 Bug fixes
+ - While a main loop runs, the GObjects of collected wrappers are
+   released in its thread: the collector's own thread disposed of GTK
+   widgets that only their wrappers kept.
+ - Types can be defined, and objects of new types made, in several
+   threads at once; this crashed, hung or gave objects the wrong class.
+ - The process no longer crashes as it exits while another thread, such
+   as the collector's, runs a callback or releases an object with
+   signal handlers: guile-gi no longer frees them at exit.
  - A unichar property can be set with a character, as it is read.
  - Arrays of objects and interfaces from C, such as the files of
    GApplication's open signal, are converted to vectors; guile-gi used

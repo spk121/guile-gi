@@ -17,7 +17,6 @@
 #include "../core.h"
 #include "gig_boxed.h"
 
-static slist_t *_boxed_funcs = NULL;
 
 static void
 _boxed_copy(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
@@ -61,31 +60,7 @@ _boxed_funcs_for_type(GType type)
                                 GSIZE_TO_POINTER(type), funcs->free) != FFI_OK)
         gig_error("%s: failed to prepare boxed closures for %s", G_STRFUNC, g_type_name(type));
 
-    slist_prepend(&_boxed_funcs, funcs);
-
+    // Never freed: the finalizers of boxed values call them, until the
+    // process ends.
     return funcs;
-}
-
-static void
-_boxed_funcs_free(GigBoxedFuncs *funcs)
-{
-    ffi_closure_free(funcs->copy_closure);
-    ffi_closure_free(funcs->free_closure);
-
-    funcs->copy_closure = NULL;
-    funcs->free_closure = NULL;
-
-    free(funcs);
-}
-
-inline static void
-_boxed_funcs_free_v(void *funcs)
-{
-    _boxed_funcs_free(funcs);
-}
-
-void
-_free_boxed_funcs(void)
-{
-    slist_free(&_boxed_funcs, _boxed_funcs_free_v);
 }

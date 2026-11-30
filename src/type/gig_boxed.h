@@ -33,6 +33,5 @@ typedef struct _GigBoxedFuncs
 } GigBoxedFuncs;
 
 GigBoxedFuncs *_boxed_funcs_for_type(GType type);
-void _free_boxed_funcs(void);
 
 #endif
