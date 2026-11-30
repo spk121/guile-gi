@@ -32,10 +32,9 @@
   '(#f #f)
   (values->list (param-spec-out-uninitialized)))
 
-(test-equal "NULL variants"
+(test-assert "NULL variants"
   ;; They became objects that wrapped NULL.
-  #f
-  (variant-return-null))
+  (not (variant-return-null)))
 
 (test-assert "NULL objects"
   ;; They raised an error, so the call's other results were lost.

@@ -279,14 +279,12 @@
     (set! (inner G_TYPE_INT) 42)
     (value-passthrough (get-gtype <GValue>) inner)))
 
-(test-equal "getset NULL nested GValue"
+(test-assert "getset NULL nested GValue"
   ;; Used to dereference NULL.
-  #f
-  (value-passthrough (get-gtype <GValue>) #f))
+  (not (value-passthrough (get-gtype <GValue>) #f)))
 
-(test-equal "get uninitialized nested GValue"
-  #f
-  (value-passthrough (get-gtype <GValue>) (make <GValue>)))
+(test-assert "get uninitialized nested GValue"
+  (not (value-passthrough (get-gtype <GValue>) (make <GValue>))))
 
 (test-equal "set into a nested GValue copies it"
   '(7 1)

@@ -24,9 +24,8 @@
     (free memptr)
     #t))
 
-(test-equal "try-malloc0 too much memory"
-  #f
-  (try-malloc0 MAXINT64))
+(test-assert "try-malloc0 too much memory"
+  (not (try-malloc0 MAXINT64)))
 
 (test-assert "slice-alloc"
   (let* ((size 16)

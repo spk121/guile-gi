@@ -97,10 +97,9 @@
                      (read-row rows-model rows-iter))))
     (list second third (tree-model:iter-next? rows-model rows-iter))))
 
-(test-equal "a virtual function that returns #f leaves no row"
-  #f
-  (car (values->list
-        (tree-model:get-iter! rows-model rows-iter (tree-path:new-from-indices (s32vector 5))))))
+(test-assert "a virtual function that returns #f leaves no row"
+  (not (car (values->list
+        (tree-model:get-iter! rows-model rows-iter (tree-path:new-from-indices (s32vector 5)))))))
 
 (test-equal "a virtual function returns a new path"
   "2"
