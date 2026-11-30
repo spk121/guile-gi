@@ -126,6 +126,10 @@ store_output(GigArgMapEntry *entry, void ***arg, GIArgument *value)
     // The caller may pass NULL for an optional output.
     if (*arg == NULL)
         return;
+    if (entry->meta.gtype == G_TYPE_GTYPE) {
+        **(GType **)arg = value->v_size;
+        return;
+    }
     switch (gtype) {
     case G_TYPE_BOOLEAN:
         **(int **)arg = value->v_int;
@@ -200,10 +204,16 @@ store_output(GigArgMapEntry *entry, void ***arg, GIArgument *value)
     case G_TYPE_POINTER:
     case G_TYPE_BOXED:
     case G_TYPE_OBJECT:
+    case G_TYPE_INTERFACE:
+    case G_TYPE_VARIANT:
+    case G_TYPE_PARAM:
         **(char ***)arg = value->v_pointer;
         break;
     default:
-        gig_critical("Unhandled FFI type in %s: %d", __FILE__, __LINE__);
+        // Fundamental instance types from libraries, such as
+        // GskRenderNode, and any other pointer.
+        if (!G_TYPE_IS_INSTANTIATABLE(gtype) && !entry->meta.is_ptr)
+            gig_critical("Unhandled FFI type in %s: %d", __FILE__, __LINE__);
         **(char ***)arg = value->v_pointer;
         break;
     }

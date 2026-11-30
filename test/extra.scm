@@ -838,4 +838,34 @@
   (with-fatal-criticals
    (lambda () (counted-array-sum (vector (counted:new 1) (make <GObject>))))))
 
+;;; Callbacks returning interfaces and variants
+
+;; What THUNK writes to the process's standard error, where guile-gi's
+;; own warnings go, and what it returns.
+(define (with-fd-2-captured thunk)
+  (let* ((file (string-append (or (getenv "TMPDIR") "/tmp") "/guile-gi-stderr-"
+                              (number->string (getpid))))
+         (port (open-output-file file))
+         (saved (dup 2)))
+    (force-output (current-error-port))
+    (dup2 (port->fdes port) 2)
+    (let ((result (thunk)))
+      (dup2 saved 2)
+      (close-fdes saved)
+      (close-port port)
+      (let ((text (call-with-input-file file (@ (ice-9 textual-ports) get-string-all))))
+        (delete-file file)
+        (list result text)))))
+
+(test-equal "a callback returns an interface"
+  ;; It used to print a critical warning each time.
+  '("made" "")
+  (let ((obj (make <SchemeLabeled> #:label "made")))
+    (with-fd-2-captured (lambda () (call-labeled-callback (lambda () obj))))))
+
+(test-equal "a callback returns a variant"
+  '(7 "")
+  (let ((v (variant:new-int32 7)))
+    (with-fd-2-captured (lambda () (call-variant-callback (lambda () v))))))
+
 (test-end "extra")

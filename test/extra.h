@@ -670,4 +670,28 @@ _GI_TEST_EXTERN
 void
 extra_release_two_notified_callbacks (void);
 
+/* Callbacks returning interfaces and variants */
+
+/**
+ * ExtraLabeledCallback:
+ *
+ * Returns: (transfer none): an #ExtraLabeled
+ */
+typedef ExtraLabeled *(* ExtraLabeledCallback) (void);
+
+/**
+ * ExtraVariantCallback:
+ *
+ * Returns: (transfer none): a variant
+ */
+typedef GVariant *(* ExtraVariantCallback) (void);
+
+_GI_TEST_EXTERN
+gchar *
+extra_call_labeled_callback (ExtraLabeledCallback func);
+
+_GI_TEST_EXTERN
+gint
+extra_call_variant_callback (ExtraVariantCallback func);
+
 #endif /* _EXTRA_H_ */

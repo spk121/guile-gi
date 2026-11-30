@@ -1582,3 +1582,29 @@ extra_release_two_notified_callbacks (void)
     if (destroy != NULL)
         destroy (data);
 }
+
+/**
+ * extra_call_labeled_callback:
+ * @func: (scope call): returns an #ExtraLabeled
+ *
+ * Returns: (transfer full): the label of what @func returns
+ */
+gchar *
+extra_call_labeled_callback (ExtraLabeledCallback func)
+{
+    ExtraLabeled *labeled = func ();
+    return labeled ? extra_labeled_get_label (labeled) : g_strdup ("none");
+}
+
+/**
+ * extra_call_variant_callback:
+ * @func: (scope call): returns an int32 variant
+ *
+ * Returns: its value
+ */
+gint
+extra_call_variant_callback (ExtraVariantCallback func)
+{
+    GVariant *v = func ();
+    return v ? g_variant_get_int32 (v) : -1;
+}
