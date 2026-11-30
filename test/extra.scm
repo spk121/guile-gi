@@ -763,4 +763,10 @@
   '(#t #f 0)
   (call-with-values (lambda () (call-throwing-callback (lambda () #t))) list))
 
+;;; Arrays of GTypes, param specs and fundamental instances
+
+(test-equal "an array of GTypes from C"
+  (list G_TYPE_INT <string> <GObject>)
+  (vector->list (gtype-array-return)))
+
 (test-end "extra")

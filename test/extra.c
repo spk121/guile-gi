@@ -1433,3 +1433,21 @@ extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *
     g_clear_error (&error);
     return ok;
 }
+
+/**
+ * extra_gtype_array_return:
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (transfer full): #G_TYPE_INT, #G_TYPE_STRING
+ * and #G_TYPE_OBJECT
+ */
+GType *
+extra_gtype_array_return (guint *n)
+{
+    GType *types = g_new (GType, 3);
+    types[0] = G_TYPE_INT;
+    types[1] = G_TYPE_STRING;
+    types[2] = G_TYPE_OBJECT;
+    *n = 3;
+    return types;
+}

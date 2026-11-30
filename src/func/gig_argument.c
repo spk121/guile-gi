@@ -2081,6 +2081,16 @@ c_native_array_to_scm(C2S_ARG_DECL)
         }
         return;
     }
+    if (item_type == G_TYPE_GTYPE) {
+        *object = scm_c_make_vector(length, SCM_BOOL_F);
+        for (size_t k = 0; k < length; k++)
+            scm_c_vector_set_x(*object, k, scm_from_gtype(((GType *)(arg->v_pointer))[k]));
+        if (meta->transfer != GI_TRANSFER_NOTHING && arg->v_pointer != NULL) {
+            free(arg->v_pointer);
+            arg->v_pointer = NULL;
+        }
+        return;
+    }
     if (G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_ENUM
         || G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_FLAGS) {
         // Enums and flags are stored as ints.

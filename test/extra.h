@@ -629,4 +629,10 @@ _GI_TEST_EXTERN
 gboolean
 extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *code);
 
+/* Arrays of GTypes, param specs and fundamental instances */
+
+_GI_TEST_EXTERN
+GType *
+extra_gtype_array_return (guint *n);
+
 #endif /* _EXTRA_H_ */
