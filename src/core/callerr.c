@@ -33,6 +33,22 @@ pending(void)
     return pending_fluid;
 }
 
+// The message of the last error reported in this thread, and how many
+// times it has been raised again since, as (MESSAGE . COUNT), or #f.
+// A sort's comparison, say, may raise the same error many times.
+static SCM last_fluid = SCM_BOOL_F;
+
+static SCM
+last(void)
+{
+    static size_t init = 0;
+    if (g_once_init_enter(&init)) {
+        last_fluid = scm_permanent_object(scm_make_fluid_with_default(SCM_BOOL_F));
+        g_once_init_leave(&init, 1);
+    }
+    return last_fluid;
+}
+
 struct catch_data
 {
     SCM (*body)(void *);
@@ -53,40 +69,81 @@ catch_handler(void *data, SCM key, SCM args)
     return SCM_UNSPECIFIED;
 }
 
+// Where the error was raised, before the stack unwinds.
+static SCM
+pre_unwind_handler(void *data, SCM key, SCM args)
+{
+    (void)key;
+    (void)args;
+    // Leave out the frames of raising it.
+    *(SCM *)data = scm_make_stack(SCM_BOOL_T, scm_list_1(scm_from_int(2)));
+    return SCM_UNSPECIFIED;
+}
+
+static SCM
+error_message(SCM error)
+{
+    SCM args = scm_cdr(error);
+    if (scm_ilength(args) >= 3 && scm_is_string(scm_cadr(args))
+        && scm_is_true(scm_list_p(scm_caddr(args))))
+        return scm_simple_format(SCM_BOOL_F, scm_cadr(args), scm_caddr(args));
+    return scm_object_to_string(error, SCM_UNDEFINED);
+}
+
+// Reports how many times the last error was raised again, if it was.
+static void
+report_repeats(void)
+{
+    SCM l = scm_fluid_ref(last());
+    if (scm_is_pair(l) && scm_to_int(scm_cdr(l)) > 0) {
+        SCM port = scm_current_error_port();
+        bool one = scm_to_int(scm_cdr(l)) == 1;
+        scm_simple_format(port, scm_from_utf8_string(one ? "guile-gi: ... raised once more~%"
+                                                     : "guile-gi: ... raised ~A more times~%"),
+                          one ? SCM_EOL : scm_list_1(scm_cdr(l)));
+        scm_set_cdr_x(l, scm_from_int(0));
+    }
+}
+
 bool
 gig_callerr_catch(const char *what, SCM (*body)(void *), void *data, SCM *result)
 {
     struct catch_data cd = { body, data };
-    SCM error = SCM_BOOL_F;
-    SCM value = scm_internal_catch(SCM_BOOL_T, catch_body, &cd, catch_handler, &error);
+    SCM error = SCM_BOOL_F, stack = SCM_BOOL_F;
+    SCM value = scm_c_catch(SCM_BOOL_T, catch_body, &cd, catch_handler, &error,
+                            pre_unwind_handler, &stack);
     if (scm_is_false(error)) {
         if (result)
             *result = value;
         return false;
     }
 
-    // Only the first error, which is the one raised, is reported:
-    // C may call back many times, e.g. a sort's comparison.
+    // The first error is the one raised when C returns.
     SCM current = scm_fluid_ref(pending());
-    if (scm_is_pair(current))
-        return true;
     if (scm_is_false(current))
         scm_fluid_set_x(pending(), error);
 
-    // Report it now, as C may go on for a long time before it returns,
-    // e.g. in a main loop.
+    // Each is reported now, as C may go on for a long time before it
+    // returns, e.g. in a main loop; one like the last is only counted.
+    SCM message = error_message(error);
+    SCM l = scm_fluid_ref(last());
+    if (scm_is_pair(l) && scm_is_true(scm_string_eq(scm_car(l), message, SCM_UNDEFINED,
+                                                    SCM_UNDEFINED, SCM_UNDEFINED,
+                                                    SCM_UNDEFINED))) {
+        scm_set_cdr_x(l, scm_sum(scm_cdr(l), scm_from_int(1)));
+        return true;
+    }
+    report_repeats();
+    scm_fluid_set_x(last(), scm_cons(message, scm_from_int(0)));
+
     SCM port = scm_current_error_port();
     scm_puts("guile-gi: error in ", port);
     scm_puts(what ? what : "Scheme code called from C", port);
     scm_puts(scm_is_false(current) ? ", raised when C returns: " : ": ", port);
-    SCM key = scm_car(error), args = scm_cdr(error);
-    if (scm_ilength(args) >= 3 && scm_is_string(scm_cadr(args))
-        && scm_is_true(scm_list_p(scm_caddr(args))))
-        scm_display(scm_simple_format(SCM_BOOL_F, scm_cadr(args), scm_caddr(args)), port);
-    else
-        scm_write(error, port);
+    scm_display(message, port);
     scm_newline(port);
-    (void)key;
+    if (scm_is_true(stack))
+        scm_display_backtrace(stack, port, SCM_BOOL_F, SCM_BOOL_F);
 
     return true;
 }
@@ -102,6 +159,7 @@ gig_callerr_begin(void)
 void
 gig_callerr_end(SCM saved)
 {
+    report_repeats();
     SCM error = scm_fluid_ref(pending());
     scm_fluid_set_x(pending(), saved);
     if (scm_is_pair(error))

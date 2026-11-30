@@ -1056,12 +1056,35 @@ release_pending_unrefs_in_context(void *data)
     return G_SOURCE_REMOVE;
 }
 
-// The unref function of GObject wrappers.  The collector releases a
-// wrapper in a thread of its own, but objects such as GTK widgets must
-// be disposed of in the thread running their main loop: the default
-// main context's.  When this thread owns that context, or can acquire
-// it, the object is released at once.  Otherwise it waits for the
-// owner: an idle source releases it, or the next release that can.
+static bool
+have_pending_unrefs(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    bool pending = pending_unrefs != NULL;
+    g_mutex_unlock(&pending_unref_lock);
+    return pending;
+}
+
+// Releases the waiting objects while no other thread owns CONTEXT.
+// Checking again after letting go of it releases those another thread
+// queued meanwhile: it failed to acquire CONTEXT because this thread
+// owned it.
+static void
+release_pending_unrefs_if_unowned(GMainContext *context)
+{
+    while (have_pending_unrefs() && g_main_context_acquire(context)) {
+        release_pending_unrefs();
+        g_main_context_release(context);
+    }
+}
+
+// The unref function of GObject wrappers.  The collector releases
+// wrappers in a thread of its own, and also in the thread that calls
+// gc, but objects such as GTK widgets must be disposed of in the thread
+// running their main loop: the default main context's.  When this
+// thread owns that context, or can acquire it, the object is released
+// at once.  Otherwise it waits: for the other thread to let go of the
+// context, or, if that thread runs the main loop, for an idle source.
 static void
 object_unref(void *object)
 {
@@ -1071,16 +1094,15 @@ object_unref(void *object)
         g_object_unref(object);
         return;
     }
-    if (g_main_context_acquire(context)) {
-        release_pending_unrefs();
-        g_object_unref(object);
-        g_main_context_release(context);
-        return;
-    }
     g_mutex_lock(&pending_unref_lock);
     pending_unrefs = g_slist_prepend(pending_unrefs, object);
-    bool schedule = !pending_unref_scheduled;
-    pending_unref_scheduled = true;
+    g_mutex_unlock(&pending_unref_lock);
+    release_pending_unrefs_if_unowned(context);
+
+    g_mutex_lock(&pending_unref_lock);
+    bool schedule = pending_unrefs != NULL && !pending_unref_scheduled;
+    if (schedule)
+        pending_unref_scheduled = true;
     g_mutex_unlock(&pending_unref_lock);
     if (schedule)
         g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);

@@ -3,6 +3,7 @@
              (oop goops)
              (srfi srfi-64)
              (ice-9 receive)
+             (ice-9 weak-vector)
              (system foreign))
 
 (use-typelibs ("GObject" "2.0")
@@ -139,12 +140,17 @@
                #t)
              -1 -2 -3 -4 -5 -6 -7 -8))
 
-(test-error "callback-signed-ints callback return val missing"
-            #t
-            (call-callback-signed-ints?
-             (lambda (s ss ls s8 s16 s32 s64)
-               (when #f #t))
-             -1 -2 -3 -4 -5 -6 -7))
+(test-assert "a boolean callback result that is unspecified is false"
+  (not (call-callback-signed-ints?
+        (lambda (s ss ls s8 s16 s32 s64)
+          (when #f #t))
+        -1 -2 -3 -4 -5 -6 -7)))
+
+(test-equal "a boolean callback result may be any value"
+  '(#t #t #f)
+  (map (lambda (result)
+         (call-callback-signed-ints? (lambda _ result) -1 -2 -3 -4 -5 -6 -7))
+       (list 42 "yes" #f)))
 
 (test-assert "callback-unsigned-ints"
   (call-callback-unsigned-ints?
@@ -342,7 +348,7 @@
     (test-skip 1))
 
 (test-equal "hooks ran"
-  '(42 29 4)
+  '(45 32 4)
   (list n-functions
         n-callbacks
         n-c-callbacks))
@@ -458,7 +464,7 @@
   '(#t 10 #f #f)
   (let* ((data 'unset)
          (proc (lambda (x d) (set! data d) (* 5 x))))
-    (store-notified-callback proc #f #f)
+    (store-notified-callback proc)
     (let* ((before (is-registered-callback? proc))
            (result (run-notified-callback 2)))
       (release-notified-callback)
@@ -472,17 +478,21 @@
       (release-notified-callback)
       (list result (is-registered-callback? proc)))))
 
-(test-equal "a callback with notified scope and the caller's own destroy notify"
-  '(7 #t 7 #t)
-  (let* ((data #f)
-         (destroyed #f)
-         (proc (lambda (x d) (set! data (pointer-address d)) x)))
-    (store-notified-callback proc (make-pointer 7)
-                             (lambda (d) (set! destroyed (pointer-address d))))
-    (run-notified-callback 0)
-    (release-notified-callback)
-    ;; Its closure is kept, since guile-gi can't tell when it is done.
-    (list data (is-registered-callback? proc) destroyed (procedure? proc))))
+(test-error "a callback's user data and destroy notify aren't arguments"
+  #t
+  (store-notified-callback (lambda (x d) x) #f #f))
+
+(test-equal "callbacks that share a destroy notify that may not be NULL"
+  '(#t #t 3 4 #f #f)
+  (let ((first (lambda (x d) (+ x 1)))
+        (second (lambda (x d) (+ x 2))))
+    (store-two-notified-callbacks first second)
+    (let* ((registered (list (is-registered-callback? first) (is-registered-callback? second)))
+           (results (call-with-values (lambda () (run-two-notified-callbacks 2)) list)))
+      (release-two-notified-callbacks)
+      (append registered
+              results
+              (list (is-registered-callback? first) (is-registered-callback? second))))))
 
 ;;; GLib arrays lent to C
 
@@ -726,6 +736,37 @@
     (format #t "emitters collected, handlers collected, tries: ~a~%" result)
     (> (cadr result) 50)))
 
+;; The collector releases objects both in its own thread and in the
+;; thread that calls gc.  Only one thread at a time can own the main
+;; context, and objects one thread queued while the other owned it were
+;; released only by an idle source: never, without a main loop.  Each
+;; round drops 100 emitters, and counts the handlers still connected.
+(define (handlers-left-connected)
+  (let ((handlers (make-weak-vector 100 #f)))
+    (do ((i 0 (1+ i))) ((= i 100))
+      (let ((handler (lambda (self) (values #t i))))
+        (weak-vector-set! handlers i handler)
+        (connect (emitter:new) out handler)))
+    (do ((i 0 (1+ i))) ((= i 20))
+      (gc))
+    (define (count-connected)
+      (let loop ((i 0) (n 0))
+        (if (= i 100)
+            n
+            (let ((handler (weak-vector-ref handlers i)))
+              (loop (1+ i)
+                    (if (and handler (is-registered-callback? handler)) (1+ n) n))))))
+    (let loop ((tries 0))
+      (gc)
+      (let ((n (count-connected)))
+        (if (or (zero? n) (= tries 50))
+            n
+            (begin (usleep 20000) (loop (1+ tries))))))))
+
+(test-equal "objects released by two threads at once are all released"
+  (make-list 20 0)
+  (map (lambda (round) (handlers-left-connected)) (iota 20)))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
@@ -828,5 +869,35 @@
   'wrong-type-arg
   (with-fatal-criticals
    (lambda () (counted-array-sum (vector (counted:new 1) (make <GObject>))))))
+
+;;; Callbacks returning interfaces and variants
+
+;; What THUNK writes to the process's standard error, where guile-gi's
+;; own warnings go, and what it returns.
+(define (with-fd-2-captured thunk)
+  (let* ((file (string-append (or (getenv "TMPDIR") "/tmp") "/guile-gi-stderr-"
+                              (number->string (getpid))))
+         (port (open-output-file file))
+         (saved (dup 2)))
+    (force-output (current-error-port))
+    (dup2 (port->fdes port) 2)
+    (let ((result (thunk)))
+      (dup2 saved 2)
+      (close-fdes saved)
+      (close-port port)
+      (let ((text (call-with-input-file file (@ (ice-9 textual-ports) get-string-all))))
+        (delete-file file)
+        (list result text)))))
+
+(test-equal "a callback returns an interface"
+  ;; It used to print a critical warning each time.
+  '("made" "")
+  (let ((obj (make <SchemeLabeled> #:label "made")))
+    (with-fd-2-captured (lambda () (call-labeled-callback (lambda () obj))))))
+
+(test-equal "a callback returns a variant"
+  '(7 "")
+  (let ((v (variant:new-int32 7)))
+    (with-fd-2-captured (lambda () (call-variant-callback (lambda () v))))))
 
 (test-end "extra")

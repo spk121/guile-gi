@@ -173,6 +173,9 @@ gig_type_meta_init_from_type_info(GigTypeMeta *meta, GITypeInfo *type_info)
 {
     GITypeTag tag = g_type_info_get_tag(type_info);
     meta->is_ptr = g_type_info_is_pointer(type_info);
+    // No user data or destroy notify, unless the argument info says so.
+    meta->closure = -1;
+    meta->destroy = -1;
 
     if (tag == GI_TYPE_TAG_VOID) {
         if (meta->is_ptr)

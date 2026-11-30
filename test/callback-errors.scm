@@ -14,7 +14,7 @@
 (for-each (lambda (name) (load-by-name "Gio" name))
           '("ListStore" "ListModel" "SimpleAction" "Action"))
 (for-each (lambda (name) (load-by-name "GLib" name))
-          '("idle_add" "MainContext"))
+          '("idle_add" "MainContext" "MainLoop" "timeout_add" "PRIORITY_DEFAULT"))
 (load-by-name "GObject" "Object")
 
 (define (names store)
@@ -57,14 +57,16 @@
           (error-key (list-model:get-n-items model)))))
 
 (test-equal "an error in a main loop callback"
-  '(misc-error #f 1)
+  '(misc-error 1)
   (let* ((calls 0)
          (context (main-context:default)))
-    (idle-add 0 (lambda (data) (set! calls (1+ calls)) (error "idle failed")) #f #f)
+    (idle-add 0 (lambda (data) (set! calls (1+ calls)) (error "idle failed")))
     (list (error-key (main-context:iteration? context #f))
-          ;; The source was removed, as for a callback that returned #f.
-          (main-context:iteration? context #f)
-          calls)))
+          ;; The source was removed, as for a callback that returned #f:
+          ;; it doesn't run again.
+          (begin
+            (do ((i 0 (1+ i))) ((= i 5)) (main-context:iteration? context #f))
+            calls))))
 
 (test-equal "an error in a signal handler"
   ;; It unwound through g_signal_emit, so later handlers didn't run.
@@ -103,5 +105,37 @@
             (connect action notify (lambda (a p) #t))
             (set! (enabled action) #f)
             (working emitter)))))
+
+;;; Reports
+
+(define (count-matches text substring)
+  (let loop ((start 0) (n 0))
+    (let ((i (string-contains text substring start)))
+      (if i (loop (1+ i) (1+ n)) n))))
+
+(test-equal "every error is reported, with a backtrace"
+  ;; After the first, later errors went unreported until C returned.
+  '(3 #t)
+  (let* ((loop (main-loop:new #f #f))
+         (report
+          (with-error-to-string
+           (lambda ()
+             (timeout-add PRIORITY_DEFAULT 200 (lambda _ (main-loop:quit loop) #f))
+             (for-each (lambda (i)
+                         (timeout-add PRIORITY_DEFAULT (* i 10) (lambda _ (error "boom" i))))
+                       '(1 2 3))
+             (error-key (main-loop:run loop))))))
+    (list (count-matches report "guile-gi: error in")
+          (and (string-contains report "boom 3") (string-contains report "In ") #t))))
+
+(test-equal "an error raised again and again is reported once, with a count"
+  '(1 #t)
+  (let* ((store (make-store 20))
+         (report
+          (with-error-to-string
+           (lambda ()
+             (error-key (list-store:sort store (lambda (a b data) (error "comparison failed"))))))))
+    (list (count-matches report "guile-gi: error in")
+          (and (string-contains report "more times") #t))))
 
 (test-end "callback-errors")

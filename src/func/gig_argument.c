@@ -361,9 +361,11 @@ scm_to_c_boolean(S2C_ARG_DECL)
 {
     TRACE_S2C();
 
-    if (!scm_is_boolean(object))
-        scm_wrong_type_arg_msg(subr, argpos, object, "boolean");
-    arg->v_boolean = scm_is_true(object);
+    // As in Scheme, every value but #f is true, so a callback whose
+    // result is a boolean may return anything.  A callback that gives
+    // no answer, returning the unspecified value, says FALSE: say,
+    // that it didn't handle an event, or that its source is done.
+    arg->v_boolean = scm_is_true(object) && !scm_is_eq(object, SCM_UNSPECIFIED);
 }
 
 static void
@@ -543,6 +545,10 @@ scm_to_c_pointer(S2C_ARG_DECL)
             // Only a function call, which has a list of things to
             // free, ends.  Anything else may keep the callback.
             GIScopeType scope = (must_free != NULL) ? meta->scope : GI_SCOPE_TYPE_FOREVER;
+            // One with a destroy notify, which guile-gi supplies, is
+            // freed when C calls it, whatever its annotated scope.
+            if (must_free != NULL && meta->destroy >= 0)
+                scope = GI_SCOPE_TYPE_NOTIFIED;
             arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object, scope);
             if (scope == GI_SCOPE_TYPE_CALL)
                 scm_dynwind_unwind_handler(gig_callback_release, arg->v_pointer,

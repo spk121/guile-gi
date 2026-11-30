@@ -198,11 +198,14 @@ release_unused(GigArgsStore *store)
 static void
 attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args)
 {
+    // Callbacks that share their user data and destroy notify, such as
+    // the three of g_bus_own_name, are freed together.
+    bool *done = xcalloc(amap->len + 1, sizeof(bool));
+    void **ptrs = xcalloc(amap->len + 1, sizeof(void *));
     for (int i = 0; i < amap->len; i++) {
-        GigArgMapEntry *entry = &amap->pdata[i];
-        GigTypeMeta *meta = &entry->meta;
-        if (!entry->is_c_input || meta->gtype != G_TYPE_POINTER
-            || meta->pointer_type != GIG_DATA_CALLBACK || meta->scope != GI_SCOPE_TYPE_NOTIFIED
+        GigTypeMeta *meta = &amap->pdata[i].meta;
+        if (done[i] || !amap->pdata[i].is_c_input || meta->gtype != G_TYPE_POINTER
+            || meta->pointer_type != GIG_DATA_CALLBACK
             || meta->closure < 0 || meta->closure >= amap->len
             || meta->destroy < 0 || meta->destroy >= amap->len)
             continue;
@@ -210,14 +213,25 @@ attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args)
         GigArgMapEntry *destroy = &amap->pdata[meta->destroy];
         if (!data->is_c_input || !destroy->is_c_input)
             continue;
-        GIArgument *c_func = &in_args[entry->c_input_pos];
+        size_t n = 0;
+        for (int j = i; j < amap->len; j++) {
+            GigTypeMeta *other = &amap->pdata[j].meta;
+            if (amap->pdata[j].is_c_input && other->gtype == G_TYPE_POINTER
+                && other->pointer_type == GIG_DATA_CALLBACK
+                && other->closure == meta->closure && other->destroy == meta->destroy) {
+                done[j] = true;
+                if (in_args[amap->pdata[j].c_input_pos].v_pointer != NULL)
+                    ptrs[n++] = in_args[amap->pdata[j].c_input_pos].v_pointer;
+            }
+        }
         GIArgument *c_data = &in_args[data->c_input_pos];
         GIArgument *c_destroy = &in_args[destroy->c_input_pos];
-        if (c_func->v_pointer != NULL && c_data->v_pointer == NULL
-            && c_destroy->v_pointer == NULL)
-            gig_callback_take_destroy_notify(c_func->v_pointer, &c_data->v_pointer,
+        if (n > 0 && c_data->v_pointer == NULL && c_destroy->v_pointer == NULL)
+            gig_callback_take_destroy_notify(ptrs, n, &c_data->v_pointer,
                                              (GDestroyNotify *)&c_destroy->v_pointer);
     }
+    free(ptrs);
+    free(done);
 }
 
 static void

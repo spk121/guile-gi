@@ -657,6 +657,14 @@ take an input parameter and return the output value.
 @item
 If the native function has an out parameter, the Scheme binding will not
 have it as an input parameter but will return it as an output value.
+@item
+If the native function takes a callback, the callback's user data and
+destroy notify are not parameters of the Scheme binding: a Scheme
+procedure keeps what it needs in its closure.  Guile-GI passes its own,
+and frees the callback when the native code calls the destroy notify.
+For example, @code{gtk_drawing_area_set_draw_func} takes a draw
+function, its user data and a destroy notify, and is called as
+@code{(drawing-area:set-draw-func area draw)}.
 @end itemize
 
 By these rules, if the native function returns @code{void} and has no
