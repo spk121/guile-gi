@@ -68,6 +68,9 @@ struct GigTypeMeta_
 
     GITransfer transfer;
 
+    // For a callback argument: when C is done with the callback.
+    GIScopeType scope;
+
     // Subtypes and callables
     uint16_t n_params;
     union

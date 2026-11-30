@@ -311,7 +311,7 @@ scm_vfunc_overrides(SCM s_parent, SCM s_interfaces, SCM s_overrides)
                            scm_list_1(scm_car(entry)));
         gig_amap_free(amap);
 
-        void *closure = gig_callback_to_c(name, vf, scm_cdr(entry));
+        void *closure = gig_callback_to_c(name, vf, scm_cdr(entry), GI_SCOPE_TYPE_FOREVER);
         GType struct_gtype = g_registered_type_info_get_g_type(g_base_info_get_container(vf));
         result = scm_cons(scm_cons2(scm_from_gtype(struct_gtype), scm_from_int(offset),
                                     scm_from_pointer(closure, NULL)), result);

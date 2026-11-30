@@ -282,18 +282,38 @@
       c)
     (string->pointer "hello"))))
 
+(define registered-during-call #f)
+(define pointer-during-call #f)
+
 (define (cb-return-uints)
+  (set! registered-during-call (is-registered-callback? cb-return-uints))
+  (set! pointer-during-call (get-registered-callback-closure-pointer cb-return-uints))
   (values 1 2 3 4))
 
 (test-assert "test that callbacks are registered"
   (begin
     (call-callback-out-unsigned-ints cb-return-uints)
-    (is-registered-callback? cb-return-uints)))
+    registered-during-call))
 
 (test-assert "test that callbacks have closure pointers"
+  (pointer? pointer-during-call))
+
+(test-assert "a callback with call scope is freed when the call returns"
   (begin
     (call-callback-out-unsigned-ints cb-return-uints)
-    (pointer? (get-registered-callback-closure-pointer cb-return-uints))))
+    (not (is-registered-callback? cb-return-uints))))
+
+(test-assert "a callback with call scope is freed when the callback raises"
+  (let ((proc (lambda () (error "failed"))))
+    (catch #t
+      (lambda () (call-callback-out-unsigned-ints proc))
+      (lambda _ #t))
+    (not (is-registered-callback? proc))))
+
+(test-equal "a callback with call scope can be used again"
+  '(10 10 10)
+  (let ((proc (lambda () (values 1 2 3 4))))
+    (map (lambda (i) (call-callback-out-unsigned-ints proc)) '(1 2 3))))
 
 (test-assert "return a c callback"
   (let ((cb (return-callback)))
@@ -322,7 +342,7 @@
     (test-skip 1))
 
 (test-equal "hooks ran"
-  '(38 25 4)
+  '(42 29 4)
   (list n-functions
         n-callbacks
         n-c-callbacks))

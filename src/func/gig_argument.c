@@ -525,8 +525,15 @@ scm_to_c_pointer(S2C_ARG_DECL)
     else if (meta->gtype == G_TYPE_PRIV_C_ARRAY)
         scm_to_c_native_array(S2C_ARGS);
     else if (meta->pointer_type == GIG_DATA_CALLBACK) {
-        if (scm_is_procedure(object))
-            arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object);
+        if (scm_is_procedure(object)) {
+            // Only a function call, which has a list of things to
+            // free, ends.  Anything else may keep the callback.
+            GIScopeType scope = (must_free != NULL) ? meta->scope : GI_SCOPE_TYPE_FOREVER;
+            arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object, scope);
+            if (scope == GI_SCOPE_TYPE_CALL)
+                scm_dynwind_unwind_handler(gig_callback_release, arg->v_pointer,
+                                           SCM_F_WIND_EXPLICITLY);
+        }
         else
             scm_wrong_type_arg_msg(subr, argpos, object, "a procedure");
     }
