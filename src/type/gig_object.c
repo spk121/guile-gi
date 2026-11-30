@@ -464,6 +464,20 @@ gig_user_object_define(const char *type_name,
     for (size_t i = 0; i < n_interfaces; i++)
         g_type_add_interface_static(new_type, interfaces[i], &iface_info);
 
+    // An override of a virtual function of an interface that the parent
+    // implements: the new type implements the interface again, starting
+    // from the parent's implementation, which GLib copies.
+    for (size_t i = 0; i < class_init_info->n_overrides; i++) {
+        GType iface = class_init_info->overrides[i].struct_type;
+        bool added = !G_TYPE_IS_INTERFACE(iface);
+        for (size_t j = 0; j < n_interfaces && !added; j++)
+            added = (interfaces[j] == iface);
+        for (size_t j = 0; j < i && !added; j++)
+            added = (class_init_info->overrides[j].struct_type == iface);
+        if (!added)
+            g_type_add_interface_static(new_type, iface, &iface_info);
+    }
+
     return new_type;
 }
 

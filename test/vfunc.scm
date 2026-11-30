@@ -150,6 +150,35 @@
   #t
   (object:do-dispose <Derived> (make <Base>)))
 
+(define <Counted>
+  (register-type "VfuncCounted" <ActionList>
+                 #:vfuncs `((get-n-items . ,(lambda (self)
+                                              ;; Chain up, to the parent's override.
+                                              (* 10 (list-model:do-get-n-items <ActionList>
+                                                                               self)))))))
+
+(test-equal "a subclass overrides a virtual function of its parent's interface"
+  (list 30 (car actions) (length actions))
+  (let ((counted (make <Counted>)))
+    ;; The rest of the parent's implementation is inherited.
+    (list (list-model:get-n-items counted)
+          (list-model:get-item counted 0)
+          (list-model:get-n-items action-list))))
+
+(test-equal "subclasses of that subclass inherit its override"
+  30
+  (list-model:get-n-items (make (register-type "VfuncSubCounted" <Counted>))))
+
+(test-equal "a subclass of a GLib class overrides its interface's virtual function"
+  '(42 1 1)
+  (let* ((<Store> (register-type "VfuncStore" <GListStore>
+                                 #:vfuncs `((get-n-items . ,(lambda (self) 42)))))
+         (store (make <Store> #:item-type (get-gtype <GSimpleAction>))))
+    (list-store:append store (car actions))
+    (list (list-model:get-n-items store)
+          (list-model:do-get-n-items <GListStore> store)
+          (if (equal? (list-model:get-item store 0) (car actions)) 1 0))))
+
 ;;; GTK, when a display is available
 
 (define gtk?
