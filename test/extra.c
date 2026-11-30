@@ -1098,3 +1098,127 @@ extra_variant_full_in (GVariant *v)
     g_variant_unref (v);
     return n;
 }
+
+static GHashTable *counted_none_table = NULL;
+static ExtraCounted *counted_container_value = NULL;
+
+/**
+ * extra_ghashtable_counted_none_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer none): a table
+ * that it keeps, whose value has value 1
+ */
+GHashTable *
+extra_ghashtable_counted_none_return (void)
+{
+    if (counted_none_table == NULL) {
+        counted_none_table = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
+                                                    (GDestroyNotify) extra_counted_free);
+        g_hash_table_insert (counted_none_table, "x", extra_counted_new (1));
+    }
+    return counted_none_table;
+}
+
+/**
+ * extra_ghashtable_counted_container_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer container): a
+ * new table whose value, with value 2, it keeps
+ */
+GHashTable *
+extra_ghashtable_counted_container_return (void)
+{
+    GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+    if (counted_container_value == NULL)
+        counted_container_value = extra_counted_new (2);
+    g_hash_table_insert (h, "x", counted_container_value);
+    return h;
+}
+
+/**
+ * extra_ghashtable_counted_full_return:
+ *
+ * Returns: (element-type utf8 ExtraCounted) (transfer full): a new
+ * table that frees its value, with value 3
+ */
+GHashTable *
+extra_ghashtable_counted_full_return (void)
+{
+    GHashTable *h = g_hash_table_new_full (g_str_hash, g_str_equal, NULL,
+                                           (GDestroyNotify) extra_counted_free);
+    g_hash_table_insert (h, "x", extra_counted_new (3));
+    return h;
+}
+
+/**
+ * extra_uint8_array_container_in:
+ * @bytes: (array length=n) (transfer container): which it frees
+ * @n: the number of bytes
+ *
+ * Returns: their sum
+ */
+guint
+extra_uint8_array_container_in (guint8 *bytes, gsize n)
+{
+    guint sum = 0;
+    for (gsize i = 0; i < n; i++)
+        sum += bytes[i];
+    g_free (bytes);
+    return sum;
+}
+
+/**
+ * extra_take_object_then_int:
+ * @object: (transfer full): which it releases
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_object_then_int (GObject *object, gint n)
+{
+    g_object_unref (object);
+    return n;
+}
+
+/**
+ * extra_take_counted_then_int:
+ * @counted: (transfer full): which it frees
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_counted_then_int (ExtraCounted *counted, gint n)
+{
+    extra_counted_free (counted);
+    return n;
+}
+
+/**
+ * extra_take_table_then_int:
+ * @h: (element-type utf8 ExtraCounted) (transfer full): which it frees
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_table_then_int (GHashTable *h, gint n)
+{
+    g_hash_table_unref (h);
+    return n;
+}
+
+/**
+ * extra_store_async_callback_then_int:
+ * @func: (scope async): called once by extra_run_stored_callback()
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_store_async_callback_then_int (ExtraIntCallbackInt func, gint n)
+{
+    stored_callback = func;
+    return n;
+}

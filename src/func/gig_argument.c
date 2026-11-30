@@ -921,7 +921,8 @@ scm_to_c_native_immediate_array(S2C_ARG_DECL)
 
     if (scm_is_bytevector(object)) {
         *size = SCM_BYTEVECTOR_LENGTH(object) / item_size;
-        if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+        // The receiver frees an array it takes, so it gets a copy.
+        if (meta->transfer != GI_TRANSFER_NOTHING) {
             if (meta->is_zero_terminated) {
                 size_t len = SCM_BYTEVECTOR_LENGTH(object);
                 // Note, null terminated here.

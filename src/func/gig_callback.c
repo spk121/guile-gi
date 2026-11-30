@@ -898,6 +898,19 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
     return gcb->callback_ptr;
 }
 
+// The procedures made for C callbacks that haven't been collected.
+static gint c_callback_count = 0;
+// Applicable structs of a gsubr that calls a C callback and a pointer
+// that frees the callback's closure when the struct is collected.
+static SCM c_callback_vtable;
+
+static void
+c_callback_finalize(void *gcb)
+{
+    callback_free(gcb);
+    g_atomic_int_add(&c_callback_count, -1);
+}
+
 SCM
 gig_callback_to_scm(const char *name, GICallbackInfo *info, void *callback)
 {
@@ -909,7 +922,16 @@ gig_callback_to_scm(const char *name, GICallbackInfo *info, void *callback)
     char *subr_name = concatenate("c-callback:", name);
     SCM subr = scm_c_make_gsubr(subr_name, 0, 0, 1, gcb->callback_ptr);
     free(subr_name);
-    return subr;
+    // The closure is freed once the procedure is collected.
+    g_atomic_int_inc(&c_callback_count);
+    return scm_make_struct_no_tail(c_callback_vtable,
+                                   scm_list_2(subr, scm_from_pointer(gcb, c_callback_finalize)));
+}
+
+static SCM
+scm_c_callback_count(void)
+{
+    return scm_from_int(g_atomic_int_get(&c_callback_count));
 }
 
 static ffi_type *
@@ -1054,7 +1076,11 @@ gig_init_callback(void)
 
     scm_c_define("%callback-thread-fluid", gig_callback_thread_fluid);
 
+    c_callback_vtable = scm_permanent_object(scm_c_eval_string
+                                             ("(make-struct/no-tail <applicable-struct-vtable>"
+                                              " (make-struct-layout \"pwpw\"))"));
     scm_c_define_gsubr("is-registered-callback?", 1, 0, 0, scm_is_registered_callback_p);
+    scm_c_define_gsubr("%c-callback-count", 0, 0, 0, scm_c_callback_count);
     scm_c_define_gsubr("get-registered-callback-closure-pointer", 1, 0, 0,
                        scm_get_registered_callback_closure_pointer);
 }

@@ -208,4 +208,27 @@
     (for-each (lambda (i) (variant:new-int32 -1)) (iota 1000))
     (list n (variant:get-int32 v) (variant-full-in v))))
 
+(define (boxed-table-from-c proc)
+  ;; The value, and how many more ExtraCounted exist, after PROC.
+  (gc)
+  (let* ((before (counted-live))
+         (table (proc))
+         (value (hash-ref table "x"))
+         (more (- (counted-live) before)))
+    (gc)
+    (list (counted:value value) more)))
+
+(test-equal "boxed values in a table C lends are copied"
+  ;; C's own value and Scheme's copy.
+  '(1 2)
+  (boxed-table-from-c ghashtable-counted-none-return))
+
+(test-equal "boxed values in a table with transfer container are copied"
+  '(2 2)
+  (boxed-table-from-c ghashtable-counted-container-return))
+
+(test-equal "boxed values in a table C gives are copied, and the table freed"
+  '(3 1)
+  (boxed-table-from-c ghashtable-counted-full-return))
+
 (test-end "ghashtable")

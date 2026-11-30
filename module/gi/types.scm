@@ -37,6 +37,7 @@
             flags-projection/number
             is-registered-callback?
             get-registered-callback-closure-pointer
+            %c-callback-count
 
             ;;
             G_TYPE_NONE

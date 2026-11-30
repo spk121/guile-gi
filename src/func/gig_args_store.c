@@ -14,17 +14,18 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 #include "../core.h"
+#include "../type.h"
 #include "gig_arg_map_priv.h"
 #include "gig_args_store.h"
 #include "gig_argument.h"
 #include "gig_callback_priv.h"
 
 static void
-gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SCM args,
-                            GIArgument *in_args, GIArgument *out_args, slist_t **free_list,
-                            GIArgument *out_boxes);
-static void object_list_to_c_args(GigArgMap *amap, const char *subr, SCM s_args,
-                                  GIArgument *in_args, slist_t **free_list, GIArgument *out_args);
+gig_callable_prepare_invoke(GigArgsStore *store, GigArgMap *amap, const char *name, GObject *self,
+                            SCM args);
+static void object_list_to_c_args(GigArgsStore *store, GigArgMap *amap, const char *subr,
+                                  SCM s_args, GIArgument *in_args);
+static void release_unused(GigArgsStore *store);
 static void object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *in_args,
                             slist_t **free_list, GIArgument *out_args);
 static void attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args);
@@ -54,8 +55,16 @@ gig_args_store_new(size_t in_len, size_t out_len)
 }
 
 void
+gig_args_store_mark_invoked(GigArgsStore *store)
+{
+    store->invoked = true;
+}
+
+void
 gig_args_store_free(GigArgsStore *store)
 {
+    if (!store->invoked)
+        release_unused(store);
     slist_free(&(store->free_list), free);
     free(store->out_boxes);
     free(store->out_args);
@@ -67,27 +76,26 @@ void
 gig_args_store_initialize(GigArgsStore *store, GigArgMap *amap, const char *name, GObject *self,
                           SCM args)
 {
-    gig_callable_prepare_invoke(amap, name, self, args,
-                                store->in_args,
-                                store->out_args, &(store->free_list), store->out_boxes);
+    gig_callable_prepare_invoke(store, amap, name, self, args);
 }
 
 static void
-gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SCM args,
-                            GIArgument *in_args, GIArgument *out_args, slist_t **free_list,
-                            GIArgument *out_boxes)
+gig_callable_prepare_invoke(GigArgsStore *store, GigArgMap *amap, const char *name, GObject *self,
+                            SCM args)
 {
+    GIArgument *in_args = store->in_args;
+    GIArgument *out_args = store->out_args;
+    GIArgument *out_boxes = store->out_boxes;
+
     // Convert the scheme arguments into C.
     // For methods calls, the object gets inserted as the 1st argument.
-    if (self != NULL) {
+    if (self != NULL)
         in_args[0].v_pointer = self;
-        object_list_to_c_args(amap, name, args, &(in_args)[1], free_list, out_args);
-        attach_destroy_notifies(amap, &(in_args)[1]);
-    }
-    else {
-        object_list_to_c_args(amap, name, args, in_args, free_list, out_args);
-        attach_destroy_notifies(amap, in_args);
-    }
+    GIArgument *base = (self != NULL) ? &in_args[1] : in_args;
+    store->amap = amap;
+    store->in_base = base;
+    object_list_to_c_args(store, amap, name, args, base);
+    attach_destroy_notifies(amap, base);
 
     // Since, in the Guile binding, we're allocating the output
     // parameters in most cases, here's where we make space for
@@ -100,6 +108,88 @@ gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SC
     for (unsigned i = 0; i < amap->c_output_len; i++)
         if (out_args[i].v_pointer == NULL)
             out_args[i].v_pointer = &out_boxes[i];
+}
+
+// Releases what VALUE, an argument of type META, gave C to own, for a
+// call that wasn't made.  Elements that a GArray or a C array gave C
+// are not released.
+static void
+release_for_c(GigTypeMeta *meta, GIArgument *value)
+{
+    void *p = value->v_pointer;
+    GType t = meta->gtype;
+    GType fundamental = G_TYPE_FUNDAMENTAL(t);
+
+    if (p == NULL)
+        return;
+    if (t == G_TYPE_POINTER && meta->pointer_type == GIG_DATA_CALLBACK) {
+        if (meta->scope == GI_SCOPE_TYPE_ASYNC || meta->scope == GI_SCOPE_TYPE_NOTIFIED)
+            gig_callback_release(p);
+        return;
+    }
+    if (meta->transfer == GI_TRANSFER_NOTHING)
+        return;
+
+    // Containers, which are C's with transfer container too.
+    if (t == G_TYPE_HASH_TABLE)
+        g_hash_table_unref(p);  // its destroy functions release the rest
+    else if (t == G_TYPE_ARRAY)
+        g_array_unref(p);
+    else if (t == G_TYPE_PTR_ARRAY)
+        g_ptr_array_unref(p);
+    else if (t == G_TYPE_BYTE_ARRAY)
+        g_byte_array_unref(p);
+    else if (t == G_TYPE_POINTER
+             && (meta->pointer_type == GIG_DATA_LIST || meta->pointer_type == GIG_DATA_SLIST)) {
+        if (meta->transfer == GI_TRANSFER_EVERYTHING && meta->params[0].gtype == G_TYPE_STRING) {
+            for (GSList *x = p; x != NULL; x = x->next)
+                free(x->data);
+        }
+        if (meta->pointer_type == GIG_DATA_LIST)
+            g_list_free(p);
+        else
+            g_slist_free(p);
+    }
+    else if (t == G_TYPE_PRIV_C_ARRAY) {
+        // Arrays of strings always end with NULL.
+        if (meta->transfer == GI_TRANSFER_EVERYTHING && meta->params[0].gtype == G_TYPE_STRING)
+            for (char **str = p; *str != NULL; str++)
+                free(*str);
+        free(p);
+    }
+    else if (meta->transfer != GI_TRANSFER_EVERYTHING)
+        return;
+    // Values, which are C's only with transfer everything.
+    else if (fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE) {
+        if (G_IS_OBJECT(p))
+            g_object_unref(p);
+    }
+    else if (t == G_TYPE_VARIANT)
+        g_variant_unref(p);
+    else if (t == G_TYPE_STRING)
+        free(p);
+    else if (fundamental == G_TYPE_BOXED && meta->is_ptr && G_TYPE_IS_BOXED(t)
+             && !G_TYPE_IS_ABSTRACT(t))
+        g_boxed_free(t, p);
+}
+
+// For an argument that failed to convert, or a call that failed to be
+// made: releases what the converted arguments gave C to own.
+static void
+release_unused(GigArgsStore *store)
+{
+    for (int s = 0; s < store->n_converted; s++) {
+        GigArgMapEntry *entry = gig_amap_get_input_entry_by_s(store->amap, s);
+        int c_in, c_out;
+        if (!gig_amap_input_s2c(store->amap, s, &c_in))
+            continue;
+        GIArgument *value = &store->in_base[c_in];
+        // An inout argument points to its value.
+        if (gig_amap_input_s_2_output_c(store->amap, s, &c_out))
+            value = value->v_pointer;
+        if (value != NULL)
+            release_for_c(&entry->meta, value);
+    }
 }
 
 // A callback with notified scope is freed when C calls its destroy
@@ -131,9 +221,11 @@ attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args)
 }
 
 static void
-object_list_to_c_args(GigArgMap *amap, const char *subr, SCM s_args, GIArgument *in_args,
-                      slist_t **free_list, GIArgument *out_args)
+object_list_to_c_args(GigArgsStore *store, GigArgMap *amap, const char *subr, SCM s_args,
+                      GIArgument *in_args)
 {
+    slist_t **free_list = &store->free_list;
+    GIArgument *out_args = store->out_args;
     int args_count, required, optional;
     if (SCM_UNBNDP(s_args))
         args_count = 0;
@@ -146,7 +238,7 @@ object_list_to_c_args(GigArgMap *amap, const char *subr, SCM s_args, GIArgument 
     for (int i = 0; i < args_count; i++) {
         SCM obj = scm_c_list_ref(s_args, i);
         object_to_c_arg(amap, i, subr, obj, in_args, free_list, out_args);
-
+        store->n_converted = i + 1;
     }
     return;
 }

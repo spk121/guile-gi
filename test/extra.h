@@ -499,4 +499,38 @@ _GI_TEST_EXTERN
 gint
 extra_variant_full_in (GVariant *v);
 
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_none_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_container_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_counted_full_return (void);
+
+_GI_TEST_EXTERN
+guint
+extra_uint8_array_container_in (guint8 *bytes, gsize n);
+
+/* Arguments given to C before one that fails to convert */
+
+_GI_TEST_EXTERN
+gint
+extra_take_object_then_int (GObject *object, gint n);
+
+_GI_TEST_EXTERN
+gint
+extra_take_counted_then_int (ExtraCounted *counted, gint n);
+
+_GI_TEST_EXTERN
+gint
+extra_take_table_then_int (GHashTable *h, gint n);
+
+_GI_TEST_EXTERN
+gint
+extra_store_async_callback_then_int (ExtraIntCallbackInt func, gint n);
+
 #endif /* _EXTRA_H_ */
