@@ -10,6 +10,7 @@
 (load-by-name "GLib" "MainLoop")
 (load-by-name "GLib" "Variant")
 (load-by-name "GLib" "strv_get_type")
+(load-by-name "GLib" "String")
 (require "GObject" "2.0")
 (require "Gio" "2.0")
 (for-each (lambda (name) (load-by-name "Gio" name)) '("InputStream" "MemoryInputStream"))
@@ -209,6 +210,11 @@
 (test-error "getset string array of non-strings"
   #t
   (value-passthrough (strv-get-type) #(1 2)))
+
+(test-equal "getset GString"
+  ;; Setting a GString GValue was "unhandled".
+  "abc"
+  (value-passthrough (get-gtype <GString>) "abc"))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be

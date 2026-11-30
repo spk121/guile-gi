@@ -288,9 +288,14 @@ gig_value_from_scm(GValue *value, SCM obj)
             g_value_take_boxed(value, strv);
             return 0;
         }
-        else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING)) {
-            gig_critical("unhandled value type");
-            return GIG_VALUE_WRONG_TYPE;
+        else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING) && scm_is_true(obj)) {
+            if (!scm_is_string(obj))
+                return GIG_VALUE_WRONG_TYPE;
+            size_t len;
+            char *str = scm_to_utf8_stringn(obj, &len);
+            g_value_take_boxed(value, g_string_new_len(str, len));
+            free(str);
+            return 0;
         }
         else if (scm_is_false(obj))
             g_value_set_boxed(value, NULL);
