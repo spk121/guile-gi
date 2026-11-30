@@ -1709,24 +1709,23 @@ static void
 c_object_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
+    // Typelibs often leave out (nullable), so this isn't an error.
     if (arg->v_pointer == NULL)
-        // The valid is_nullable NULL pointers should already have been handled.
-        // Any NULLs here must be an error.
-        scm_misc_error("%object-arg->scm", "cannot convert a NULL pointer to an object of type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
-
-    *object = gig_type_transfer_object(child_type(meta, arg), arg->v_pointer, meta->transfer);
+        *object = SCM_BOOL_F;
+    else
+        *object = gig_type_transfer_object(child_type(meta, arg), arg->v_pointer,
+                                           meta->transfer);
 }
 
 static void
 c_fundamental_instance_to_scm(C2S_ARG_DECL)
 {
     TRACE_C2S();
-    if (arg->v_pointer == NULL)
-        // Valid nullable NULLs were handled already.
-        scm_misc_error("%fundamental-arg->scm",
-                       "cannot convert a NULL pointer to an object of type ~S",
-                       scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
+    // Typelibs often leave out (nullable), so this isn't an error.
+    if (arg->v_pointer == NULL) {
+        *object = SCM_BOOL_F;
+        return;
+    }
     // gig_type_transfer_object takes the instance's own (most derived)
     // type and its class's ref and unref functions.
     *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);

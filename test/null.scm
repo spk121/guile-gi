@@ -37,4 +37,12 @@
   #f
   (variant-return-null))
 
+(test-assert "NULL objects"
+  ;; They raised an error, so the call's other results were lost.
+  (not (object-return-null)))
+
+(test-equal "NULL object outputs"
+  '(#f #f)
+  (values->list (object-out-null)))
+
 (test-end "null")
