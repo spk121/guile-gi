@@ -569,7 +569,9 @@ SCM
 gig_value_set_type(SCM where, SCM what)
 {
     GType type = scm_to_gtype(what);
-    SCM_ASSERT_TYPE(!G_TYPE_IS_ABSTRACT(type), what, SCM_ARG2, "%set-type!", "instantiable GType");
+    // Abstract types, such as GtkWidget, can be value types.
+    SCM_ASSERT_TYPE(G_TYPE_IS_VALUE_TYPE(type), what, SCM_ARG2, "%set-type!",
+                    "GType that can be stored in a GValue");
     GValue *value = gig_type_peek_typed_object(where, gig_value_type());
     g_value_unset(value);
     g_value_init(value, type);

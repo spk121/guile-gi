@@ -9,6 +9,11 @@
 (require "GLib" "2.0")
 (load-by-name "GLib" "MainLoop")
 (load-by-name "GLib" "Variant")
+(require "GObject" "2.0")
+(require "Gio" "2.0")
+(for-each (lambda (name) (load-by-name "Gio" name)) '("InputStream" "MemoryInputStream"))
+(for-each (lambda (name) (load-by-name "GObject" name))
+          '("ParamSpec" "param_spec_int" "ParamFlags"))
 (test-begin "value")
 
 (define (value-passthrough type val)
@@ -162,6 +167,12 @@
 
 (test-assert "getset NULL variant"
   (not (value-passthrough (get-gtype <GVariant>) #f)))
+
+(test-assert "getset value of an abstract type"
+  ;; GValues of abstract types, such as GInputStream or GtkWidget, which
+  ;; many properties have, were rejected.
+  (is-a? (value-passthrough (get-gtype <GInputStream>) (memory-input-stream:new))
+         <GMemoryInputStream>))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
