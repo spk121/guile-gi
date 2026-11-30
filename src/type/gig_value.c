@@ -73,6 +73,14 @@ gig_value_from_scm(GValue *value, SCM obj)
 
     GType value_type = G_VALUE_TYPE(value);
 
+    // GType is a pointer type to GLib.
+    if (value_type == G_TYPE_GTYPE) {
+        if (!scm_is_unsigned_integer(obj, 0, SIZE_MAX) && !SCM_CLASSP(obj))
+            return GIG_VALUE_WRONG_TYPE;
+        g_value_set_gtype(value, scm_to_gtype(obj));
+        return 0;
+    }
+
     switch (G_TYPE_FUNDAMENTAL(value_type)) {
     case G_TYPE_CHAR:
     {
@@ -527,6 +535,10 @@ gig_value_as_scm(const GValue *value, bool copy_boxed)
     SCM guobj;
     bool handled;
     GType fundamental = G_TYPE_FUNDAMENTAL(G_VALUE_TYPE(value));
+
+    // GType is a pointer type to GLib.
+    if (G_VALUE_HOLDS_GTYPE(value))
+        return scm_from_gtype(g_value_get_gtype(value));
 
 #if 0
     if (fundamental == G_TYPE_CHAR)

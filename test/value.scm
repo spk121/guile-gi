@@ -13,7 +13,7 @@
 (require "Gio" "2.0")
 (for-each (lambda (name) (load-by-name "Gio" name)) '("InputStream" "MemoryInputStream"))
 (for-each (lambda (name) (load-by-name "GObject" name))
-          '("ParamSpec" "param_spec_int" "ParamFlags"))
+          '("ParamSpec" "param_spec_int" "ParamFlags" "type_from_name"))
 (test-begin "value")
 
 (define (value-passthrough type val)
@@ -184,6 +184,15 @@
 
 (test-assert "getset NULL param spec"
   (not (value-passthrough (get-gtype <GParam>) #f)))
+
+(test-equal "getset GType"
+  ;; GType values are pointer types to GLib, so they were rejected, and
+  ;; read back as pointers.
+  (list G_TYPE_INT G_TYPE_STRING)
+  (map (lambda (type)
+         (let ((result (value-passthrough (type-from-name "GType") type)))
+           (if (integer? result) result (get-gtype result))))
+       (list G_TYPE_INT <string>)))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
