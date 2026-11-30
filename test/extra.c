@@ -587,3 +587,52 @@ extra_ghashtable_object_return (void)
   g_hash_table_insert (h, (gpointer) "obj", object);
   return h;
 }
+
+/* Functions that return NULL, or leave an output NULL, although their
+ * annotations don't say they may. */
+
+/**
+ * extra_variant_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GVariant *
+extra_variant_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_interface_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GTypePlugin *
+extra_interface_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_object_return_null:
+ *
+ * Returns: (transfer none):
+ */
+GObject *
+extra_object_return_null (void)
+{
+  return NULL;
+}
+
+/**
+ * extra_object_out_null:
+ * @object: (out) (transfer none):
+ *
+ * Returns: %FALSE
+ */
+gboolean
+extra_object_out_null (GObject **object)
+{
+  *object = NULL;
+  return FALSE;
+}

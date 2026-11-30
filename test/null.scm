@@ -8,7 +8,8 @@
 
 (test-begin "null")
 
-(use-typelibs (("Marshall" "1.0") #:renamer (protect* '(sizeof short int long size_t))))
+(use-typelibs (("Marshall" "1.0") #:renamer (protect* '(sizeof short int long size_t)))
+              ("Extra" "1.0"))
 
 (define-syntax-rule (values->list expr)
   (call-with-values (lambda () expr) list))
@@ -30,5 +31,10 @@
   ;; They became objects that wrapped NULL.
   '(#f #f)
   (values->list (param-spec-out-uninitialized)))
+
+(test-equal "NULL variants"
+  ;; They became objects that wrapped NULL.
+  #f
+  (variant-return-null))
 
 (test-end "null")

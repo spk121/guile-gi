@@ -331,4 +331,22 @@ _GI_TEST_EXTERN
 GHashTable *
 extra_ghashtable_object_return (void);
 
+/* NULL results without (nullable) */
+
+_GI_TEST_EXTERN
+GVariant *
+extra_variant_return_null (void);
+
+_GI_TEST_EXTERN
+GTypePlugin *
+extra_interface_return_null (void);
+
+_GI_TEST_EXTERN
+GObject *
+extra_object_return_null (void);
+
+_GI_TEST_EXTERN
+gboolean
+extra_object_out_null (GObject **object);
+
 #endif /* _EXTRA_H_ */
