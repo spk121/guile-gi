@@ -266,4 +266,8 @@
   #t
   (object:notify-by-pspec (make <TestClass>) "test-param"))
 
+(test-error "make an abstract class"
+  'misc-error
+  (make <GTypeModule>))
+
 (test-end "oop")

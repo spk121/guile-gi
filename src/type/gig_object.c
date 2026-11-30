@@ -126,6 +126,12 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
 
     SCM_ASSERT_TYPE(G_TYPE_IS_CLASSED(type), s_gtype, SCM_ARG1, FUNC,
                     "typeid derived from G_TYPE_OBJECT or scheme type derived from <GObject>");
+    // GLib aborts the process for these.
+    if (!G_TYPE_IS_OBJECT(type) || !G_TYPE_IS_INSTANTIATABLE(type))
+        scm_wrong_type_arg_msg(FUNC, SCM_ARG1, s_gtype, "class of objects");
+    if (G_TYPE_IS_ABSTRACT(type))
+        scm_misc_error(FUNC, "can't make an instance of the abstract class ~A",
+                       scm_list_1(gig_type_get_scheme_type(type)));
 
     if (scm_is_unknown_class(gig_type_get_scheme_type(type)))
         scm_misc_error(FUNC, "type ~S lacks introspection", scm_list_1(s_gtype));
