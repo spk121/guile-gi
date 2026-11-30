@@ -113,4 +113,46 @@
     (list (ghashtable-object-none-in (table (cons "x" obj)))
           (object:ref-count obj))))
 
+(define (strings)
+  (table '("-1" . "1") '("0" . "0") '("1" . "-1") '("2" . "-2")))
+
+(define expected-strings
+  '(("-1" . "1") ("0" . "0") ("1" . "-1") ("2" . "-2")))
+
+(test-equal "outputs with each transfer"
+  (list expected-strings expected-strings expected-strings)
+  (map contents (list (ghashtable-utf8-none-out)
+                      (ghashtable-utf8-container-out)
+                      (ghashtable-utf8-full-out))))
+
+(test-equal "return values with each transfer"
+  (list expected-strings expected-strings expected-strings)
+  (map contents (list (ghashtable-utf8-none-return)
+                      (ghashtable-utf8-container-return)
+                      (ghashtable-utf8-full-return))))
+
+(test-equal "inout arguments with each transfer"
+  (make-list 3 '(("-1" . "1") ("0" . "0") ("1" . "1")))
+  (map contents (list (ghashtable-utf8-none-inout! (strings))
+                      (ghashtable-utf8-container-inout! (strings))
+                      (ghashtable-utf8-full-inout! (strings)))))
+
+(test-equal "inout arguments leave the Scheme table alone"
+  expected-strings
+  (let ((h (strings)))
+    (ghashtable-utf8-full-inout! h)
+    (contents h)))
+
+(test-assert "repeated calls with each transfer"
+  (begin
+    (do ((i 0 (1+ i))) ((= i 500))
+      (ghashtable-utf8-full-out)
+      (ghashtable-utf8-container-return)
+      (ghashtable-utf8-none-inout! (strings))
+      (ghashtable-utf8-container-inout! (strings))
+      (ghashtable-utf8-full-inout! (strings))
+      (ghashtable-utf8-none-in (strings)))
+    (gc)
+    #t))
+
 (test-end "ghashtable")
