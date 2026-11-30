@@ -1376,3 +1376,27 @@ extra_object_array_container_return (GObject *object, gsize *n)
     *n = 2;
     return objects;
 }
+
+/**
+ * extra_variant_nullable_in:
+ * @v: (nullable): a variant, or %NULL
+ *
+ * Returns: whether @v is %NULL
+ */
+gboolean
+extra_variant_nullable_in (GVariant *v)
+{
+    return v == NULL;
+}
+
+/**
+ * extra_variant_in:
+ * @v: a variant
+ *
+ * Returns: whether @v is %NULL
+ */
+gboolean
+extra_variant_in (GVariant *v)
+{
+    return v == NULL;
+}

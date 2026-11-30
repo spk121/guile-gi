@@ -709,4 +709,15 @@
     (let loop ((n 0))
       (if (guardian) (loop (1+ n)) (> n 50)))))
 
+(test-assert "#f for a variant that may be NULL"
+  ;; It used to be passed, with a critical warning: make those fatal.
+  (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
+    (let ((result (variant-nullable-in? #f)))
+      (log-set-always-fatal old)
+      result)))
+
+(test-error "#f for a variant that may not be NULL"
+  #t
+  (variant-in? #f))
+
 (test-end "extra")

@@ -784,6 +784,12 @@ static void
 scm_to_c_variant(S2C_ARG_DECL)
 {
     TRACE_S2C();
+    if (meta->is_nullable && scm_is_false(object)) {
+        arg->v_pointer = NULL;
+        return;
+    }
+    if (!SCM_IS_A_P(object, gig_type_get_scheme_type(G_TYPE_VARIANT)))
+        scm_wrong_type_arg_msg(subr, argpos, object, "variant");
     arg->v_pointer = gig_type_peek_object(object);
     // The receiver takes a reference; the Scheme object keeps its own.
     if (meta->transfer == GI_TRANSFER_EVERYTHING && arg->v_pointer != NULL)

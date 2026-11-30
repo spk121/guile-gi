@@ -609,4 +609,12 @@ _GI_TEST_EXTERN
 GObject **
 extra_object_array_container_return (GObject *object, gsize *n);
 
+_GI_TEST_EXTERN
+gboolean
+extra_variant_nullable_in (GVariant *v);
+
+_GI_TEST_EXTERN
+gboolean
+extra_variant_in (GVariant *v);
+
 #endif /* _EXTRA_H_ */
