@@ -103,6 +103,10 @@
   #t
   (list-model:do-get-n-items <ActionList> (make <GObject>)))
 
+(test-error "invoker with the interface itself"
+  #t
+  (list-model:do-get-n-items <GListModel> action-list))
+
 ;;; GTK, when a display is available
 
 (define gtk?

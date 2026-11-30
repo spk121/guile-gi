@@ -85,6 +85,11 @@ vfunc_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args = scm_cddr(args);
 
     GType implementor = scm_to_gtype_full(s_implementor, gvf->name, SCM_ARG1);
+    // An interface has no implementation of its own to call.
+    if (G_TYPE_IS_INTERFACE(implementor))
+        scm_misc_error(gvf->name, "~A is an interface, not a class that implements ~A",
+                       scm_list_2(s_implementor,
+                                  scm_from_utf8_string(g_type_name(gvf->container))));
     if (!g_type_is_a(implementor, gvf->container))
         scm_misc_error(gvf->name, "~A is not a ~A",
                        scm_list_2(s_implementor,
