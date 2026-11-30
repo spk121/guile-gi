@@ -282,8 +282,8 @@ gig_argument_scm_to_c(S2C_ARG_DECL)
         scm_to_c_boxed(S2C_ARGS);
         break;
     case G_TYPE_PARAM:
-        //scm_to_c_param(S2C_ARGS);
-        UNHANDLED;
+        // Reference counted like the fundamental instance types.
+        scm_to_c_fundamental_instance(S2C_ARGS);
         break;
     case G_TYPE_OBJECT:
         scm_to_c_object(S2C_ARGS);
