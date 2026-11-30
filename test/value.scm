@@ -174,6 +174,17 @@
   (is-a? (value-passthrough (get-gtype <GInputStream>) (memory-input-stream:new))
          <GMemoryInputStream>))
 
+(test-equal "getset param spec"
+  ;; GParamSpec is abstract, so its GValues were rejected.
+  "count"
+  (param-spec:get-name
+   (value-passthrough (get-gtype <GParam>)
+                      (param-spec-int "count" "Count" "A count" 0 10 0
+                                      (list->param-flags '(readable))))))
+
+(test-assert "getset NULL param spec"
+  (not (value-passthrough (get-gtype <GParam>) #f)))
+
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
   ;; unset.  (Not test-equal, which passes when an expected #f is
