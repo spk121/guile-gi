@@ -217,6 +217,10 @@ gig_value_from_scm(GValue *value, SCM obj)
     }
     case G_TYPE_STRING:
     {
+        if (scm_is_false(obj)) {
+            g_value_set_string(value, NULL);
+            return 0;
+        }
         if (!scm_is_string(obj))
             return GIG_VALUE_WRONG_TYPE;
         char *temp = scm_to_utf8_string(obj);

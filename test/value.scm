@@ -153,6 +153,12 @@
   #t
   (value-passthrough <string> 'foo))
 
+(test-assert "getset NULL string"
+  ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
+  ;; unset.  (Not test-equal, which passes when an expected #f is
+  ;; instead an error.)
+  (not (value-passthrough <string> #f)))
+
 (let ((ptr (bytevector->pointer (u32vector 1 2 3))))
   (test-equal "getset pointer"
     ptr
