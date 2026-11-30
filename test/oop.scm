@@ -185,4 +185,19 @@
       (test-skip 4)
       (test-assert "interface" #f)))
 
+(test-error "a type name that is taken"
+  #t
+  (register-type "TestClass" <GObject>))
+
+(test-error "a type name that is too short"
+  #t
+  (register-type "Ab" <GObject>))
+
+(test-error "a type name with a space"
+  #t
+  (register-type "Test Space" <GObject>))
+
+(test-assert "a type name with the characters GLib allows"
+  (register-type "_Test-Name+2" <GObject>))
+
 (test-end "oop")
