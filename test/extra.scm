@@ -536,4 +536,23 @@
   '(2 1)
   (object-ref-counts-after gptrarray-object-full-in))
 
+;;; Procedures for C callbacks
+
+(test-assert "procedures for C callbacks are freed when collected"
+  (let ((before (%c-callback-count)))
+    (do ((i 0 (1+ i))) ((= i 1000))
+      ((return-callback) i))
+    ;; Finalizers run in their own thread after a collection, and the
+    ;; collector is conservative, so some may survive.
+    (let loop ((tries 0))
+      (gc)
+      (cond ((< (- (%c-callback-count) before) 500) #t)
+            ((= tries 50) #f)
+            (else (usleep 100000) (loop (1+ tries)))))))
+
+(test-equal "a procedure for a C callback survives collection while used"
+  '(1 2 3)
+  (let ((cb (return-callback)))
+    (map (lambda (i) (gc) (cb i)) '(1 2 3))))
+
 (test-end "extra")
