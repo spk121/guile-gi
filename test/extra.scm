@@ -743,6 +743,14 @@
       (lambda () (call-throwing-callback (lambda () (error "failed"))))
     list))
 
+(test-equal "a GError raised again in a callback keeps its domain and code"
+  '(#f "g-io-error-quark" 3)
+  (call-with-values
+      (lambda ()
+        (call-throwing-callback
+         (lambda () (fail-with-io-error? 3))))
+    list))
+
 (test-equal "a callback that succeeds"
   '(#t #f 0)
   (call-with-values (lambda () (call-throwing-callback (lambda () #t))) list))

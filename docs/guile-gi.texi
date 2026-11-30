@@ -701,7 +701,9 @@ kinds of failure apart:
 @end example
 
 A Scheme error raised by a callback that can fail becomes its
-@code{GError}, in the domain @code{guile-gi-scheme-error} with code 0.
+@code{GError}: the same domain and code for an error that came from a
+@code{GError}, and otherwise the domain @code{guile-gi-scheme-error}
+with code 0.
 
 @node Booleans
 @subsection Booleans

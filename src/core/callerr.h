@@ -46,4 +46,8 @@ void gig_callerr_end(SCM saved);
 
 // Raises ERR, which it frees, as raised by SUBR.
 SCM_NORETURN void gig_gerror_raise(const char *subr, GError *err);
+
+// Sets ERROR from the caught error (KEY . ARGS), with the domain and
+// code of a GError if it was one.
+void gig_gerror_set_from_exception(GError **error, SCM exception, const char *message);
 #endif

@@ -445,8 +445,7 @@ callback_binding_inner(struct callback_binding_args *args)
         if (scm_is_true(caught)) {
             // Return zeros (FALSE or NULL) with the error set.
             char *message = scm_to_utf8_string(exception_message(caught));
-            g_set_error_literal(error, g_quark_from_static_string("guile-gi-scheme-error"), 0,
-                                message);
+            gig_gerror_set_from_exception(error, caught, message);
             free(message);
             memset(ret, 0, cif->rtype->size > sizeof(ffi_arg) ? cif->rtype->size
                    : sizeof(ffi_arg));

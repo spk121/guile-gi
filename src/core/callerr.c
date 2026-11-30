@@ -118,3 +118,21 @@ gig_gerror_raise(const char *subr, GError *err)
     g_error_free(err);
     scm_error(scm_misc_error_key, subr, "~A", scm_list_1(message), data);
 }
+
+void
+gig_gerror_set_from_exception(GError **error, SCM exception, const char *message)
+{
+    // (SUBR MESSAGE FORMAT-ARGS DATA), whose DATA is (DOMAIN CODE).
+    SCM args = scm_cdr(exception);
+    SCM data = (scm_ilength(args) == 4) ? scm_cadddr(args) : SCM_BOOL_F;
+    if (scm_ilength(data) == 2 && scm_is_symbol(scm_car(data))
+        && scm_is_signed_integer(scm_cadr(data), G_MININT, G_MAXINT)) {
+        char *domain = scm_to_utf8_string(scm_symbol_to_string(scm_car(data)));
+        g_set_error_literal(error, g_quark_from_string(domain), scm_to_int(scm_cadr(data)),
+                            message);
+        free(domain);
+    }
+    else
+        g_set_error_literal(error, g_quark_from_static_string("guile-gi-scheme-error"), 0,
+                            message);
+}
