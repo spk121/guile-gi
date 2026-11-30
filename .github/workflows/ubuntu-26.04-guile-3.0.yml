@@ -33,7 +33,9 @@ jobs:
     - name: make check
       run: |
         make check
+        status=$?
         cat test-suite.log
+        exit $status
       shell: bash {0}
     - name: make install
       run: make install
@@ -52,7 +54,11 @@ jobs:
         name: tarball
         path: guile_gi*tar
     - name: Archive test logs
+      if: always()
       uses: actions/upload-artifact@v4
       with:
         name: logs
-        path: test-suite.log
+        path: |
+          test-suite.log
+          test/*.log
+        if-no-files-found: ignore

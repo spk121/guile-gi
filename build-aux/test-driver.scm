@@ -204,6 +204,9 @@ current output port is supposed to be redirected to a '.log' file."
          (redirect-port log (current-output-port))
          (redirect-port log (current-warning-port))
          (redirect-port log (current-error-port))
+         ;; So that the log of a test that crashes keeps what it wrote.
+         (setvbuf (current-output-port) 'line)
+         (setvbuf (current-error-port) 'line)
 
          (if (not (option->boolean opts 'coverage))
              (check)

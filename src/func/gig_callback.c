@@ -445,8 +445,7 @@ callback_binding_inner(struct callback_binding_args *args)
         if (scm_is_true(caught)) {
             // Return zeros (FALSE or NULL) with the error set.
             char *message = scm_to_utf8_string(exception_message(caught));
-            g_set_error_literal(error, g_quark_from_static_string("guile-gi-scheme-error"), 0,
-                                message);
+            gig_gerror_set_from_exception(error, caught, message);
             free(message);
             memset(ret, 0, cif->rtype->size > sizeof(ffi_arg) ? cif->rtype->size
                    : sizeof(ffi_arg));
@@ -607,11 +606,8 @@ c_callback_binding_inner(struct callback_binding_args *args)
     SCM output = gig_callable_invoke(gcb->callback_info, gcb->c_func, gcb->amap, name, NULL,
                                      s_args, &error);
 
-    if (error != NULL) {
-        SCM err = scm_from_utf8_string(error->message);
-        g_error_free(error);
-        scm_misc_error("gi:c-callback", "~A", scm_list_1(err));
-    }
+    if (error != NULL)
+        gig_gerror_raise("gi:c-callback", error);
 
     *(ffi_arg *)ret = SCM_UNPACK(output);
     return (void *)1;
@@ -811,42 +807,62 @@ free_released(void)
 }
 
 static void *
-unprotect_body(void *gcb)
+unprotect_body(void *func)
 {
-    scm_gc_unprotect_object(((GigCallback *)gcb)->s_func);
+    scm_gc_unprotect_object(*(SCM *)func);
     return NULL;
 }
 
+// With CALLBACK_LOCK held: moves GCB, if it is live, to the released
+// list.  Returns whether its procedure, FUNC, is to be unprotected.
+// Once the lock is released, another thread can free GCB.
+static bool
+release_locked(GigCallback *gcb, SCM *func)
+{
+    if (!list_remove(&callback_list, gcb))
+        return false;
+    slist_prepend(&released_list, gcb);
+    bool unprotect = gcb->is_protected;
+    gcb->is_protected = false;
+    *func = gcb->s_func;
+    return unprotect;
+}
+
 // Its procedure can be collected at once: one that is still running is
-// on the stack.  The closure is freed later, by free_released.
+// on the stack.  C can be done with a callback in a thread that isn't in
+// Guile mode.
+static void
+unprotect_procedure(SCM func)
+{
+    scm_with_guile(unprotect_body, &func);
+}
+
+// The closure is freed later, by free_released.
 static void
 callback_release(GigCallback *gcb)
 {
+    SCM func = SCM_BOOL_F;
     g_mutex_lock(&callback_lock);
-    bool released = list_remove(&callback_list, gcb);
-    if (released)
-        slist_prepend(&released_list, gcb);
-    bool unprotect = released && gcb->is_protected;
-    gcb->is_protected = false;
+    bool unprotect = release_locked(gcb, &func);
     g_mutex_unlock(&callback_lock);
-    // C can be done with a callback in a thread that isn't in Guile mode.
     if (unprotect)
-        scm_with_guile(unprotect_body, gcb);
+        unprotect_procedure(func);
 }
 
 void
 gig_callback_release(void *callback_ptr)
 {
-    GigCallback *gcb = NULL;
+    SCM func = SCM_BOOL_F;
+    bool unprotect = false;
     g_mutex_lock(&callback_lock);
     for (slist_t *x = callback_list; x != NULL; x = x->next)
         if (((GigCallback *)x->data)->callback_ptr == callback_ptr) {
-            gcb = x->data;
+            unprotect = release_locked(x->data, &func);
             break;
         }
     g_mutex_unlock(&callback_lock);
-    if (gcb != NULL)
-        callback_release(gcb);
+    if (unprotect)
+        unprotect_procedure(func);
 }
 
 static void

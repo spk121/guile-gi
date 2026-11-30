@@ -705,9 +705,17 @@
       (let ((handler (lambda (self) (values #t i))))
         (guardian handler)
         (connect (emitter:new) out handler)))
-    (gc) (gc) (gc)
-    (let loop ((n 0))
-      (if (guardian) (loop (1+ n)) (> n 50)))))
+    ;; The emitters are released by finalizers, which run in their own
+    ;; thread after a collection, and only then can the handlers be
+    ;; collected.
+    (let loop ((collected 0) (tries 0))
+      (gc)
+      (let count ((n collected))
+        (if (guardian)
+            (count (1+ n))
+            (cond ((> n 50) #t)
+                  ((= tries 50) #f)
+                  (else (usleep 20000) (loop n (1+ tries)))))))))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
@@ -719,5 +727,40 @@
 (test-error "#f for a variant that may not be NULL"
   #t
   (variant-in? #f))
+
+;;; GErrors
+
+(define (error-data thunk)
+  (catch 'misc-error
+    (lambda () (thunk) 'no-error)
+    (lambda (key subr message args data) data)))
+
+(test-equal "a GError's domain and code"
+  '(g-io-error-quark 3)
+  (error-data (lambda () (fail-with-io-error? 3))))
+
+(test-equal "a GError's message"
+  "failed with 3"
+  (catch 'misc-error
+    (lambda () (fail-with-io-error? 3))
+    (lambda (key subr message args data) (apply format #f message args))))
+
+(test-equal "a Scheme error in a callback becomes a GError"
+  '(#f "guile-gi-scheme-error" 0)
+  (call-with-values
+      (lambda () (call-throwing-callback (lambda () (error "failed"))))
+    list))
+
+(test-equal "a GError raised again in a callback keeps its domain and code"
+  '(#f "g-io-error-quark" 3)
+  (call-with-values
+      (lambda ()
+        (call-throwing-callback
+         (lambda () (fail-with-io-error? 3))))
+    list))
+
+(test-equal "a callback that succeeds"
+  '(#t #f 0)
+  (call-with-values (lambda () (call-throwing-callback (lambda () #t))) list))
 
 (test-end "extra")

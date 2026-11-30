@@ -682,6 +682,29 @@ Guile procedures @code{values} and @code{receive}.
     (unix-mount-at path))
 @end example
 
+@cindex errors
+@cindex GError
+A native function that can fail reports why with a @code{GError}, which
+the Scheme binding raises as a @code{misc-error}.  Its data, the last
+argument of the error, is a list of the error's domain, as a symbol
+such as @code{g-io-error-quark}, and its integer code, which tell the
+kinds of failure apart:
+
+@example
+(catch 'misc-error
+  (lambda () (file:load-contents (file:new-for-path "/no/such/file") #f))
+  (lambda (key subr message args data)
+    (if (and (eq? (car data) 'g-io-error-quark)
+             (= (cadr data) (ioerror-enum->number 'not-found)))
+        "no such file"
+        (throw key subr message args data))))
+@end example
+
+A Scheme error raised by a callback that can fail becomes its
+@code{GError}: the same domain and code for an error that came from a
+@code{GError}, and otherwise the domain @code{guile-gi-scheme-error}
+with code 0.
+
 @node Booleans
 @subsection Booleans
 
