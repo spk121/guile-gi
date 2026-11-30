@@ -270,6 +270,24 @@ gig_value_from_scm(GValue *value, SCM obj)
                 return GIG_VALUE_WRONG_TYPE;
             return gig_value_from_scm(n_value, obj);
         }
+        else if (G_VALUE_HOLDS(value, G_TYPE_STRV) && scm_is_true(obj)) {
+            // A list or vector of strings.
+            SCM vec = scm_is_true(scm_list_p(obj)) ? scm_vector(obj) : obj;
+            if (!scm_is_vector(vec))
+                return GIG_VALUE_WRONG_TYPE;
+            size_t n = scm_c_vector_length(vec);
+            for (size_t i = 0; i < n; i++)
+                if (!scm_is_string(scm_c_vector_ref(vec, i)))
+                    return GIG_VALUE_WRONG_TYPE;
+            char **strv = g_new0(char *, n + 1);
+            for (size_t i = 0; i < n; i++) {
+                char *str = scm_to_utf8_string(scm_c_vector_ref(vec, i));
+                strv[i] = g_strdup(str);
+                free(str);
+            }
+            g_value_take_boxed(value, strv);
+            return 0;
+        }
         else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING)) {
             gig_critical("unhandled value type");
             return GIG_VALUE_WRONG_TYPE;
@@ -467,6 +485,16 @@ gig_value_to_scm_structured_type(const GValue *value, GType fundamental, bool co
             if (n_value == NULL || !G_IS_VALUE(n_value))
                 return SCM_BOOL_F;
             return gig_value_as_scm(n_value, copy_boxed);
+        }
+        else if (G_VALUE_HOLDS(value, G_TYPE_STRV)) {
+            char **strv = g_value_get_boxed(value);
+            if (strv == NULL)
+                return SCM_BOOL_F;
+            size_t n = g_strv_length(strv);
+            SCM vec = scm_c_make_vector(n, SCM_BOOL_F);
+            for (size_t i = 0; i < n; i++)
+                scm_c_vector_set_x(vec, i, scm_from_utf8_string(strv[i]));
+            return vec;
         }
         else if (G_VALUE_HOLDS(value, G_TYPE_GSTRING)) {
             GString *string = (GString *)g_value_get_boxed(value);

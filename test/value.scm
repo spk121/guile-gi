@@ -9,6 +9,7 @@
 (require "GLib" "2.0")
 (load-by-name "GLib" "MainLoop")
 (load-by-name "GLib" "Variant")
+(load-by-name "GLib" "strv_get_type")
 (require "GObject" "2.0")
 (require "Gio" "2.0")
 (for-each (lambda (name) (load-by-name "Gio" name)) '("InputStream" "MemoryInputStream"))
@@ -193,6 +194,21 @@
          (let ((result (value-passthrough (type-from-name "GType") type)))
            (if (integer? result) result (get-gtype result))))
        (list G_TYPE_INT <string>)))
+
+(test-equal "getset string array"
+  ;; G_TYPE_STRV GValues rejected lists and vectors of strings, and read
+  ;; back as an opaque object.
+  '(#("a" "b") #("c") #())
+  (list (value-passthrough (strv-get-type) #("a" "b"))
+        (value-passthrough (strv-get-type) '("c"))
+        (value-passthrough (strv-get-type) #())))
+
+(test-assert "getset NULL string array"
+  (not (value-passthrough (strv-get-type) #f)))
+
+(test-error "getset string array of non-strings"
+  #t
+  (value-passthrough (strv-get-type) #(1 2)))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be
