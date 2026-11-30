@@ -1203,7 +1203,10 @@ overridden.
 
 @var{interfaces} is a list of interface classes, such as
 @code{<GListModel>}, for the new type to implement.  The parent type
-must not already implement them.
+must not already implement them.  The new type has the properties of
+these interfaces, such as the @code{orientation} of
+@code{<GtkOrientable>}, which are stored like its own unless
+@var{list-of-properties} has one of the same name.
 @end deffn
 
 To then make instances of your custom GObject type, use @code{make}.
@@ -1655,6 +1658,14 @@ Generates bindings for @var{info}.
 how to handle infos with nested information, such as structs and objects.
 They enable loading of methods, signals, properties and fields respectively.
 By default, all of them are loaded.
+
+Only what @var{info} itself defines is loaded.  For a class, that
+leaves out the methods, signals and properties of its parent classes
+and interfaces, which apply to its instances once they are loaded as
+well: after loading @code{GtkApplication}, load @code{GApplication},
+@code{GActionMap} and @code{GActionGroup} to use theirs.  Loading a
+whole typelib with @code{use-typelibs} or @code{typelib->module} loads
+everything.
 @end deffn
 
 @deffn Procedure load-by-name lib name [flags]
