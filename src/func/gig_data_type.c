@@ -318,7 +318,11 @@ gig_type_meta_init_from_type_info(GigTypeMeta *meta, GITypeInfo *type_info)
 size_t
 gig_meta_real_item_size(const GigTypeMeta *meta)
 {
-    if (meta->gtype == G_TYPE_STRING || meta->gtype == G_TYPE_POINTER || meta->is_ptr)
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
+    // Objects are always stored as pointers, even when the typelib
+    // doesn't say so.
+    if (meta->gtype == G_TYPE_STRING || meta->gtype == G_TYPE_POINTER || meta->is_ptr
+        || fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE)
         return sizeof(void *);
     return meta->item_size;
 }

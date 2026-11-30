@@ -508,4 +508,12 @@
   'wrong-type-arg
   (object-array-none-in (vector (make <GObject>) "string")))
 
+(define (object-ref-counts-after proc)
+  (let ((obj (make <GObject>)))
+    (list (proc (vector obj obj)) (object:ref-count obj))))
+
+(test-equal "objects in a GArray with transfer full are referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-full-in))
+
 (test-end "extra")
