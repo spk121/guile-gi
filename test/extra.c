@@ -526,3 +526,21 @@ extra_ghashtable_uint64_keys_in (GHashTable *h)
   return (g_hash_table_size (h) == 1
           && g_strcmp0 (g_hash_table_lookup (h, &key), "big") == 0);
 }
+
+/**
+ * extra_ghashtable_float_keys_in:
+ * @h: (element-type gfloat utf8) (transfer none):
+ *
+ * Returns: whether @h is {1.5: "one and a half", -2.25: "minus"}, with
+ * keys stored by reference
+ */
+gboolean
+extra_ghashtable_float_keys_in (GHashTable *h)
+{
+  /* Lookups use the table's own hash and equality functions, which
+   * are given pointers to floats. */
+  struct { float key; guint32 after; } a = { 1.5f, 0xdeadbeef }, b = { -2.25f, 0x12345678 };
+  return (g_hash_table_size (h) == 2
+          && g_strcmp0 (g_hash_table_lookup (h, &a.key), "one and a half") == 0
+          && g_strcmp0 (g_hash_table_lookup (h, &b.key), "minus") == 0);
+}

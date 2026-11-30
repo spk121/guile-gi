@@ -315,4 +315,8 @@ _GI_TEST_EXTERN
 gboolean
 extra_ghashtable_uint64_keys_in (GHashTable *h);
 
+_GI_TEST_EXTERN
+gboolean
+extra_ghashtable_float_keys_in (GHashTable *h);
+
 #endif /* _EXTRA_H_ */

@@ -84,4 +84,8 @@
   ;; They used to be treated as pointers.
   (ghashtable-uint64-keys-in? (table (cons (expt 2 40) "big"))))
 
+(test-assert "float keys to C"
+  ;; They were hashed and compared as doubles, which reads past them.
+  (ghashtable-float-keys-in? (table '(1.5 . "one and a half") '(-2.25 . "minus"))))
+
 (test-end "ghashtable")

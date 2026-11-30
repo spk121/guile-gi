@@ -1131,7 +1131,7 @@ arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *ar
             return p;
         }
         else if (meta->gtype == G_TYPE_FLOAT) {
-            float *p = xmalloc(sizeof(double));
+            float *p = xmalloc(sizeof(float));
             *p = arg->v_float;
             return p;
         }
@@ -1141,6 +1141,21 @@ arg_to_c_hash_pointer(GigTypeMeta *meta, GigHashKeyType key_type, GIArgument *ar
     // else is GIG_HASH_STRING or GIG_HASH_POINTER which don't require
     // special handling.
     return arg->v_pointer;
+}
+
+// GLib has hash and equality functions for doubles stored by
+// reference, but not for floats.
+static unsigned
+float_hash(const void *p)
+{
+    double d = *(const float *)p;
+    return g_double_hash(&d);
+}
+
+static gboolean
+float_equal(const void *a, const void *b)
+{
+    return *(const float *)a == *(const float *)b;
 }
 
 // How a GHashTable stores keys or values of type META.
@@ -1205,8 +1220,14 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
         key_destroy_func = free;
         break;
     case GIG_HASH_REAL:
-        hash_func = g_double_hash;
-        equal_func = g_double_equal;
+        if (meta->params[0].gtype == G_TYPE_FLOAT) {
+            hash_func = float_hash;
+            equal_func = float_equal;
+        }
+        else {
+            hash_func = g_double_hash;
+            equal_func = g_double_equal;
+        }
         key_destroy_func = free;
         break;
     case GIG_HASH_STRING:
