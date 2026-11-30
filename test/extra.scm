@@ -561,4 +561,48 @@
          (sum (uint8-array-container-in bv)))
     (list sum bv)))
 
+;;; Arguments given to C before one that fails to convert
+
+(define (fails thunk)
+  (catch #t (lambda () (thunk) #f) (lambda _ #t)))
+
+(test-equal "an object given to C is released when a later argument is wrong"
+  '(#t 1 5 1)
+  (let ((obj (make <GObject>)))
+    (list (fails (lambda () (take-object-then-int obj (expt 2 40))))
+          (object:ref-count obj)
+          (take-object-then-int obj 5)
+          (object:ref-count obj))))
+
+(test-equal "a boxed copy given to C is freed when a later argument is wrong"
+  '(#t 0 5 0)
+  (let* ((c (counted:new 1))
+         (before (counted-live)))
+    (list (fails (lambda () (take-counted-then-int c (expt 2 40))))
+          (- (counted-live) before)
+          (take-counted-then-int c 5)
+          (- (counted-live) before))))
+
+(test-equal "a table given to C is freed when a later argument is wrong"
+  '(#t 0)
+  (let* ((c (counted:new 1))
+         (h (make-hash-table))
+         (before (counted-live)))
+    (hash-set! h "x" c)
+    (list (fails (lambda () (take-table-then-int h (expt 2 40))))
+          (- (counted-live) before))))
+
+(test-equal "an async callback is freed when a later argument is wrong"
+  '(#t #f)
+  (let ((proc (lambda (x) x)))
+    (list (fails (lambda () (store-async-callback-then-int proc (expt 2 40))))
+          (is-registered-callback? proc))))
+
+(test-equal "an async callback is kept when the arguments are right"
+  '(5 #t 3 #f)
+  (let ((proc (lambda (x) x)))
+    (let* ((n (store-async-callback-then-int proc 5))
+           (registered (is-registered-callback? proc)))
+      (list n registered (run-stored-callback 3) (is-registered-callback? proc)))))
+
 (test-end "extra")

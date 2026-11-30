@@ -1166,3 +1166,59 @@ extra_uint8_array_container_in (guint8 *bytes, gsize n)
     g_free (bytes);
     return sum;
 }
+
+/**
+ * extra_take_object_then_int:
+ * @object: (transfer full): which it releases
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_object_then_int (GObject *object, gint n)
+{
+    g_object_unref (object);
+    return n;
+}
+
+/**
+ * extra_take_counted_then_int:
+ * @counted: (transfer full): which it frees
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_counted_then_int (ExtraCounted *counted, gint n)
+{
+    extra_counted_free (counted);
+    return n;
+}
+
+/**
+ * extra_take_table_then_int:
+ * @h: (element-type utf8 ExtraCounted) (transfer full): which it frees
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_take_table_then_int (GHashTable *h, gint n)
+{
+    g_hash_table_unref (h);
+    return n;
+}
+
+/**
+ * extra_store_async_callback_then_int:
+ * @func: (scope async): called once by extra_run_stored_callback()
+ * @n: a number
+ *
+ * Returns: @n
+ */
+gint
+extra_store_async_callback_then_int (ExtraIntCallbackInt func, gint n)
+{
+    stored_callback = func;
+    return n;
+}
