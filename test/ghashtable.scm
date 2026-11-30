@@ -99,4 +99,11 @@
   1
   (ghashtable-object-none-in (table (cons "x" (make <GObject>)))))
 
+(test-equal "objects in a table given to C"
+  ;; The table took a reference to each object that nothing released.
+  '(1 1)
+  (let ((obj (make <GObject>)))
+    (list (ghashtable-object-full-in (table (cons "x" obj)))
+          (object:ref-count obj))))
+
 (test-end "ghashtable")

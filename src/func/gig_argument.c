@@ -1171,6 +1171,25 @@ float_equal(const void *a, const void *b)
     return *(const float *)a == *(const float *)b;
 }
 
+// Keys and values are converted as owned, so objects are referenced.
+static void
+unref_if_object(void *p)
+{
+    if (G_IS_OBJECT(p))
+        g_object_unref(p);
+}
+
+static GDestroyNotify
+hash_destroy_func(const GigTypeMeta *meta, GigHashKeyType storage)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
+    if (storage == GIG_HASH_INT64 || storage == GIG_HASH_REAL || storage == GIG_HASH_STRING)
+        return free;
+    if (fundamental == G_TYPE_OBJECT || fundamental == G_TYPE_INTERFACE)
+        return unref_if_object;
+    return NULL;
+}
+
 // How a GHashTable stores keys or values of type META.
 static GigHashKeyType
 hash_storage(const GigTypeMeta *meta)
@@ -1230,7 +1249,6 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
     case GIG_HASH_INT64:
         hash_func = g_int64_hash;
         equal_func = g_int64_equal;
-        key_destroy_func = free;
         break;
     case GIG_HASH_REAL:
         if (meta->params[0].gtype == G_TYPE_FLOAT) {
@@ -1241,12 +1259,10 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
             hash_func = g_double_hash;
             equal_func = g_double_equal;
         }
-        key_destroy_func = free;
         break;
     case GIG_HASH_STRING:
         hash_func = g_str_hash;
         equal_func = g_str_equal;
-        key_destroy_func = free;
         break;
     default:
         // All other pointer types are compared as pointers.
@@ -1254,8 +1270,8 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
         equal_func = NULL;
         break;
     }
-    if (val_type == GIG_HASH_INT64 || val_type == GIG_HASH_REAL || val_type == GIG_HASH_STRING)
-        val_destroy_func = free;
+    key_destroy_func = hash_destroy_func(&meta->params[0], key_type);
+    val_destroy_func = hash_destroy_func(&meta->params[1], val_type);
 
     GHashTable *hash =
         g_hash_table_new_full(hash_func, equal_func, key_destroy_func, val_destroy_func);
