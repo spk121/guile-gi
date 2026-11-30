@@ -83,4 +83,25 @@
     (connect action notify (lambda (a p) (set! later (1+ later))))
     (list (error-key (set! (enabled action) #f)) later (action:get-enabled? action))))
 
+(test-equal "an error in a signal accumulator"
+  ;; It unwound through the emission too.
+  '(misc-error 7)
+  (let* ((failing (make-signal #:name "callback-errors-failing"
+                               #:return-type G_TYPE_INT
+                               #:accumulator (lambda (seed value) (error "accumulator failed"))))
+         (working (make-signal #:name "callback-errors-working"
+                               #:return-type G_TYPE_INT))
+         (<Emitter> (register-type "CallbackErrorsEmitter" <GObject> #f
+                                   (list failing working)))
+         (emitter (make <Emitter>)))
+    (connect emitter failing (lambda (self) 1))
+    (connect emitter working (lambda (self) 7))
+    (list (error-key (failing emitter))
+          ;; GLib's emission state was left behind, so later emissions
+          ;; (here, notify) could crash.
+          (let ((action (simple-action:new "a" #f)))
+            (connect action notify (lambda (a p) #t))
+            (set! (enabled action) #f)
+            (working emitter)))))
+
 (test-end "callback-errors")

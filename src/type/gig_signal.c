@@ -34,8 +34,8 @@ static SCM signal_accu_true_handled;
 static SCM make_signal_proc;
 
 static gboolean
-scm_signal_accu(GSignalInvocationHint * ihint,
-                GValue *seed, const GValue *element, void *procedure)
+scm_signal_accu_inner(GSignalInvocationHint * ihint,
+                      GValue *seed, const GValue *element, void *procedure)
 {
     SCM _seed, _element, result;
     // GLib keeps ownership of both values; take our own references.
@@ -71,6 +71,36 @@ scm_signal_accu(GSignalInvocationHint * ihint,
         scm_dynwind_end();
     }
     }
+}
+
+struct accu_args
+{
+    GSignalInvocationHint *ihint;
+    GValue *seed;
+    const GValue *element;
+    void *procedure;
+    gboolean result;
+};
+
+static SCM
+accu_body(void *data)
+{
+    struct accu_args *args = data;
+    args->result = scm_signal_accu_inner(args->ihint, args->seed, args->element,
+                                         args->procedure);
+    return SCM_UNSPECIFIED;
+}
+
+// An accumulator's error mustn't unwind through the signal emission;
+// it stops the emission and is raised once the call into C returns.
+static gboolean
+scm_signal_accu(GSignalInvocationHint * ihint,
+                GValue *seed, const GValue *element, void *procedure)
+{
+    struct accu_args args = { ihint, seed, element, procedure, FALSE };
+    if (gig_callerr_catch("signal accumulator", accu_body, &args, NULL))
+        return FALSE;
+    return args.result;
 }
 
 GigSignalSpec *
