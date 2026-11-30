@@ -8,6 +8,7 @@
 
 (require "GLib" "2.0")
 (load-by-name "GLib" "MainLoop")
+(load-by-name "GLib" "Variant")
 (test-begin "value")
 
 (define (value-passthrough type val)
@@ -152,6 +153,15 @@
 (test-error "getset string wrong type"
   #t
   (value-passthrough <string> 'foo))
+
+(test-equal "getset variant"
+  ;; Variants weren't handled at all ("unhandled value type"), so e.g.
+  ;; GAction state properties couldn't be set.
+  5
+  (variant:get-int32 (value-passthrough (get-gtype <GVariant>) (variant:new-int32 5))))
+
+(test-assert "getset NULL variant"
+  (not (value-passthrough (get-gtype <GVariant>) #f)))
 
 (test-assert "getset NULL string"
   ;; #f, for NULL, was rejected, so e.g. a string property couldn't be

@@ -279,6 +279,17 @@ gig_value_from_scm(GValue *value, SCM obj)
         break;
     }
 
+    case G_TYPE_VARIANT:
+        if (scm_is_false(obj)) {
+            g_value_set_variant(value, NULL);
+            return 0;
+        }
+        if (gig_type_get_gtype_from_obj(obj) != G_TYPE_VARIANT)
+            return GIG_VALUE_WRONG_TYPE;
+        // g_value_set_variant takes its own reference.
+        g_value_set_variant(value, gig_type_peek_object(obj));
+        return 0;
+
     case G_TYPE_INTERFACE:
     case G_TYPE_OBJECT:
         /* we only handle interface types that have a GObject prereq */
