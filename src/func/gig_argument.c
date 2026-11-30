@@ -1680,6 +1680,9 @@ c_boxed_to_scm(C2S_ARG_DECL)
         c_gptrarray_to_scm(C2S_ARGS);
     else if (meta->gtype == G_TYPE_HASH_TABLE)
         c_ghashtable_to_scm(C2S_ARGS);
+    else if (arg->v_pointer == NULL)
+        // E.g. an output the C function didn't set.
+        *object = SCM_BOOL_F;
     else
         *object = gig_type_transfer_object(meta->gtype, arg->v_pointer, meta->transfer);
 }
