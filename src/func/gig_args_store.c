@@ -17,6 +17,7 @@
 #include "gig_arg_map_priv.h"
 #include "gig_args_store.h"
 #include "gig_argument.h"
+#include "gig_callback_priv.h"
 
 static void
 gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SCM args,
@@ -26,6 +27,7 @@ static void object_list_to_c_args(GigArgMap *amap, const char *subr, SCM s_args,
                                   GIArgument *in_args, slist_t **free_list, GIArgument *out_args);
 static void object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *in_args,
                             slist_t **free_list, GIArgument *out_args);
+static void attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args);
 static void store_argument(int invoke_in, int invoke_out, bool inout, bool inout_free,
                            GIArgument *arg, GIArgument *in_args, slist_t **free_list,
                            GIArgument *out_args);
@@ -80,9 +82,11 @@ gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SC
     if (self != NULL) {
         in_args[0].v_pointer = self;
         object_list_to_c_args(amap, name, args, &(in_args)[1], free_list, out_args);
+        attach_destroy_notifies(amap, &(in_args)[1]);
     }
     else {
         object_list_to_c_args(amap, name, args, in_args, free_list, out_args);
+        attach_destroy_notifies(amap, in_args);
     }
 
     // Since, in the Guile binding, we're allocating the output
@@ -96,6 +100,34 @@ gig_callable_prepare_invoke(GigArgMap *amap, const char *name, GObject *self, SC
     for (unsigned i = 0; i < amap->c_output_len; i++)
         if (out_args[i].v_pointer == NULL)
             out_args[i].v_pointer = &out_boxes[i];
+}
+
+// A callback with notified scope is freed when C calls its destroy
+// notify.  Unless the caller passed their own user data or destroy
+// notify, pass guile-gi's.
+static void
+attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args)
+{
+    for (int i = 0; i < amap->len; i++) {
+        GigArgMapEntry *entry = &amap->pdata[i];
+        GigTypeMeta *meta = &entry->meta;
+        if (!entry->is_c_input || meta->gtype != G_TYPE_POINTER
+            || meta->pointer_type != GIG_DATA_CALLBACK || meta->scope != GI_SCOPE_TYPE_NOTIFIED
+            || meta->closure < 0 || meta->closure >= amap->len
+            || meta->destroy < 0 || meta->destroy >= amap->len)
+            continue;
+        GigArgMapEntry *data = &amap->pdata[meta->closure];
+        GigArgMapEntry *destroy = &amap->pdata[meta->destroy];
+        if (!data->is_c_input || !destroy->is_c_input)
+            continue;
+        GIArgument *c_func = &in_args[entry->c_input_pos];
+        GIArgument *c_data = &in_args[data->c_input_pos];
+        GIArgument *c_destroy = &in_args[destroy->c_input_pos];
+        if (c_func->v_pointer != NULL && c_data->v_pointer == NULL
+            && c_destroy->v_pointer == NULL)
+            gig_callback_take_destroy_notify(c_func->v_pointer, &c_data->v_pointer,
+                                             (GDestroyNotify *)&c_destroy->v_pointer);
+    }
 }
 
 static void

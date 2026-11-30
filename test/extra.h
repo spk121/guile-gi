@@ -367,4 +367,18 @@ _GI_TEST_EXTERN
 gint
 extra_run_stored_callback (gint x);
 
+typedef gint (* ExtraIntCallbackIntData) (gint x, gpointer user_data);
+
+_GI_TEST_EXTERN
+void
+extra_store_notified_callback (ExtraIntCallbackIntData func, gpointer data, GDestroyNotify destroy);
+
+_GI_TEST_EXTERN
+gint
+extra_run_notified_callback (gint x);
+
+_GI_TEST_EXTERN
+void
+extra_release_notified_callback (void);
+
 #endif /* _EXTRA_H_ */

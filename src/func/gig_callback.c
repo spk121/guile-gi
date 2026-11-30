@@ -50,6 +50,9 @@ struct _GigCallback
     GIScopeType scope;
     // Invocations in progress.
     gint active;
+    // Whether this record is the user data of its own destroy notify,
+    // which the procedure gets as NULL.
+    bool is_user_data;
 };
 
 // The live callbacks for Scheme procedures, and those C is done with,
@@ -378,6 +381,8 @@ callback_binding_inner(struct callback_binding_args *args)
         else
             convert_ffi_arg_to_giargument(ffi_args[i], arg_types[i], amap->pdata[i].meta.is_ptr,
                                           &giarg);
+        if (gcb->is_user_data && giarg.v_pointer == gcb)
+            giarg.v_pointer = NULL;
         // An array whose length is another argument.
         size_t size = GIG_ARRAY_SIZE_UNKNOWN;
         GigArgMapEntry *size_entry = amap->pdata[i].child;
@@ -826,6 +831,33 @@ gig_callback_release(void *callback_ptr)
     g_mutex_unlock(&callback_lock);
     if (gcb != NULL)
         callback_release(gcb);
+}
+
+static void
+callback_destroy_notify(void *gcb)
+{
+    callback_release(gcb);
+}
+
+bool
+gig_callback_take_destroy_notify(void *callback_ptr, void **user_data, GDestroyNotify *destroy)
+{
+    bool ok = false;
+    g_mutex_lock(&callback_lock);
+    for (slist_t *x = callback_list; x != NULL; x = x->next) {
+        GigCallback *gcb = x->data;
+        if (gcb->callback_ptr == callback_ptr) {
+            if (gcb->scope == GI_SCOPE_TYPE_NOTIFIED && !gcb->is_user_data) {
+                gcb->is_user_data = true;
+                *user_data = gcb;
+                *destroy = callback_destroy_notify;
+                ok = true;
+            }
+            break;
+        }
+    }
+    g_mutex_unlock(&callback_lock);
+    return ok;
 }
 
 void *

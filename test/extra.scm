@@ -445,4 +445,34 @@
     (let ((result (run-stored-callback 3)))
       (list result (is-registered-callback? proc)))))
 
+(test-equal "a callback with notified scope is freed by its destroy notify"
+  '(#t 10 #f #f)
+  (let* ((data 'unset)
+         (proc (lambda (x d) (set! data d) (* 5 x))))
+    (store-notified-callback proc #f #f)
+    (let* ((before (is-registered-callback? proc))
+           (result (run-notified-callback 2)))
+      (release-notified-callback)
+      (list before result data (is-registered-callback? proc)))))
+
+(test-equal "a callback with notified scope and no user data arguments"
+  '(4 #f)
+  (let ((proc (lambda (x d) x)))
+    (store-notified-callback proc)
+    (let ((result (run-notified-callback 4)))
+      (release-notified-callback)
+      (list result (is-registered-callback? proc)))))
+
+(test-equal "a callback with notified scope and the caller's own destroy notify"
+  '(7 #t 7 #t)
+  (let* ((data #f)
+         (destroyed #f)
+         (proc (lambda (x d) (set! data (pointer-address d)) x)))
+    (store-notified-callback proc (make-pointer 7)
+                             (lambda (d) (set! destroyed (pointer-address d))))
+    (run-notified-callback 0)
+    (release-notified-callback)
+    ;; Its closure is kept, since guile-gi can't tell when it is done.
+    (list data (is-registered-callback? proc) destroyed (procedure? proc))))
+
 (test-end "extra")
