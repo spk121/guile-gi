@@ -240,4 +240,18 @@
   #t
   (make <TestReadOnly> #:read-only-param 7))
 
+(define unichar-param
+  (param-spec-unichar "unichar-param" "unichar-param" "A character" #\a
+                      (list->param-flags '(readwrite))))
+
+(define <TestUnichar>
+  (register-type "TestUnichar" <GObject> (list unichar-param) '()))
+
+(test-equal "a unichar property is a character"
+  '(#\a #\x3bb #\b)
+  (let ((obj (make <TestUnichar>)))
+    (list (unichar-param obj)
+          (begin (set! (unichar-param obj) #\x3bb) (unichar-param obj))
+          (unichar-param (make <TestUnichar> #:unichar-param #\b)))))
+
 (test-end "oop")

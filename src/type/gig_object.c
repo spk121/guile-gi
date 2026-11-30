@@ -84,6 +84,16 @@ unset_value_array(void *data)
             g_value_unset(&arr->values[i]);
 }
 
+// A unichar property, which is read as a character, can be set with one.
+static bool
+set_unichar_property_value(GParamSpec *pspec, GValue *value, SCM svalue)
+{
+    if (!G_IS_PARAM_SPEC_UNICHAR(pspec) || !SCM_CHARP(svalue))
+        return false;
+    g_value_set_uint(value, SCM_CHAR(svalue));
+    return true;
+}
+
 // Whether VALUE is one that PSPEC allows.  GLib only warns about
 // setting a property to one it doesn't, and leaves the property be.
 static bool
@@ -155,7 +165,8 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
             else {
                 GValue *value = &values[i];
                 g_value_init(value, G_PARAM_SPEC_VALUE_TYPE(pspec));
-                if (gig_value_from_scm(value, s_value))
+                if (!set_unichar_property_value(pspec, value, s_value)
+                    && gig_value_from_scm(value, s_value))
                     scm_misc_error(FUNC, "unable to convert parameter ~S", scm_list_1(s_value));
                 if (!is_valid_property_value(pspec, value))
                     scm_misc_error(FUNC, "~S is not a valid value of ~A",
@@ -288,7 +299,8 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
                        scm_list_1(property));
 
     g_value_init(&value, G_PARAM_SPEC_VALUE_TYPE(pspec));
-    gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);
+    if (!set_unichar_property_value(pspec, &value, svalue))
+        gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);
     if (!is_valid_property_value(pspec, &value)) {
         g_value_unset(&value);
         scm_out_of_range("%set-property!", svalue);
