@@ -516,4 +516,24 @@
   '(2 1)
   (object-ref-counts-after garray-object-full-in))
 
+(test-equal "objects in a GArray lent to C are not referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-none-in))
+
+(test-equal "objects in a GArray with transfer container are not referenced"
+  '(2 1)
+  (object-ref-counts-after garray-object-container-in))
+
+(test-equal "objects in a GPtrArray lent to C are not referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-none-in))
+
+(test-equal "objects in a GPtrArray with transfer container are not referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-container-in))
+
+(test-equal "objects in a GPtrArray with transfer full are referenced"
+  '(2 1)
+  (object-ref-counts-after gptrarray-object-full-in))
+
 (test-end "extra")

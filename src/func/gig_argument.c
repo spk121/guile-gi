@@ -973,6 +973,29 @@ scm_to_c_native_immediate_array(S2C_ARG_DECL)
 #undef FUNC_NAME
 }
 
+// How to convert the elements of a GArray or GPtrArray of META to the
+// C array that it copies them from, which is freed at once, so it
+// must be newly allocated.  Elements that own something, such as
+// strings and objects, belong to the receiver only with transfer
+// everything, and are freed after the call otherwise.
+static GigTypeMeta
+array_contents_meta(const GigTypeMeta *meta)
+{
+    GigTypeMeta _meta = *meta;
+    const GigTypeMeta *item = &meta->params[0];
+    GType fundamental = G_TYPE_FUNDAMENTAL(item->gtype);
+    bool owns = (item->is_ptr || item->gtype == G_TYPE_STRING || fundamental == G_TYPE_OBJECT
+                 || fundamental == G_TYPE_INTERFACE || fundamental == G_TYPE_BOXED
+                 || fundamental == G_TYPE_VARIANT);
+
+    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
+    if (!owns)
+        _meta.transfer = GI_TRANSFER_EVERYTHING;
+    else if (_meta.transfer == GI_TRANSFER_NOTHING)
+        _meta.transfer = GI_TRANSFER_CONTAINER;
+    return _meta;
+}
+
 static void
 scm_to_c_byte_array(S2C_ARG_DECL)
 {
@@ -995,12 +1018,10 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GIArgument _arg;
-    GigTypeMeta _meta = *meta;
-
-    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
+    GigTypeMeta _meta = array_contents_meta(meta);
 
     // Make a C array from this SCM.
-    gig_argument_scm_to_c(subr, argpos, &_meta, object, NULL, &_arg, size);
+    gig_argument_scm_to_c(subr, argpos, &_meta, object, must_free, &_arg, size);
 
     // Move the pointers inside of the C array into a GPtrArray.
     GPtrArray *ptrarray = g_ptr_array_new();
@@ -1355,13 +1376,9 @@ scm_to_c_garray(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GIArgument _arg;
-    GigTypeMeta _meta = *meta;
+    GigTypeMeta _meta = array_contents_meta(meta);
 
-    _meta.gtype = G_TYPE_PRIV_C_ARRAY;
-    // The GArray is going to take ownership of the array contents
-    _meta.transfer = GI_TRANSFER_EVERYTHING;
-
-    gig_argument_scm_to_c(subr, argpos, &_meta, object, NULL, &_arg, size);
+    gig_argument_scm_to_c(subr, argpos, &_meta, object, must_free, &_arg, size);
 
     // item_size shares storage with pointer_type, so it isn't the
     // element size for strings and pointers.  And GArray tracks its own
