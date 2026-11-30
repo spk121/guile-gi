@@ -353,4 +353,32 @@ _GI_TEST_EXTERN
 void
 extra_return_null_callback (ExtraIntCallbackInt *func);
 
+/* Callbacks that C keeps */
+
+_GI_TEST_EXTERN
+void
+extra_store_async_callback (ExtraIntCallbackInt func);
+
+_GI_TEST_EXTERN
+void
+extra_store_forever_callback (ExtraIntCallbackInt func);
+
+_GI_TEST_EXTERN
+gint
+extra_run_stored_callback (gint x);
+
+typedef gint (* ExtraIntCallbackIntData) (gint x, gpointer user_data);
+
+_GI_TEST_EXTERN
+void
+extra_store_notified_callback (ExtraIntCallbackIntData func, gpointer data, GDestroyNotify destroy);
+
+_GI_TEST_EXTERN
+gint
+extra_run_notified_callback (gint x);
+
+_GI_TEST_EXTERN
+void
+extra_release_notified_callback (void);
+
 #endif /* _EXTRA_H_ */

@@ -45,9 +45,23 @@ struct _GigCallback
     // Its last C argument is a GError ** that the argument map
     // doesn't describe either.
     bool throws;
+    // When C is done with it.  A callback with forever scope is
+    // never freed.
+    GIScopeType scope;
+    // Invocations in progress.
+    gint active;
+    // Whether this record is the user data of its own destroy notify,
+    // which the procedure gets as NULL.
+    bool is_user_data;
 };
 
+// The live callbacks for Scheme procedures, and those C is done with,
+// which are freed once nothing is invoking them.  C can be done with a
+// callback in another thread, or while it runs, so the memory is freed
+// later, when the next callback is made.
+static GMutex callback_lock;
 static slist_t *callback_list = NULL;
+static slist_t *released_list = NULL;
 
 #if HAVE_SCM_HOOKS
 SCM gig_before_c_callback_hook;
@@ -58,6 +72,8 @@ SCM gig_callback_thread_fluid;
 static ffi_type *amap_entry_to_ffi_type(GigArgMapEntry *entry);
 static ffi_type *meta_to_ffi_type(GigTypeMeta *meta);
 static void callback_free(GigCallback *gcb);
+static void callback_free_v(void *gcb);
+static void callback_release(GigCallback *gcb);
 static void gig_fini_callback(void);
 
 static void
@@ -365,6 +381,8 @@ callback_binding_inner(struct callback_binding_args *args)
         else
             convert_ffi_arg_to_giargument(ffi_args[i], arg_types[i], amap->pdata[i].meta.is_ptr,
                                           &giarg);
+        if (gcb->is_user_data && giarg.v_pointer == gcb)
+            giarg.v_pointer = NULL;
         // An array whose length is another argument.
         size_t size = GIG_ARRAY_SIZE_UNKNOWN;
         GigArgMapEntry *size_entry = amap->pdata[i].child;
@@ -531,6 +549,7 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args.ffi_args = ffi_args;
     args.gcb = user_data;
 
+    g_atomic_int_inc(&args.gcb->active);
     scm_init_guile();
 
     // If we're not in the main thread, we catch and error at this
@@ -543,6 +562,10 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
         if (NULL == scm_with_guile(callback_binding_catching, &args))
             scm_sad_quit();
     }
+    // C calls a callback with async scope once.
+    if (args.gcb->scope == GI_SCOPE_TYPE_ASYNC)
+        callback_release(args.gcb);
+    g_atomic_int_add(&args.gcb->active, -1);
 }
 
 static void *
@@ -745,29 +768,133 @@ gig_callback_new_for_callback(GICallbackInfo *info, void *c_func)
     return gcb;
 }
 
+static bool
+list_remove(slist_t **lst, void *data)
+{
+    for (slist_t **p = lst; *p != NULL; p = &(*p)->next)
+        if ((*p)->data == data) {
+            slist_t *x = *p;
+            *p = x->next;
+            free(x);
+            return true;
+        }
+    return false;
+}
+
+// Frees the released callbacks that nothing is invoking.
+static void
+free_released(void)
+{
+    slist_t *busy = NULL, *done = NULL;
+
+    g_mutex_lock(&callback_lock);
+    slist_t *x = released_list;
+    released_list = NULL;
+    while (x != NULL) {
+        slist_t *next = x->next;
+        GigCallback *gcb = x->data;
+        if (g_atomic_int_get(&gcb->active) > 0) {
+            x->next = busy;
+            busy = x;
+        }
+        else {
+            x->next = done;
+            done = x;
+        }
+        x = next;
+    }
+    released_list = busy;
+    g_mutex_unlock(&callback_lock);
+
+    slist_free(&done, callback_free_v);
+}
+
+static void
+callback_release(GigCallback *gcb)
+{
+    g_mutex_lock(&callback_lock);
+    if (list_remove(&callback_list, gcb))
+        slist_prepend(&released_list, gcb);
+    g_mutex_unlock(&callback_lock);
+}
+
+void
+gig_callback_release(void *callback_ptr)
+{
+    GigCallback *gcb = NULL;
+    g_mutex_lock(&callback_lock);
+    for (slist_t *x = callback_list; x != NULL; x = x->next)
+        if (((GigCallback *)x->data)->callback_ptr == callback_ptr) {
+            gcb = x->data;
+            break;
+        }
+    g_mutex_unlock(&callback_lock);
+    if (gcb != NULL)
+        callback_release(gcb);
+}
+
+static void
+callback_destroy_notify(void *gcb)
+{
+    callback_release(gcb);
+}
+
+bool
+gig_callback_take_destroy_notify(void *callback_ptr, void **user_data, GDestroyNotify *destroy)
+{
+    bool ok = false;
+    g_mutex_lock(&callback_lock);
+    for (slist_t *x = callback_list; x != NULL; x = x->next) {
+        GigCallback *gcb = x->data;
+        if (gcb->callback_ptr == callback_ptr) {
+            if (gcb->scope == GI_SCOPE_TYPE_NOTIFIED && !gcb->is_user_data) {
+                gcb->is_user_data = true;
+                *user_data = gcb;
+                *destroy = callback_destroy_notify;
+                ok = true;
+            }
+            break;
+        }
+    }
+    g_mutex_unlock(&callback_lock);
+    return ok;
+}
+
 void *
-gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func)
+gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScopeType scope)
 {
     assert(cb_info != NULL);
     assert(scm_is_procedure(s_func));
 
-    // Lookup s_func in the callback cache.
-    slist_t *x = callback_list;
-    GigCallback *gcb;
+    free_released();
 
-    // A callback is only a 'match' if it is the same Scheme produre
-    // as well as the same GObject C Callback type.
-    while (x != NULL) {
-        gcb = x->data;
-        if (scm_is_eq(gcb->s_func, s_func) && g_base_info_equal(gcb->callback_info, cb_info))
-            return gcb->callback_ptr;
-        x = x->next;
+    if (scope == GI_SCOPE_TYPE_INVALID)
+        scope = GI_SCOPE_TYPE_FOREVER;
+
+    // A callback that is never freed can be shared by every
+    // conversion of the same procedure to the same callback type.
+    if (scope == GI_SCOPE_TYPE_FOREVER) {
+        void *ptr = NULL;
+        g_mutex_lock(&callback_lock);
+        for (slist_t *x = callback_list; x != NULL; x = x->next) {
+            GigCallback *gcb = x->data;
+            if (gcb->scope == GI_SCOPE_TYPE_FOREVER && scm_is_eq(gcb->s_func, s_func)
+                && g_base_info_equal(gcb->callback_info, cb_info)) {
+                ptr = gcb->callback_ptr;
+                break;
+            }
+        }
+        g_mutex_unlock(&callback_lock);
+        if (ptr != NULL)
+            return ptr;
     }
 
-    // Create a new entry if necessary.
+    GigCallback *gcb = gig_callback_new(name, cb_info, s_func);
+    gcb->scope = scope;
     scm_gc_protect_object(s_func);
-    gcb = gig_callback_new(name, cb_info, s_func);
+    g_mutex_lock(&callback_lock);
     slist_prepend(&callback_list, gcb);
+    g_mutex_unlock(&callback_lock);
     return gcb->callback_ptr;
 }
 
@@ -880,18 +1007,15 @@ scm_is_registered_callback_p(SCM s_proc)
     if (!scm_is_procedure(s_proc))
         scm_wrong_type_arg_msg("is-registered-callback?", 0, s_proc, "procedure");
 
-    // Lookup s_func in the callback cache.
-    slist_t *x = callback_list;
-    GigCallback *gcb;
-
-    while (x != NULL) {
-        gcb = x->data;
-        if (scm_is_eq(gcb->s_func, s_proc)) {
-            return SCM_BOOL_T;
+    SCM ret = SCM_BOOL_F;
+    g_mutex_lock(&callback_lock);
+    for (slist_t *x = callback_list; x != NULL; x = x->next)
+        if (scm_is_eq(((GigCallback *)x->data)->s_func, s_proc)) {
+            ret = SCM_BOOL_T;
+            break;
         }
-        x = x->next;
-    }
-    return SCM_BOOL_F;
+    g_mutex_unlock(&callback_lock);
+    return ret;
 }
 
 static SCM
@@ -900,19 +1024,17 @@ scm_get_registered_callback_closure_pointer(SCM s_proc)
     if (!scm_is_procedure(s_proc))
         scm_wrong_type_arg_msg("get-registered-callback-closure-pointer", 0, s_proc, "procedure");
 
-    // Lookup s_func in the callback cache.
-    slist_t *x = callback_list;
-    GigCallback *gcb;
-
     // If you use the same scheme procedure for different callbacks,
     // you're just going to get one closure pointer.
-    while (x != NULL) {
-        gcb = x->data;
-        if (scm_is_eq(gcb->s_func, s_proc))
-            return scm_from_pointer(gcb->callback_ptr, NULL);
-        x = x->next;
-    }
-    return SCM_BOOL_F;
+    void *ptr = NULL;
+    g_mutex_lock(&callback_lock);
+    for (slist_t *x = callback_list; x != NULL; x = x->next)
+        if (scm_is_eq(((GigCallback *)x->data)->s_func, s_proc)) {
+            ptr = ((GigCallback *)x->data)->callback_ptr;
+            break;
+        }
+    g_mutex_unlock(&callback_lock);
+    return ptr ? scm_from_pointer(ptr, NULL) : SCM_BOOL_F;
 }
 
 void
@@ -959,7 +1081,7 @@ callback_free(GigCallback *gcb)
     free(gcb);
 }
 
-inline static void
+static void
 callback_free_v(void *gcb)
 {
     callback_free(gcb);
@@ -971,4 +1093,6 @@ gig_fini_callback(void)
     gig_debug("Freeing callbacks");
     slist_free(&callback_list, callback_free_v);
     callback_list = NULL;
+    slist_free(&released_list, callback_free_v);
+    released_list = NULL;
 }

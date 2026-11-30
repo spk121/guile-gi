@@ -68,6 +68,12 @@ struct GigTypeMeta_
 
     GITransfer transfer;
 
+    // For a callback argument: when C is done with the callback, and
+    // the indices of its user data and destroy notify arguments, or -1.
+    GIScopeType scope;
+    int16_t closure;
+    int16_t destroy;
+
     // Subtypes and callables
     uint16_t n_params;
     union

@@ -1,4 +1,4 @@
-(use-modules (gi) (gi types) (gi repository)
+(use-modules (gi) (gi types) (gi repository) (gi util)
              (ice-9 textual-ports)
              (srfi srfi-1)
              (srfi srfi-64))
@@ -122,5 +122,16 @@
 (test-equal "unix-fd callback ran"
   unix-fd-sample-text
   unix-fd-result)
+
+(test-equal "an idle callback is freed when its source is removed"
+  '(#t 3 #f)
+  (let* ((n 0)
+         (proc (lambda _ (set! n (1+ n)) (< n 3)))
+         (context (main-context:default)))
+    (idle-add PRIORITY_DEFAULT proc #f #f)
+    (let ((before (is-registered-callback? proc)))
+      (do ((i 0 (1+ i)))
+          ((or (= i 100) (not (main-context:iteration? context #f)))))
+      (list before n (is-registered-callback? proc)))))
 
 (test-end "main-loop")

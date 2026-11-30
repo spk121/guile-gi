@@ -646,3 +646,94 @@ extra_return_null_callback (ExtraIntCallbackInt *func)
 {
   *func = NULL;
 }
+
+static ExtraIntCallbackInt stored_callback = NULL;
+
+/**
+ * extra_store_async_callback:
+ * @func: (scope async): called once by extra_run_stored_callback()
+ */
+void
+extra_store_async_callback (ExtraIntCallbackInt func)
+{
+    stored_callback = func;
+}
+
+/**
+ * extra_store_forever_callback:
+ * @func: (scope forever): called by extra_run_stored_callback()
+ */
+void
+extra_store_forever_callback (ExtraIntCallbackInt func)
+{
+    stored_callback = func;
+}
+
+/**
+ * extra_run_stored_callback:
+ * @x: its argument
+ *
+ * Calls and forgets the stored callback.
+ *
+ * Returns: what it returns, or -1 when there is none
+ */
+gint
+extra_run_stored_callback (gint x)
+{
+    ExtraIntCallbackInt func = stored_callback;
+    stored_callback = NULL;
+    if (func == NULL)
+        return -1;
+    return func (x);
+}
+
+static ExtraIntCallbackIntData notified_func = NULL;
+static gpointer notified_data = NULL;
+static GDestroyNotify notified_destroy = NULL;
+static gpointer notified_data_seen = NULL;
+
+/**
+ * extra_store_notified_callback:
+ * @func: (scope notified) (closure data) (destroy destroy): a callback
+ * @data: (nullable): its user data
+ * @destroy: (nullable): called by extra_release_notified_callback()
+ */
+void
+extra_store_notified_callback (ExtraIntCallbackIntData func, gpointer data, GDestroyNotify destroy)
+{
+    extra_release_notified_callback ();
+    notified_func = func;
+    notified_data = data;
+    notified_destroy = destroy;
+}
+
+/**
+ * extra_run_notified_callback:
+ * @x: its argument
+ *
+ * Returns: what the stored callback returns, or -1 when there is none
+ */
+gint
+extra_run_notified_callback (gint x)
+{
+    if (notified_func == NULL)
+        return -1;
+    return notified_func (x, notified_data);
+}
+
+/**
+ * extra_release_notified_callback:
+ *
+ * Calls the stored callback's destroy notify and forgets it.
+ */
+void
+extra_release_notified_callback (void)
+{
+    GDestroyNotify destroy = notified_destroy;
+    gpointer data = notified_data;
+    notified_func = NULL;
+    notified_data = NULL;
+    notified_destroy = NULL;
+    if (destroy != NULL)
+        destroy (data);
+}

@@ -45,6 +45,9 @@ gig_type_meta_init_from_arg_info(GigTypeMeta *meta, GIArgInfo *ai)
     meta->is_caller_allocates = g_arg_info_is_caller_allocates(ai);
     meta->is_optional = g_arg_info_is_optional(ai);
     meta->is_nullable = g_arg_info_may_be_null(ai);
+    meta->scope = g_arg_info_get_scope(ai);
+    meta->closure = g_arg_info_get_closure(ai);
+    meta->destroy = g_arg_info_get_destroy(ai);
 
     meta->transfer = transfer;
     g_base_info_unref(type_info);
