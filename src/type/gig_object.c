@@ -259,6 +259,10 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
     if (!(pspec->flags & G_PARAM_WRITABLE)) {
         scm_misc_error("%set-property!", "property ~A is not writable", scm_list_1(property));
     }
+    // GLib only warns.
+    if (pspec->flags & G_PARAM_CONSTRUCT_ONLY)
+        scm_misc_error("%set-property!", "property ~A can only be set when the object is made",
+                       scm_list_1(property));
 
     g_value_init(&value, G_PARAM_SPEC_VALUE_TYPE(pspec));
     gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);

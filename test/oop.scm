@@ -200,4 +200,27 @@
 (test-assert "a type name with the characters GLib allows"
   (register-type "_Test-Name+2" <GObject>))
 
+;;; Property flags
+
+(define construct-param
+  (param-spec-int "construct-param" "construct-param" "Set only when made"
+                  0 100 1 (list->param-flags '(readwrite construct-only))))
+
+(define <TestConstruct>
+  (register-type "TestConstruct" <GObject> (list construct-param) '()))
+
+(test-equal "a construct-only property, set when made"
+  7
+  (construct-param (make <TestConstruct> #:construct-param 7)))
+
+(test-error "a construct-only property, set after"
+  #t
+  (set! (construct-param (make <TestConstruct>)) 7))
+
+(test-equal "a construct-only property keeps its value"
+  7
+  (let ((obj (make <TestConstruct> #:construct-param 7)))
+    (false-if-exception (set! (construct-param obj) 8))
+    (construct-param obj)))
+
 (test-end "oop")
