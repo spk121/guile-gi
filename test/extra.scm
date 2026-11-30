@@ -139,12 +139,17 @@
                #t)
              -1 -2 -3 -4 -5 -6 -7 -8))
 
-(test-error "callback-signed-ints callback return val missing"
-            #t
-            (call-callback-signed-ints?
-             (lambda (s ss ls s8 s16 s32 s64)
-               (when #f #t))
-             -1 -2 -3 -4 -5 -6 -7))
+(test-assert "a boolean callback result that is unspecified is false"
+  (not (call-callback-signed-ints?
+        (lambda (s ss ls s8 s16 s32 s64)
+          (when #f #t))
+        -1 -2 -3 -4 -5 -6 -7)))
+
+(test-equal "a boolean callback result may be any value"
+  '(#t #t #f)
+  (map (lambda (result)
+         (call-callback-signed-ints? (lambda _ result) -1 -2 -3 -4 -5 -6 -7))
+       (list 42 "yes" #f)))
 
 (test-assert "callback-unsigned-ints"
   (call-callback-unsigned-ints?
@@ -342,7 +347,7 @@
     (test-skip 1))
 
 (test-equal "hooks ran"
-  '(42 29 4)
+  '(45 32 4)
   (list n-functions
         n-callbacks
         n-c-callbacks))

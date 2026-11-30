@@ -361,9 +361,11 @@ scm_to_c_boolean(S2C_ARG_DECL)
 {
     TRACE_S2C();
 
-    if (!scm_is_boolean(object))
-        scm_wrong_type_arg_msg(subr, argpos, object, "boolean");
-    arg->v_boolean = scm_is_true(object);
+    // As in Scheme, every value but #f is true, so a callback whose
+    // result is a boolean may return anything.  A callback that gives
+    // no answer, returning the unspecified value, says FALSE: say,
+    // that it didn't handle an event, or that its source is done.
+    arg->v_boolean = scm_is_true(object) && !scm_is_eq(object, SCM_UNSPECIFIED);
 }
 
 static void
