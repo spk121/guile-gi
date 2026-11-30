@@ -255,4 +255,44 @@ _GI_TEST_EXTERN
 gint
 extra_call_callback_new_cursor(ExtraCallbackNewCursor func);
 
+/* Hash tables */
+
+typedef enum
+{
+    EXTRA_COLOR_RED,
+    EXTRA_COLOR_GREEN,
+    EXTRA_COLOR_BLUE
+} ExtraColor;
+
+typedef enum
+{
+    EXTRA_STYLE_BOLD = 1 << 0,
+    EXTRA_STYLE_ITALIC = 1 << 1,
+    EXTRA_STYLE_UNDERLINE = 1 << 2
+} ExtraStyle;
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_uint_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_small_ints_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_boolean_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_unichar_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_enum_return (void);
+
+_GI_TEST_EXTERN
+GHashTable *
+extra_ghashtable_flags_return (void);
+
 #endif /* _EXTRA_H_ */

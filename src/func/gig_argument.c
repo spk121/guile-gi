@@ -1012,6 +1012,7 @@ static void
 c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
 {
     if (!meta->is_ptr) {
+        GType fundamental = G_TYPE_FUNDAMENTAL(meta->gtype);
         if (meta->gtype == G_TYPE_INT && meta->item_size <= 4) {
             // 4-byte INT types are packed into the pointer storage,
             // but with intptr_t sign extension.
@@ -1025,6 +1026,29 @@ c_hash_pointer_to_arg(GigTypeMeta *meta, void **p, GIArgument *arg)
             else
                 assert_not_reached();
         }
+        // As are unsigned integers (and unichars), booleans, enums and
+        // flags, as GUINT_TO_POINTER and GINT_TO_POINTER store them.
+        else if (meta->gtype == G_TYPE_UINT && meta->item_size <= 4) {
+            unsigned x = GPOINTER_TO_UINT(p);
+            if (meta->item_size == 1)
+                arg->v_uint8 = x;
+            else if (meta->item_size == 2)
+                arg->v_uint16 = x;
+            else if (meta->item_size == 4)
+                arg->v_uint32 = x;
+            else
+                assert_not_reached();
+        }
+        else if (meta->gtype == G_TYPE_CHAR)
+            arg->v_int8 = GPOINTER_TO_INT(p);
+        else if (meta->gtype == G_TYPE_UCHAR)
+            arg->v_uint8 = GPOINTER_TO_UINT(p);
+        else if (meta->gtype == G_TYPE_BOOLEAN)
+            arg->v_boolean = GPOINTER_TO_INT(p);
+        else if (fundamental == G_TYPE_ENUM)
+            arg->v_int32 = GPOINTER_TO_INT(p);
+        else if (fundamental == G_TYPE_FLAGS)
+            arg->v_uint32 = GPOINTER_TO_UINT(p);
         // 8-byte INT, INT64, DOUBLE and FLOAT are stored by
         // reference, even if they would fit in a pointer.
         else if (meta->gtype == G_TYPE_INT || meta->gtype == G_TYPE_INT64)

@@ -364,3 +364,91 @@ extra_call_callback_new_cursor(ExtraCallbackNewCursor func)
     extra_cursor_free(cursor);
     return index;
 }
+
+/* Hash tables.  Keys and values that fit in a pointer are stored in
+ * it, as GINT_TO_POINTER and GUINT_TO_POINTER do. */
+
+/**
+ * extra_ghashtable_uint_return:
+ *
+ * Returns: (element-type guint guint) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_uint_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GUINT_TO_POINTER (1), GUINT_TO_POINTER (3000000000u));
+  g_hash_table_insert (h, GUINT_TO_POINTER (3000000000u), GUINT_TO_POINTER (2));
+  return h;
+}
+
+/**
+ * extra_ghashtable_small_ints_return:
+ *
+ * Returns: (element-type gint8 guint16) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_small_ints_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GINT_TO_POINTER (-5), GUINT_TO_POINTER (65535));
+  g_hash_table_insert (h, GINT_TO_POINTER (100), GUINT_TO_POINTER (7));
+  return h;
+}
+
+/**
+ * extra_ghashtable_boolean_return:
+ *
+ * Returns: (element-type utf8 gboolean) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_boolean_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "yes", GINT_TO_POINTER (TRUE));
+  g_hash_table_insert (h, (gpointer) "no", GINT_TO_POINTER (FALSE));
+  return h;
+}
+
+/**
+ * extra_ghashtable_unichar_return:
+ *
+ * Returns: (element-type gunichar utf8) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_unichar_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_direct_hash, g_direct_equal);
+  g_hash_table_insert (h, GUINT_TO_POINTER (0x2665), (gpointer) "heart");
+  g_hash_table_insert (h, GUINT_TO_POINTER ('a'), (gpointer) "a");
+  return h;
+}
+
+/**
+ * extra_ghashtable_enum_return:
+ *
+ * Returns: (element-type utf8 ExtraColor) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_enum_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "sky", GINT_TO_POINTER (EXTRA_COLOR_BLUE));
+  g_hash_table_insert (h, (gpointer) "grass", GINT_TO_POINTER (EXTRA_COLOR_GREEN));
+  return h;
+}
+
+/**
+ * extra_ghashtable_flags_return:
+ *
+ * Returns: (element-type utf8 ExtraStyle) (transfer container):
+ */
+GHashTable *
+extra_ghashtable_flags_return (void)
+{
+  GHashTable *h = g_hash_table_new (g_str_hash, g_str_equal);
+  g_hash_table_insert (h, (gpointer) "loud",
+                       GUINT_TO_POINTER (EXTRA_STYLE_BOLD | EXTRA_STYLE_UNDERLINE));
+  g_hash_table_insert (h, (gpointer) "plain", GUINT_TO_POINTER (0));
+  return h;
+}
