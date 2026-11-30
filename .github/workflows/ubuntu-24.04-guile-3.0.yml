@@ -27,23 +27,6 @@ jobs:
       run: ./configure --enable-hardening --with-gnu-filesystem-hierarchy --prefix=`pwd`/dist
     - name: make
       run: make
-    - name: debug extra test (temporary)
-      run: |
-        for i in $(seq 1 30); do
-          GIG_PROBE_UNREF=1 tools/run-test test/extra.scm > /tmp/extra.out 2>&1
-          if grep -q "FAIL" /tmp/extra.out || ! grep -q "result-kind: pass" extra.log; then :; fi
-          if grep -A8 "collected with their objects" extra.log | grep -q "result-kind: fail"; then
-            echo "run $i failed"
-            grep -c "UNREF owner=0" /tmp/extra.out
-            grep -c "UNREF owner=1" /tmp/extra.out
-            grep -c "UNREF QUEUED" /tmp/extra.out
-            grep "UNREF" /tmp/extra.out | sort | uniq -c | sort -rn | head
-            grep -A30 "collected with their objects" extra.log | head -40
-            break
-          fi
-        done
-        echo "debug runs done"
-      shell: bash {0}
     - name: make check
       run: |
         make check
