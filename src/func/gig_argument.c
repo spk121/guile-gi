@@ -120,6 +120,15 @@ later_free_container(slist_t **must_free, GigTypeMeta *meta, void *ptr)
 
 #define LATER_FREE_CONTAINER(_ptr) later_free_container(must_free, meta, _ptr)
 
+// A GArray, GPtrArray or GByteArray argument with transfer none is
+// ours to free when the call is done, like a hash table.
+static void
+later_unref(slist_t **must_free, GigTypeMeta *meta, void (*unref)(void *), void *array)
+{
+    if (meta->transfer == GI_TRANSFER_NOTHING && must_free != NULL)
+        scm_dynwind_unwind_handler(unref, array, SCM_F_WIND_EXPLICITLY);
+}
+
 static GType
 child_type(GigTypeMeta *meta, GIArgument *arg)
 {
@@ -974,6 +983,7 @@ scm_to_c_byte_array(S2C_ARG_DECL)
         // The bytevector's storage belongs to Guile, so GLib always
         // gets its own copy.
         arg->v_pointer = g_byte_array_new_take(xmemdup(contents, len), len);
+        later_unref(must_free, meta, (void (*)(void *))g_byte_array_unref, arg->v_pointer);
     }
     else
         scm_wrong_type_arg_msg(subr, argpos, object, "bytevector");
@@ -1001,6 +1011,7 @@ scm_to_c_ptr_array(S2C_ARG_DECL)
     // Free the C array without clobbering the pointers it used to
     // contain.
     free(_arg.v_pointer);
+    later_unref(must_free, meta, (void (*)(void *))g_ptr_array_unref, ptrarray);
 }
 
 typedef enum _gig_hash_key_type
@@ -1359,6 +1370,7 @@ scm_to_c_garray(S2C_ARG_DECL)
     g_array_append_vals(array, _arg.v_pointer, *size);
     free(_arg.v_pointer);
     arg->v_pointer = array;
+    later_unref(must_free, meta, (void (*)(void *))g_array_unref, array);
 }
 
 static void

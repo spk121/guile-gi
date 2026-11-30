@@ -737,3 +737,75 @@ extra_release_notified_callback (void)
     if (destroy != NULL)
         destroy (data);
 }
+
+static guint array_elements_cleared = 0;
+
+static void
+count_cleared (gpointer p)
+{
+    (void) p;
+    array_elements_cleared++;
+}
+
+/**
+ * extra_garray_watch_none:
+ * @a: (element-type gint) (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's elements when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_garray_watch_none (GArray *a)
+{
+    g_array_set_clear_func (a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_gptrarray_watch_none:
+ * @a: (element-type utf8) (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's elements when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_gptrarray_watch_none (GPtrArray *a)
+{
+    g_ptr_array_set_free_func (a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_gbytearray_watch_none:
+ * @a: (transfer none):
+ *
+ * Has extra_array_elements_cleared() count @a's bytes when it is
+ * freed.
+ *
+ * Returns: its length
+ */
+guint
+extra_gbytearray_watch_none (GByteArray *a)
+{
+    /* A GByteArray is a GArray of bytes. */
+    g_array_set_clear_func ((GArray *) a, count_cleared);
+    return a->len;
+}
+
+/**
+ * extra_array_elements_cleared:
+ *
+ * Returns: how many elements of watched arrays were freed since the
+ * last call
+ */
+guint
+extra_array_elements_cleared (void)
+{
+    guint n = array_elements_cleared;
+    array_elements_cleared = 0;
+    return n;
+}

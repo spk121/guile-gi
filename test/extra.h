@@ -381,4 +381,22 @@ _GI_TEST_EXTERN
 void
 extra_release_notified_callback (void);
 
+/* GLib arrays lent to C */
+
+_GI_TEST_EXTERN
+guint
+extra_garray_watch_none (GArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gptrarray_watch_none (GPtrArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_gbytearray_watch_none (GByteArray *a);
+
+_GI_TEST_EXTERN
+guint
+extra_array_elements_cleared (void);
+
 #endif /* _EXTRA_H_ */

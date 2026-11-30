@@ -475,4 +475,21 @@
     ;; Its closure is kept, since guile-gi can't tell when it is done.
     (list data (is-registered-callback? proc) destroyed (procedure? proc))))
 
+;;; GLib arrays lent to C
+
+(test-equal "a GArray lent to C is freed"
+  '(3 3)
+  (let ((n (garray-watch-none #s32(1 2 3))))
+    (list n (array-elements-cleared))))
+
+(test-equal "a GPtrArray lent to C is freed"
+  '(2 2)
+  (let ((n (gptrarray-watch-none '("a" "b"))))
+    (list n (array-elements-cleared))))
+
+(test-equal "a GByteArray lent to C is freed"
+  '(4 4)
+  (let ((n (gbytearray-watch-none #vu8(1 2 3 4))))
+    (list n (array-elements-cleared))))
+
 (test-end "extra")
