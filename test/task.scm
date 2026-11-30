@@ -2,6 +2,7 @@
              (oop goops)
              (system foreign)
              (ice-9 format)
+             (ice-9 threads)
              (srfi srfi-64))
 
 (use-typelibs (("GLib" "2.0")
@@ -64,38 +65,28 @@
     (main-loop:run loop)
     return-value))
 
-;; Skipping because it may cause segfault
-#|
-(let ((pid (and (member 'fork *features*) (primitive-fork))))
-  (cond
-   ((not pid)
-    (test-skip 1)
-    (test-assert "return pointer from a task run in thread" #f))
-   ((zero? pid) ; child
-    (let ((T (task:new (make <GObject>)))
-          (expected #x1234))
-      (run-in-thread T
-                     (lambda (task source data kancel)
-                       (return-pointer T (make-pointer expected))))
-      (idle-add PRIORITY_DEFAULT
-                (lambda (data)
-                  (if (get-completed? T)
-                      (begin
-                        (quit loop)
-                        #f)
-                      ;; else
-                      #t)))
-      (main-loop:run loop)
-      (exit (= (pointer-address (propagate-pointer T))
-               expected))))
-   ((defined? 'run-in-thread) ; parent
-    (test-assert "return pointer from a task run in thread"
-      (zero? (status:exit-val (cdr (waitpid pid))))))
-   (else
-    (waitpid pid)
-    (test-skip 1)
-    (test-assert "return pointer from a task run in thread" #f))))
-|#
+;; The task function runs in one of GLib's threads, and the callback
+;; in the thread running the main loop.
+(test-equal "return an int from a task run in a thread"
+  '(#t #f 42)
+  (let* ((main (current-thread))
+         (in-thread #f)
+         (result #f)
+         (T (task:new (make <GObject>) #f
+                      (lambda (source task data)
+                        (set! result (list (eq? (current-thread) main)
+                                           in-thread
+                                           (propagate-int task)))))))
+    (run-in-thread T (lambda (task source data kancel)
+                       (set! in-thread (eq? (current-thread) main))
+                       (return-int task 42)))
+    (idle-add PRIORITY_DEFAULT
+              (lambda (data)
+                (if result
+                    (begin (quit loop) #f)
+                    #t)))
+    (main-loop:run loop)
+    result))
 
 (test-assert "cancel task and check cancellable"
   (let* ((kancel (cancellable:new))
