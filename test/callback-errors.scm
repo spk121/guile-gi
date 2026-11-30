@@ -66,4 +66,21 @@
           (main-context:iteration? context #f)
           calls)))
 
+(test-equal "an error in a signal handler"
+  ;; It unwound through g_signal_emit, so later handlers didn't run.
+  '(misc-error 1)
+  (let ((action (simple-action:new "a" #f))
+        (later 0))
+    (connect action activate (lambda (a p) (error "handler failed")))
+    (connect action activate (lambda (a p) (set! later (1+ later))))
+    (list (error-key (action:activate action #f)) later)))
+
+(test-equal "an error in a notify handler"
+  '(misc-error 1 #f)
+  (let ((action (simple-action:new "a" #f))
+        (later 0))
+    (connect action notify (lambda (a p) (error "notify failed")))
+    (connect action notify (lambda (a p) (set! later (1+ later))))
+    (list (error-key (set! (enabled action) #f)) later (action:get-enabled? action))))
+
 (test-end "callback-errors")

@@ -143,12 +143,18 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
         values = NULL;
     }
 
+    // Errors in signal handlers and virtual functions that this calls
+    // are raised once it returns.
+    SCM callerr = gig_callerr_begin();
     obj = g_object_new_with_properties(type, n_prop, keys, values);
     scm_dynwind_end();
 
     assert(obj);
 
-    return gig_object_take(obj);
+    // Raise any such error once the object is ours, so it isn't leaked.
+    SCM result = gig_object_take(obj);
+    gig_callerr_end(callerr);
+    return result;
 #undef FUNC
 }
 
@@ -237,8 +243,10 @@ gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
 
     g_value_init(&value, G_PARAM_SPEC_VALUE_TYPE(pspec));
     gig_value_from_scm_with_error(&value, svalue, "%set-property!", SCM_ARG3);
+    SCM callerr = gig_callerr_begin();
     g_object_set_property(obj, pspec->name, &value);
     g_value_unset(&value);
+    gig_callerr_end(callerr);
 
     return SCM_UNSPECIFIED;
 }
@@ -626,6 +634,7 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
     if (query_info.return_type != G_TYPE_NONE)
         g_value_init(&retval, query_info.return_type);
     gig_debug("%s - emitting signal", g_signal_name(sigid));
+    SCM callerr = gig_callerr_begin();
     g_signal_emitv(values, sigid, detail, &retval);
 
     if (query_info.return_type != G_TYPE_NONE) {
@@ -659,6 +668,8 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
     for (size_t narg = 0; narg < query_info.n_params + 1; narg++)
         g_value_unset(values + narg);
     free(values);
+    // Raised once the values are released.
+    gig_callerr_end(callerr);
     if (scm_is_null(ret))
         return SCM_UNSPECIFIED;
     else
