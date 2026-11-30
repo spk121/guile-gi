@@ -1066,6 +1066,12 @@ static void
 object_unref(void *object)
 {
     GMainContext *context = g_main_context_default();
+    static int probe = -1;
+    if (probe < 0)
+        probe = getenv("GIG_PROBE_UNREF") != NULL;
+    if (probe)
+        fprintf(stderr, "UNREF %p owner=%d\n", (void *)g_thread_self(),
+                g_main_context_is_owner(context));
     if (g_main_context_is_owner(context)) {
         release_pending_unrefs();
         g_object_unref(object);
@@ -1077,6 +1083,8 @@ object_unref(void *object)
         g_main_context_release(context);
         return;
     }
+    if (probe)
+        fprintf(stderr, "UNREF QUEUED %p\n", (void *)g_thread_self());
     g_mutex_lock(&pending_unref_lock);
     pending_unrefs = g_slist_prepend(pending_unrefs, object);
     bool schedule = !pending_unref_scheduled;
