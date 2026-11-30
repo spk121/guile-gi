@@ -24,7 +24,7 @@
               ("Gsk" "RoundedRect") ("Gsk" "ColorStop") ("Gsk" "Shadow")
               ("Gsk" "ParseLocation") ("Gsk" "RenderNode") ("Gsk" "ColorNode")
               ("Gsk" "LinearGradientNode") ("Gsk" "RoundedClipNode")
-              ("Gsk" "ShadowNode")
+              ("Gsk" "ShadowNode") ("Gsk" "ContainerNode")
               ("Gdk" "TimeCoord") ("Gdk" "ToplevelSize")
               ("Gtk" "PageRange") ("Gtk" "PrintSettings")
               ("Gtk" "CssLocation") ("Gtk" "CssSection")
@@ -161,6 +161,13 @@
       (make-recent-data "x" "y" "z" "a" "b" '("c") #f))
     (gc) (gc)
     (= 99 (inexact->exact (round (* 100 (color-stop:offset (list-ref stops 99))))))))
+
+(test-equal "an array of render nodes"
+  '(2 color-node)
+  (let* ((child (color-node:new (rgba "red") (rect 0.0 0.0 1.0 1.0)))
+         (node (container-node:new (vector child child))))
+    (list (container-node:get-n-children node)
+          ((@ (gi types) enum->symbol) (render-node:get-node-type (container-node:get-child node 1))))))
 
 ;;; Opaque structs
 

@@ -699,23 +699,32 @@
     (gc) (gc)
     (procedure? (guardian))))
 
-(test-assert "signal handlers are collected with their objects"
-  (let ((guardian (make-guardian)))
+;; The emitters are released by finalizers, which run in their own
+;; thread after a collection, and only then can the handlers be
+;; collected.  If this fails, the log says how many of each were.
+(define (collect-emitters-and-handlers)
+  (let ((handlers (make-guardian))
+        (emitters (make-guardian)))
     (do ((i 0 (1+ i))) ((= i 100))
-      (let ((handler (lambda (self) (values #t i))))
-        (guardian handler)
-        (connect (emitter:new) out handler)))
-    ;; The emitters are released by finalizers, which run in their own
-    ;; thread after a collection, and only then can the handlers be
-    ;; collected.
-    (let loop ((collected 0) (tries 0))
+      (let ((handler (lambda (self) (values #t i)))
+            (emitter (emitter:new)))
+        (handlers handler)
+        (emitters emitter)
+        (connect emitter out handler)))
+    (define (drain guardian n)
+      (if (guardian) (drain guardian (1+ n)) n))
+    (let loop ((n-emitters 0) (n-handlers 0) (tries 0))
       (gc)
-      (let count ((n collected))
-        (if (guardian)
-            (count (1+ n))
-            (cond ((> n 50) #t)
-                  ((= tries 50) #f)
-                  (else (usleep 20000) (loop n (1+ tries)))))))))
+      (let ((n-emitters (drain emitters n-emitters))
+            (n-handlers (drain handlers n-handlers)))
+        (if (or (> n-handlers 50) (= tries 50))
+            (list n-emitters n-handlers tries)
+            (begin (usleep 20000) (loop n-emitters n-handlers (1+ tries))))))))
+
+(test-assert "signal handlers are collected with their objects"
+  (let ((result (collect-emitters-and-handlers)))
+    (format #t "emitters collected, handlers collected, tries: ~a~%" result)
+    (> (cadr result) 50)))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
@@ -762,5 +771,62 @@
 (test-equal "a callback that succeeds"
   '(#t #f 0)
   (call-with-values (lambda () (call-throwing-callback (lambda () #t))) list))
+
+;;; Arrays of GTypes, param specs and fundamental instances
+
+(test-equal "an array of GTypes from C"
+  (list G_TYPE_INT <string> <GObject>)
+  (vector->list (gtype-array-return)))
+
+(define (int-spec name)
+  (param-spec-int name name name 0 1 0 (list->param-flags '(readwrite))))
+
+(test-equal "an array of param specs to C"
+  "a b"
+  (param-array-names (vector (int-spec "a") (int-spec "b"))))
+
+(test-equal "a list of param specs to C"
+  "a b"
+  (param-array-names (list (int-spec "a") (int-spec "b"))))
+
+(test-equal "an array of param specs from C"
+  '("first" "second")
+  (map param-spec:get-name (vector->list (param-array-return))))
+
+(test-error "an array of param specs with something else in it"
+  #t
+  (param-array-names (vector (int-spec "a") "b")))
+
+;;; Type checks of arguments that may be NULL
+
+(define (with-fatal-criticals thunk)
+  ;; A wrong argument used to be passed as NULL with a critical warning.
+  (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
+    (dynamic-wind (const #t) thunk (lambda () (log-set-always-fatal old)))))
+
+(test-equal "a nullable interface argument"
+  '(#t #f)
+  (list (nullable-labeled-in? #f) (nullable-labeled-in? (make <SchemeLabeled>))))
+
+(test-error "a nullable interface argument of another type"
+  'wrong-type-arg
+  (with-fatal-criticals (lambda () (nullable-labeled-in? (make <GObject>)))))
+
+(test-equal "a nullable boxed argument"
+  '(-1 5)
+  (list (nullable-counted-in #f) (nullable-counted-in (counted:new 5))))
+
+(test-error "a nullable boxed argument of another type"
+  'wrong-type-arg
+  (with-fatal-criticals (lambda () (nullable-counted-in (make <GObject>)))))
+
+(test-equal "an array of boxed values"
+  3
+  (counted-array-sum (vector (counted:new 1) (counted:new 2))))
+
+(test-error "an array of boxed values with something else in it"
+  'wrong-type-arg
+  (with-fatal-criticals
+   (lambda () (counted-array-sum (vector (counted:new 1) (make <GObject>))))))
 
 (test-end "extra")

@@ -32,9 +32,12 @@
         gig_warning("Unusual argument type '%s' %s:%d", gig_type_meta_describe(meta), __FILE__, __LINE__); \
     } while(false)
 
+// An argument guile-gi has no conversion for: an error, which a
+// program can catch, rather than the end of the process.
 #define UNHANDLED                                                       \
     do {                                                                \
-        gig_error("unhandled argument type '%s' %s:%d", gig_type_meta_describe(meta), __FILE__, __LINE__); \
+        scm_misc_error(subr, "guile-gi can't convert ~A",              \
+                       scm_list_1(scm_from_utf8_string(gig_type_meta_describe(meta)))); \
     } while(false)
 
 static void *later_free(slist_t **must_free, GigTypeMeta *meta, void *ptr);
@@ -42,6 +45,7 @@ static void *later_free(slist_t **must_free, GigTypeMeta *meta, void *ptr);
 // Fundamental types
 static void scm_to_c_interface(S2C_ARG_DECL);
 static void scm_to_c_char(S2C_ARG_DECL);
+static void scm_to_c_native_instance_array(S2C_ARG_DECL);
 static void scm_to_c_boolean(S2C_ARG_DECL);
 static void scm_to_c_integer(S2C_ARG_DECL);
 static void scm_to_c_enum(S2C_ARG_DECL);
@@ -282,8 +286,8 @@ gig_argument_scm_to_c(S2C_ARG_DECL)
         scm_to_c_boxed(S2C_ARGS);
         break;
     case G_TYPE_PARAM:
-        //scm_to_c_param(S2C_ARGS);
-        UNHANDLED;
+        // Reference counted like the fundamental instance types.
+        scm_to_c_fundamental_instance(S2C_ARGS);
         break;
     case G_TYPE_OBJECT:
         scm_to_c_object(S2C_ARGS);
@@ -308,8 +312,9 @@ scm_to_c_interface(S2C_ARG_DECL)
     if (meta->is_nullable && scm_is_false(object))
         arg->v_pointer = NULL;
     else {
-        arg->v_pointer = G_TYPE_CHECK_INSTANCE_CAST(gig_type_peek_object(object),
-                                                    meta->gtype, void);
+        if (!gig_type_check_typed_object(object, gig_type_get_scheme_type(meta->gtype)))
+            scm_wrong_type_arg_msg(subr, argpos, object, g_type_name(meta->gtype));
+        arg->v_pointer = gig_type_peek_object(object);
         // The receiver takes a reference; the Scheme object keeps its own.
         if (meta->transfer == GI_TRANSFER_EVERYTHING && G_IS_OBJECT(arg->v_pointer))
             g_object_ref(arg->v_pointer);
@@ -664,6 +669,8 @@ scm_to_c_boxed(S2C_ARG_DECL)
                        scm_list_1(scm_from_utf8_string(g_type_name(meta->gtype))));
 
     else {
+        if (!gig_type_check_typed_object(object, gig_type_get_scheme_type(t)))
+            scm_wrong_type_arg_msg(subr, argpos, object, g_type_name(t));
         arg->v_pointer = gig_type_peek_object(object);
         // The receiver, e.g. the caller of a callback that returns a
         // new GtkTreePath, frees what it is given; the Scheme object
@@ -827,6 +834,10 @@ scm_to_c_native_array(S2C_ARG_DECL)
              || fundamental_item_type == G_TYPE_OBJECT || fundamental_item_type == G_TYPE_INTERFACE
              || fundamental_item_type == G_TYPE_ENUM || fundamental_item_type == G_TYPE_FLAGS)
         scm_to_c_native_interface_array(S2C_ARGS);
+    else if (G_TYPE_IS_INSTANTIATABLE(fundamental_item_type))
+        // Param specs, and fundamental instance types from libraries,
+        // such as GskRenderNode.
+        scm_to_c_native_instance_array(S2C_ARGS);
     else
         UNHANDLED;
 
@@ -835,6 +846,37 @@ scm_to_c_native_array(S2C_ARG_DECL)
         scm_misc_error(subr, "array argument ~S has ~A elements, but ~A are required",
                        scm_list_3(object, scm_from_size_t(*size),
                                   scm_from_size_t(meta->length)));
+}
+
+// An array of pointers to instances, from a list or vector of them,
+// each converted as an argument of the element's type would be.
+static void
+scm_to_c_native_instance_array(S2C_ARG_DECL)
+{
+    TRACE_S2C();
+    if (scm_is_vector(object))
+        object = scm_vector_to_list(object);
+    if (!scm_is_true(scm_list_p(object)))
+        scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of instances");
+    size_t length = scm_c_length(object);
+    *size = length;
+    // One more than asked for ends a zero-terminated array.
+    void **ptrs = xcalloc(length + 1, sizeof(void *));
+    arg->v_pointer = ptrs;
+    LATER_FREE_CONTAINER(ptrs);
+    GigTypeMeta item_meta = meta->params[0];
+    item_meta.is_ptr = true;
+    // The elements are the callee's only with transfer everything.
+    item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
+                          ? GI_TRANSFER_EVERYTHING : GI_TRANSFER_NOTHING);
+    SCM iter = object;
+    for (size_t i = 0; i < length; i++, iter = scm_cdr(iter)) {
+        GIArgument _arg;
+        size_t _size;
+        memset(&_arg, 0, sizeof(_arg));
+        gig_argument_scm_to_c(subr, argpos, &item_meta, scm_car(iter), must_free, &_arg, &_size);
+        ptrs[i] = _arg.v_pointer;
+    }
 }
 
 // An array of pointers to arrays, such as an array of GStrv, from a
@@ -1500,17 +1542,15 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             LATER_FREE_CONTAINER(arg->v_pointer);
             for (size_t i = 0; i < *size; i++) {
                 SCM elt = scm_c_vector_ref(object, i);
-                if ((fundamental_item_type == G_TYPE_OBJECT
-                     || fundamental_item_type == G_TYPE_INTERFACE)
-                    && !gig_type_check_typed_object(elt, scm_from_gtype(item_type)))
+                if (!gig_type_check_typed_object(elt, gig_type_get_scheme_type(item_type)))
                     scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
                 void *p = gig_type_peek_object(elt);
-                if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+                if (meta->transfer == GI_TRANSFER_EVERYTHING && p != NULL) {
                     if (fundamental_item_type == G_TYPE_BOXED) {
                         // The callee will release it with the type's
                         // free function, so copy it with the type's
                         // copy function.
-                        ((void **)(arg->v_pointer))[i] = p ? g_boxed_copy(item_type, p) : NULL;
+                        ((void **)(arg->v_pointer))[i] = g_boxed_copy(item_type, p);
                     }
                     else if (fundamental_item_type == G_TYPE_VARIANT) {
                         ((void **)(arg->v_pointer))[i] = p;
@@ -1536,7 +1576,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             // The structs are stored by value, so copying them into
             // the array is all that's needed.
             for (size_t i = 0; i < *size; i++) {
-                void *p = gig_type_peek_object(scm_c_vector_ref(object, i));
+                SCM elt = scm_c_vector_ref(object, i);
+                void *p = NULL;
+                if (gig_type_check_typed_object(elt, gig_type_get_scheme_type(item_type)))
+                    p = gig_type_peek_object(elt);
                 if (p == NULL)
                     scm_wrong_type_arg_msg(subr, argpos, object, "vector of structs");
                 memcpy((char *)(arg->v_pointer) + i * real_item_size, p, real_item_size);
@@ -2057,11 +2100,12 @@ c_native_array_to_scm(C2S_ARG_DECL)
         }
         return;
     }
-    if (G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_OBJECT
+    if (G_TYPE_IS_INSTANTIATABLE(G_TYPE_FUNDAMENTAL(item_type))
         || G_TYPE_FUNDAMENTAL(item_type) == G_TYPE_INTERFACE) {
-        // Objects are always stored as pointers, even when the typelib
-        // doesn't say so, as for GApplication's open signal.  They are
-        // the receiver's only with transfer everything.
+        // Objects, param specs and fundamental instances are always
+        // stored as pointers, even when the typelib doesn't say so, as
+        // for GApplication's open signal.  They are the receiver's only
+        // with transfer everything.
         GigTypeMeta item_meta = meta->params[0];
         item_meta.is_ptr = true;
         item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
@@ -2075,6 +2119,16 @@ c_native_array_to_scm(C2S_ARG_DECL)
                                   GIG_ARRAY_SIZE_UNKNOWN);
             scm_c_vector_set_x(*object, k, element);
         }
+        if (meta->transfer != GI_TRANSFER_NOTHING && arg->v_pointer != NULL) {
+            free(arg->v_pointer);
+            arg->v_pointer = NULL;
+        }
+        return;
+    }
+    if (item_type == G_TYPE_GTYPE) {
+        *object = scm_c_make_vector(length, SCM_BOOL_F);
+        for (size_t k = 0; k < length; k++)
+            scm_c_vector_set_x(*object, k, scm_from_gtype(((GType *)(arg->v_pointer))[k]));
         if (meta->transfer != GI_TRANSFER_NOTHING && arg->v_pointer != NULL) {
             free(arg->v_pointer);
             arg->v_pointer = NULL;

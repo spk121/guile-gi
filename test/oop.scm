@@ -254,4 +254,20 @@
           (begin (set! (unichar-param obj) #\x3bb) (unichar-param obj))
           (unichar-param (make <TestUnichar> #:unichar-param #\b)))))
 
+(test-equal "a param spec as an argument"
+  "test-param"
+  (let ((obj (make <TestClass>))
+        (seen #f))
+    (connect obj notify (lambda (o spec) (set! seen (param-spec:get-name spec))))
+    (object:notify-by-pspec obj test-param)
+    seen))
+
+(test-error "something else for a param spec"
+  #t
+  (object:notify-by-pspec (make <TestClass>) "test-param"))
+
+(test-error "make an abstract class"
+  'misc-error
+  (make <GTypeModule>))
+
 (test-end "oop")

@@ -629,4 +629,32 @@ _GI_TEST_EXTERN
 gboolean
 extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *code);
 
+/* Arrays of GTypes, param specs and fundamental instances */
+
+_GI_TEST_EXTERN
+GType *
+extra_gtype_array_return (guint *n);
+
+_GI_TEST_EXTERN
+gchar *
+extra_param_array_names (GParamSpec **specs, gsize n);
+
+_GI_TEST_EXTERN
+GParamSpec **
+extra_param_array_return (gsize *n);
+
+/* Nullable arguments */
+
+_GI_TEST_EXTERN
+gboolean
+extra_nullable_labeled_in (ExtraLabeled *labeled);
+
+_GI_TEST_EXTERN
+gint
+extra_nullable_counted_in (ExtraCounted *counted);
+
+_GI_TEST_EXTERN
+gint
+extra_counted_array_sum (ExtraCounted **counted, gsize n);
+
 #endif /* _EXTRA_H_ */

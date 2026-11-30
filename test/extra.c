@@ -1433,3 +1433,99 @@ extra_call_throwing_callback (ExtraThrowingCallback func, gchar **domain, gint *
     g_clear_error (&error);
     return ok;
 }
+
+/**
+ * extra_gtype_array_return:
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (transfer full): #G_TYPE_INT, #G_TYPE_STRING
+ * and #G_TYPE_OBJECT
+ */
+GType *
+extra_gtype_array_return (guint *n)
+{
+    GType *types = g_new (GType, 3);
+    types[0] = G_TYPE_INT;
+    types[1] = G_TYPE_STRING;
+    types[2] = G_TYPE_OBJECT;
+    *n = 3;
+    return types;
+}
+
+/**
+ * extra_param_array_names:
+ * @specs: (array length=n): param specs
+ * @n: how many
+ *
+ * Returns: (transfer full): their names, separated by spaces
+ */
+gchar *
+extra_param_array_names (GParamSpec **specs, gsize n)
+{
+    GString *names = g_string_new (NULL);
+    for (gsize i = 0; i < n; i++)
+        g_string_append_printf (names, "%s%s", i ? " " : "", g_param_spec_get_name (specs[i]));
+    return g_string_free (names, FALSE);
+}
+
+/**
+ * extra_param_array_return:
+ * @n: (out): the length of the array
+ *
+ * Returns: (array length=n) (transfer container): two param specs,
+ * named "first" and "second", that it keeps
+ */
+GParamSpec **
+extra_param_array_return (gsize *n)
+{
+    static GParamSpec *kept[2] = { NULL, NULL };
+    GParamSpec **specs = g_new (GParamSpec *, 2);
+    if (kept[0] == NULL) {
+        kept[0] = g_param_spec_ref_sink (g_param_spec_int ("first", NULL, NULL, 0, 1, 0, G_PARAM_READWRITE));
+        kept[1] = g_param_spec_ref_sink (g_param_spec_int ("second", NULL, NULL, 0, 1, 0, G_PARAM_READWRITE));
+    }
+    specs[0] = kept[0];
+    specs[1] = kept[1];
+    *n = 2;
+    return specs;
+}
+
+/**
+ * extra_nullable_labeled_in:
+ * @labeled: (nullable): an #ExtraLabeled, or %NULL
+ *
+ * Returns: whether @labeled is %NULL
+ */
+gboolean
+extra_nullable_labeled_in (ExtraLabeled *labeled)
+{
+    return labeled == NULL;
+}
+
+/**
+ * extra_nullable_counted_in:
+ * @counted: (nullable): an #ExtraCounted, or %NULL
+ *
+ * Returns: its value, or -1 for %NULL
+ */
+gint
+extra_nullable_counted_in (ExtraCounted *counted)
+{
+    return counted ? counted->value : -1;
+}
+
+/**
+ * extra_counted_array_sum:
+ * @counted: (array length=n): some #ExtraCounted
+ * @n: how many
+ *
+ * Returns: the sum of their values
+ */
+gint
+extra_counted_array_sum (ExtraCounted **counted, gsize n)
+{
+    gint sum = 0;
+    for (gsize i = 0; i < n; i++)
+        sum += counted[i]->value;
+    return sum;
+}
