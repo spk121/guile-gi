@@ -16,7 +16,9 @@
 ;; resource; here it is a string.  The <template> element names the
 ;; class it is for, ButtonWindow, and the class it derives from.  The
 ;; button's `clicked' signal is connected to two handlers, by name:
-;; print_hello and close_window.
+;; print_hello and close_window.  The object="ButtonWindow" of
+;; close_window says that its handler needs the window, which the
+;; template calls by its class name.
 (define template "
 <interface>
   <template class=\"ButtonWindow\" parent=\"GtkApplicationWindow\">
@@ -27,40 +29,41 @@
       <object class=\"GtkButton\">
         <property name=\"label\">Hello World</property>
         <signal name=\"clicked\" handler=\"print_hello\"/>
-        <signal name=\"clicked\" handler=\"close_window\"/>
+        <signal name=\"clicked\" handler=\"close_window\" object=\"ButtonWindow\"/>
       </object>
     </child>
   </template>
 </interface>")
 
-;; The two handlers.  Each is called with the arguments of the
-;; `clicked' signal: the button that was clicked.
-(define (print-hello-handler button)
-  (display "Hello World\n"))
-
-;; widget:get-root finds the window that the button is in.
-(define (close-window-handler button)
-  (window:destroy (widget:get-root button)))
-
 ;; GTK asks the class's builder scope for each handler that the
 ;; template names, by calling the scope's create-closure virtual
-;; function with the handler's name; it connects the closure that
-;; create-closure returns to the signal.  A builder scope is an object
-;; that implements the GtkBuilderScope interface: #:interfaces says
-;; which interfaces the new class implements, and #:vfuncs gives the
+;; function with the handler's name.  It returns a closure, which GTK
+;; connects to the signal.  OBJECT is the object that the <signal>
+;; element names, or #f if it names none.
+(define (scope-create-closure self builder name flags object)
+  (match name
+    ("print_hello"
+     ;; Called with the button that was clicked.
+     (procedure->closure
+      (lambda (button)
+        (display "Hello World\n"))))
+    ("close_window"
+     ;; Called with the button too.  OBJECT is the window.
+     (procedure->closure
+      (lambda (button)
+        (window:destroy object))))
+    (_
+     (error "The template names an unknown handler:" name))))
+
+;; The builder scope's class.  A builder scope is an object that
+;; implements the GtkBuilderScope interface.  #:interfaces says which
+;; interfaces the new class implements, and #:vfuncs gives the
 ;; procedures that implement their virtual functions, by name.
 (define <ButtonScope>
   (register-type
    "ButtonScope" <GObject>
    #:interfaces (list <GtkBuilderScope>)
-   #:vfuncs
-   `((create-closure
-      . ,(lambda (self builder name flags object)
-           (procedure->closure
-            (match name
-              ("print_hello"  print-hello-handler)
-              ("close_window" close-window-handler)
-              (_              (error "unknown handler" name)))))))))
+   #:vfuncs (list (cons 'create-closure scope-create-closure))))
 
 ;; GTK calls the window's close-request virtual function when the
 ;; window is asked to close.  Returning #f lets it close; #t would
