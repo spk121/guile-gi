@@ -628,18 +628,19 @@ scm_to_c_list(S2C_ARG_DECL)
         size_t _size;
         memset(&_arg, 0, sizeof(_arg));
         gig_argument_scm_to_c(subr, argpos, &item_meta, scm_car(iter), must_free, &_arg, &_size);
-        // Integers are stored in the pointers themselves.
+        // Integers are stored in the pointers themselves.  8-bit ones
+        // have the character types.
         GType fundamental = G_TYPE_FUNDAMENTAL(item_meta.gtype);
         if (item_meta.is_ptr)
             data[i] = _arg.v_pointer;
-        else if (fundamental == G_TYPE_INT && item_meta.item_size == 1)
+        else if (fundamental == G_TYPE_CHAR)
             data[i] = GINT_TO_POINTER(_arg.v_int8);
+        else if (fundamental == G_TYPE_UCHAR)
+            data[i] = GUINT_TO_POINTER(_arg.v_uint8);
         else if (fundamental == G_TYPE_INT && item_meta.item_size == 2)
             data[i] = GINT_TO_POINTER(_arg.v_int16);
         else if (fundamental == G_TYPE_INT && item_meta.item_size == 4)
             data[i] = GINT_TO_POINTER(_arg.v_int32);
-        else if (fundamental == G_TYPE_UINT && item_meta.item_size == 1)
-            data[i] = GUINT_TO_POINTER(_arg.v_uint8);
         else if (fundamental == G_TYPE_UINT && item_meta.item_size == 2)
             data[i] = GUINT_TO_POINTER(_arg.v_uint16);
         else if (fundamental == G_TYPE_UINT && item_meta.item_size == 4)
@@ -2550,14 +2551,14 @@ list_data_to_arg(GigTypeMeta *item_meta, void *data, GIArgument *arg)
     memset(arg, 0, sizeof(*arg));
     if (item_meta->is_ptr)
         arg->v_pointer = data;
-    else if (fundamental == G_TYPE_INT && item_meta->item_size == 1)
+    else if (fundamental == G_TYPE_CHAR)
         arg->v_int8 = (gint8)GPOINTER_TO_INT(data);
+    else if (fundamental == G_TYPE_UCHAR)
+        arg->v_uint8 = (guint8)GPOINTER_TO_UINT(data);
     else if (fundamental == G_TYPE_INT && item_meta->item_size == 2)
         arg->v_int16 = (gint16)GPOINTER_TO_INT(data);
     else if (fundamental == G_TYPE_INT && item_meta->item_size == 4)
         arg->v_int32 = GPOINTER_TO_INT(data);
-    else if (fundamental == G_TYPE_UINT && item_meta->item_size == 1)
-        arg->v_uint8 = (guint8)GPOINTER_TO_UINT(data);
     else if (fundamental == G_TYPE_UINT && item_meta->item_size == 2)
         arg->v_uint16 = (guint16)GPOINTER_TO_UINT(data);
     else if (fundamental == G_TYPE_UINT && item_meta->item_size == 4)
