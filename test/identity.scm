@@ -3,6 +3,7 @@
 
 (use-modules (gi) (gi types) (gi util)
              (oop goops)
+             (ice-9 threads)
              (srfi srfi-64))
 
 (test-begin "identity")
@@ -67,5 +68,20 @@
   1
   (let ((object (make <GObject>)))
     (object:ref-count object)))
+
+;; Making a wrapper runs GOOPS's initialize, which may raise.  The lock
+;; on the wrappers was held then, and stayed held: other threads
+;; converting objects waited for ever.
+(define <IdentityRaiser> (register-type "IdentityRaiser" <GObject>))
+(define-method (initialize (obj <IdentityRaiser>) initargs)
+  (next-method)
+  (error "initialize failed"))
+
+(test-equal "an error making a wrapper doesn't block other threads"
+  '(misc-error made)
+  (let ((error-key (catch #t (lambda () (make <IdentityRaiser>) 'no-error)
+                     (lambda (key . args) key)))
+        (thread (call-with-new-thread (lambda () (make <GObject>) 'made))))
+    (list error-key (join-thread thread (+ (current-time) 10) 'timed-out))))
 
 (test-end "identity")

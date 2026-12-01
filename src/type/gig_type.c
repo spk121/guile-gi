@@ -712,6 +712,21 @@ release_wrapper_ref(GObject *object)
 
 static void object_unref(void *object);
 
+static SCM
+find_wrapper(GObject *object)
+{
+    g_rec_mutex_lock(&wrapper_lock);
+    SCM wrapper = scm_hashv_ref(wrappers, scm_from_uintptr_t((uintptr_t)object), SCM_BOOL_F);
+    g_rec_mutex_unlock(&wrapper_lock);
+    return wrapper;
+}
+
+static void
+unref_object(void *object)
+{
+    g_object_unref(object);
+}
+
 // The wrapper of OBJECT, of the class SCM_TYPE, that C gives with
 // TRANSFER: the existing one, or a new one holding a toggle reference.
 static SCM
@@ -725,25 +740,35 @@ object_wrapper(SCM scm_type, GObject *object, GITransfer transfer)
         owned = true;
     }
 
-    g_rec_mutex_lock(&wrapper_lock);
-    SCM key = scm_from_uintptr_t((uintptr_t)object);
-    SCM wrapper = scm_hashv_ref(wrappers, key, SCM_BOOL_F);
-    if (scm_is_true(wrapper)) {
-        g_rec_mutex_unlock(&wrapper_lock);
+    SCM wrapper = find_wrapper(object);
+    if (scm_is_false(wrapper)) {
+        // Made without the lock held: make can run Scheme code, which
+        // may raise, or wait for another thread.  The reference given
+        // to us is released if it does.
+        scm_dynwind_begin(0);
         if (owned)
-            g_object_unref(object);
-        return wrapper;
-    }
+            scm_dynwind_unwind_handler(unref_object, object, 0);
+        SCM pointer = scm_from_pointer(object, NULL);
+        SCM made = scm_make_with_value(scm_type, pointer);
+        scm_dynwind_end();
 
-    g_object_add_toggle_ref(object, wrapper_toggle_notify, NULL);
-    wrapper = scm_make_with_value(scm_type, scm_from_pointer(object, object_unref));
-    scm_hashv_set_x(wrappers, key, wrapper);
-    g_object_set_qdata(object, wrapper_protected_quark, NULL);
-    // Drop the reference given to us: the toggle reference replaces it.
+        g_rec_mutex_lock(&wrapper_lock);
+        SCM key = scm_from_uintptr_t((uintptr_t)object);
+        wrapper = scm_hashv_ref(wrappers, key, SCM_BOOL_F);
+        // Another thread may have made one meanwhile.
+        if (scm_is_false(wrapper)) {
+            wrapper = made;
+            g_object_add_toggle_ref(object, wrapper_toggle_notify, NULL);
+            scm_set_pointer_finalizer_x(pointer, scm_from_pointer(object_unref, NULL));
+            scm_hashv_set_x(wrappers, key, wrapper);
+            g_object_set_qdata(object, wrapper_protected_quark, NULL);
+            update_wrapper_protection(object);
+        }
+        g_rec_mutex_unlock(&wrapper_lock);
+    }
+    // The toggle reference replaces the reference given to us.
     if (owned)
         g_object_unref(object);
-    update_wrapper_protection(object);
-    g_rec_mutex_unlock(&wrapper_lock);
     return wrapper;
 }
 
