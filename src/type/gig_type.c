@@ -661,28 +661,34 @@ static GRecMutex wrapper_lock;
 static SCM wrappers = SCM_BOOL_F;
 static GQuark wrapper_protected_quark;
 
-typedef struct
+// With WRAPPER_LOCK held: protects OBJECT's wrapper from the collector
+// if anything but the wrapper holds OBJECT, and lets it be collected
+// otherwise.  Toggle notifications from several threads can arrive out
+// of order, so this follows OBJECT's reference count, not which
+// notification came.
+static void
+update_wrapper_protection(GObject *object)
 {
-    GObject *object;
-    bool protect;
-} ToggleCall;
+    SCM wrapper = scm_hashv_ref(wrappers, scm_from_uintptr_t((uintptr_t)object), SCM_BOOL_F);
+    if (scm_is_false(wrapper))
+        return;
+    bool protect = g_atomic_int_get(&object->ref_count) > 1;
+    bool is_protected = g_object_get_qdata(object, wrapper_protected_quark) != NULL;
+    if (protect && !is_protected) {
+        scm_gc_protect_object(wrapper);
+        g_object_set_qdata(object, wrapper_protected_quark, GINT_TO_POINTER(1));
+    }
+    else if (!protect && is_protected) {
+        scm_gc_unprotect_object(wrapper);
+        g_object_set_qdata(object, wrapper_protected_quark, NULL);
+    }
+}
 
 static void *
-toggle_body(void *data)
+toggle_body(void *object)
 {
-    ToggleCall *call = data;
     g_rec_mutex_lock(&wrapper_lock);
-    SCM wrapper = scm_hashv_ref(wrappers, scm_from_uintptr_t((uintptr_t)call->object),
-                                SCM_BOOL_F);
-    bool is_protected = g_object_get_qdata(call->object, wrapper_protected_quark) != NULL;
-    if (scm_is_true(wrapper) && call->protect && !is_protected) {
-        scm_gc_protect_object(wrapper);
-        g_object_set_qdata(call->object, wrapper_protected_quark, GINT_TO_POINTER(1));
-    }
-    else if (scm_is_true(wrapper) && !call->protect && is_protected) {
-        scm_gc_unprotect_object(wrapper);
-        g_object_set_qdata(call->object, wrapper_protected_quark, NULL);
-    }
+    update_wrapper_protection(object);
     g_rec_mutex_unlock(&wrapper_lock);
     return NULL;
 }
@@ -693,8 +699,8 @@ static void
 wrapper_toggle_notify(void *data, GObject *object, gboolean is_last_ref)
 {
     (void)data;
-    ToggleCall call = { object, !is_last_ref };
-    scm_with_guile(toggle_body, &call);
+    (void)is_last_ref;
+    scm_with_guile(toggle_body, object);
 }
 
 // Releases the toggle reference of a wrapper that was collected.
@@ -734,14 +740,9 @@ object_wrapper(SCM scm_type, GObject *object, GITransfer transfer)
     scm_hashv_set_x(wrappers, key, wrapper);
     g_object_set_qdata(object, wrapper_protected_quark, NULL);
     // Drop the reference given to us: the toggle reference replaces it.
-    // If others hold the object, the wrapper is protected now, by the
-    // toggle notification or below.
     if (owned)
         g_object_unref(object);
-    if (object->ref_count > 1 && g_object_get_qdata(object, wrapper_protected_quark) == NULL) {
-        scm_gc_protect_object(wrapper);
-        g_object_set_qdata(object, wrapper_protected_quark, GINT_TO_POINTER(1));
-    }
+    update_wrapper_protection(object);
     g_rec_mutex_unlock(&wrapper_lock);
     return wrapper;
 }

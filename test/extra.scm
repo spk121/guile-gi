@@ -768,6 +768,20 @@
   (make-list 20 0)
   (map (lambda (round) (handlers-left-connected)) (iota 20)))
 
+;; References taken and dropped in several threads at once cross from
+;; one, the wrapper's toggle reference, to two and back, and their
+;; toggle notifications may arrive out of order: the wrapper must still
+;; be collectable afterwards.
+(test-assert "a wrapper is collected after references race in threads"
+  (let ((guardian (make-guardian)))
+    (let ((object (make <GObject>)))
+      (object-ref-unref-in-threads object 4 20000)
+      (guardian object))
+    (let loop ((tries 0))
+      (gc)
+      (or (guardian)
+          (and (< tries 50) (begin (usleep 20000) (loop (1+ tries))))))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
