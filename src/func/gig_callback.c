@@ -366,7 +366,8 @@ keep_results(GigCallback *gcb, slist_t *results, SCM values)
     gcb->last_values = values;
     g_mutex_unlock(&callback_lock);
     slist_free(&old_results, free);
-    if (old_values)
+    // Unset (all zero bits) until a first call returns.
+    if (SCM_UNPACK(old_values) != 0)
         scm_gc_unprotect_object(old_values);
 }
 
@@ -1269,7 +1270,7 @@ callback_free(GigCallback *gcb)
     if (gcb->is_protected)
         scm_gc_unprotect_object(gcb->s_func);
     slist_free(&gcb->last_results, free);
-    if (gcb->last_values)
+    if (SCM_UNPACK(gcb->last_values) != 0)
         scm_gc_unprotect_object(gcb->last_values);
 
     free(gcb);
