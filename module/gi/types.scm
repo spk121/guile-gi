@@ -28,6 +28,7 @@
   #:export (<GIBaseInfo>
             <GObject> <GInterface> <GParam> <GVariant>
             <GValue> transform
+            scheme->variant variant->scheme
             <GClosure> procedure->closure
             enum->number enum->symbol number->enum symbol->enum
             flags->number flags->list number->flags list->flags flags-set?

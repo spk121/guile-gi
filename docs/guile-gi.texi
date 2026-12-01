@@ -1976,6 +1976,34 @@ Returns @code{#t} of @var{object} is an instance of a @var{type}.
 @end deffn
 
 @c ----------------------------------------------------------------
+@subsection GVariants
+
+@code{g_variant_new} and @code{g_variant_get} take their values as
+variable arguments, so they aren't bound.  These procedures from
+@code{(gi types)} convert by a GVariant type string instead.
+
+@deffn Procedure scheme->variant type value
+Returns a @code{<GVariant>} of the definite type @var{type}, a string
+such as @code{"(si)"} or @code{"a@{sv@}"}, holding @var{value}.  A
+boolean is @code{#t} or @code{#f}; the integer types and @code{d} take
+numbers; @code{s}, @code{o} and @code{g} take strings; an array is a
+list, except that @code{ay} may also be a bytevector; a tuple is a list
+of its items; a dictionary entry is a pair, so a dictionary is an
+association list; a maybe is @code{#f} for nothing, or its value; and
+@code{v} takes a @code{<GVariant>}.  A value that doesn't fit raises
+@code{wrong-type-arg}.
+
+@example
+(scheme->variant "a@{sv@}" `(("name" . ,(scheme->variant "s" "Ann"))))
+@end example
+@end deffn
+
+@deffn Procedure variant->scheme variant
+Returns the value of @var{variant} as @code{scheme->variant} takes it,
+except that a @code{v} is unpacked to its value, and @code{ay} is a
+bytevector.
+@end deffn
+
 @node Enums and Flags
 @section Enums and Flags
 While GObject is an OOP framework and as such mainly focuses on objects,

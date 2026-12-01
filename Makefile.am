@@ -527,6 +527,7 @@ TESTS = \
   test/actions.scm \
   test/identity.scm \
   test/enum-arguments.scm \
+  test/variant.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

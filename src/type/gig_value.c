@@ -15,6 +15,7 @@
 
 #include <math.h>
 #include <assert.h>
+#include <string.h>
 #include <girepository.h>
 #include "gig_value.h"
 #include "gig_type_priv.h"
@@ -663,6 +664,258 @@ gig_value_transform(SCM val, SCM type)
     }
 }
 
+////////////////////////////////////////////////////////////////
+// GVariants from and to Scheme values, by type string, standing in for
+// g_variant_new and g_variant_get, which take varargs.
+
+static SCM variant_class(void)
+{
+    return gig_type_get_scheme_type(G_TYPE_VARIANT);
+}
+
+static GVariant *scm_to_variant(const GVariantType *type, SCM value, SCM whole);
+
+static void
+variant_type_error(const GVariantType *type, SCM value, SCM whole)
+{
+    char *t = g_variant_type_dup_string(type);
+    SCM s_type = scm_from_utf8_string(t);
+    g_free(t);
+    scm_error(scm_from_utf8_symbol("wrong-type-arg"), "scheme->variant",
+              "~S is not a value of the variant type ~S, in ~S",
+              scm_list_3(value, s_type, whole), scm_list_1(value));
+}
+
+#define INT_VARIANT(TYPE, MIN, MAX, NEW)                                \
+    do {                                                                \
+        if (!scm_is_signed_integer(value, MIN, MAX))                    \
+            variant_type_error(type, value, whole);                     \
+        return NEW((TYPE)scm_to_int64(value));                          \
+    } while (0)
+
+#define UINT_VARIANT(TYPE, MAX, NEW)                                    \
+    do {                                                                \
+        if (!scm_is_unsigned_integer(value, 0, MAX))                    \
+            variant_type_error(type, value, whole);                     \
+        return NEW((TYPE)scm_to_uint64(value));                         \
+    } while (0)
+
+static GVariant *
+scm_to_variant(const GVariantType *type, SCM value, SCM whole)
+{
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_BOOLEAN)) {
+        if (!scm_is_bool(value))
+            variant_type_error(type, value, whole);
+        return g_variant_new_boolean(scm_is_true(value));
+    }
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_BYTE))
+        UINT_VARIANT(guint8, G_MAXUINT8, g_variant_new_byte);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_INT16))
+        INT_VARIANT(gint16, G_MININT16, G_MAXINT16, g_variant_new_int16);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_UINT16))
+        UINT_VARIANT(guint16, G_MAXUINT16, g_variant_new_uint16);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_INT32))
+        INT_VARIANT(gint32, G_MININT32, G_MAXINT32, g_variant_new_int32);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_UINT32))
+        UINT_VARIANT(guint32, G_MAXUINT32, g_variant_new_uint32);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_INT64))
+        INT_VARIANT(gint64, G_MININT64, G_MAXINT64, g_variant_new_int64);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_UINT64))
+        UINT_VARIANT(guint64, G_MAXUINT64, g_variant_new_uint64);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_HANDLE))
+        INT_VARIANT(gint32, G_MININT32, G_MAXINT32, g_variant_new_handle);
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_DOUBLE)) {
+        if (!scm_is_real(value))
+            variant_type_error(type, value, whole);
+        return g_variant_new_double(scm_to_double(value));
+    }
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_STRING)
+        || g_variant_type_equal(type, G_VARIANT_TYPE_OBJECT_PATH)
+        || g_variant_type_equal(type, G_VARIANT_TYPE_SIGNATURE)) {
+        if (!scm_is_string(value))
+            variant_type_error(type, value, whole);
+        char *str = scm_to_utf8_string(value);
+        bool valid = g_variant_type_equal(type, G_VARIANT_TYPE_STRING)
+            || (g_variant_type_equal(type, G_VARIANT_TYPE_OBJECT_PATH)
+                ? g_variant_is_object_path(str) : g_variant_is_signature(str));
+        if (!valid) {
+            free(str);
+            variant_type_error(type, value, whole);
+        }
+        GVariant *v = g_variant_type_equal(type, G_VARIANT_TYPE_STRING)
+            ? g_variant_new_string(str)
+            : g_variant_type_equal(type, G_VARIANT_TYPE_OBJECT_PATH)
+            ? g_variant_new_object_path(str) : g_variant_new_signature(str);
+        free(str);
+        return v;
+    }
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_VARIANT)) {
+        if (!SCM_IS_A_P(value, variant_class()))
+            variant_type_error(type, value, whole);
+        return g_variant_new_variant(gig_type_peek_object(value));
+    }
+    if (g_variant_type_is_maybe(type)) {
+        const GVariantType *element = g_variant_type_element(type);
+        if (scm_is_false(value))
+            return g_variant_new_maybe(element, NULL);
+        return g_variant_new_maybe(element, scm_to_variant(element, value, whole));
+    }
+    if (g_variant_type_equal(type, G_VARIANT_TYPE_BYTESTRING) && scm_is_bytevector(value))
+        return g_variant_new_fixed_array(G_VARIANT_TYPE_BYTE, SCM_BYTEVECTOR_CONTENTS(value),
+                                         SCM_BYTEVECTOR_LENGTH(value), 1);
+    if (g_variant_type_is_array(type)) {
+        if (!scm_is_list(value))
+            variant_type_error(type, value, whole);
+        const GVariantType *element = g_variant_type_element(type);
+        GVariantBuilder builder;
+        g_variant_builder_init(&builder, type);
+        scm_dynwind_begin(0);
+        scm_dynwind_unwind_handler((void (*)(void *))g_variant_builder_clear, &builder, 0);
+        for (SCM x = value; !scm_is_null(x); x = scm_cdr(x))
+            g_variant_builder_add_value(&builder, scm_to_variant(element, scm_car(x), whole));
+        scm_dynwind_end();
+        return g_variant_builder_end(&builder);
+    }
+    if (g_variant_type_is_dict_entry(type)) {
+        if (!scm_is_pair(value))
+            variant_type_error(type, value, whole);
+        GVariant *key = scm_to_variant(g_variant_type_key(type), scm_car(value), whole);
+        scm_dynwind_begin(0);
+        scm_dynwind_unwind_handler((void (*)(void *))g_variant_unref,
+                                   g_variant_ref_sink(key), 0);
+        GVariant *val = scm_to_variant(g_variant_type_value(type), scm_cdr(value), whole);
+        GVariant *entry = g_variant_new_dict_entry(key, val);
+        scm_dynwind_end();
+        g_variant_unref(key);
+        return entry;
+    }
+    if (g_variant_type_is_tuple(type)) {
+        if (!scm_is_list(value) || scm_c_length(value) != g_variant_type_n_items(type))
+            variant_type_error(type, value, whole);
+        GVariantBuilder builder;
+        g_variant_builder_init(&builder, type);
+        scm_dynwind_begin(0);
+        scm_dynwind_unwind_handler((void (*)(void *))g_variant_builder_clear, &builder, 0);
+        const GVariantType *item = g_variant_type_first(type);
+        for (SCM x = value; !scm_is_null(x); x = scm_cdr(x), item = g_variant_type_next(item))
+            g_variant_builder_add_value(&builder, scm_to_variant(item, scm_car(x), whole));
+        scm_dynwind_end();
+        return g_variant_builder_end(&builder);
+    }
+    variant_type_error(type, value, whole);
+    return NULL;
+}
+
+// (scheme->variant type-string value)
+static SCM
+scheme_to_variant(SCM s_type, SCM value)
+{
+    SCM_ASSERT_TYPE(scm_is_string(s_type), s_type, SCM_ARG1, "scheme->variant", "string");
+    char *t = scm_to_utf8_string(s_type);
+    bool valid = g_variant_type_string_is_valid(t);
+    if (!valid || !g_variant_type_is_definite((const GVariantType *)t)) {
+        free(t);
+        scm_misc_error("scheme->variant", "~S is not a definite variant type",
+                       scm_list_1(s_type));
+    }
+    GVariantType *type = g_variant_type_new(t);
+    free(t);
+    scm_dynwind_begin(0);
+    scm_dynwind_unwind_handler((void (*)(void *))g_variant_type_free, type,
+                               SCM_F_WIND_EXPLICITLY);
+    GVariant *v = g_variant_ref_sink(scm_to_variant(type, value, value));
+    scm_dynwind_end();
+    return gig_type_transfer_object(G_TYPE_VARIANT, v, GI_TRANSFER_EVERYTHING);
+}
+
+static SCM
+variant_to_scm(GVariant *v)
+{
+    switch (g_variant_classify(v)) {
+    case G_VARIANT_CLASS_BOOLEAN:
+        return scm_from_bool(g_variant_get_boolean(v));
+    case G_VARIANT_CLASS_BYTE:
+        return scm_from_uint8(g_variant_get_byte(v));
+    case G_VARIANT_CLASS_INT16:
+        return scm_from_int16(g_variant_get_int16(v));
+    case G_VARIANT_CLASS_UINT16:
+        return scm_from_uint16(g_variant_get_uint16(v));
+    case G_VARIANT_CLASS_INT32:
+        return scm_from_int32(g_variant_get_int32(v));
+    case G_VARIANT_CLASS_UINT32:
+        return scm_from_uint32(g_variant_get_uint32(v));
+    case G_VARIANT_CLASS_INT64:
+        return scm_from_int64(g_variant_get_int64(v));
+    case G_VARIANT_CLASS_UINT64:
+        return scm_from_uint64(g_variant_get_uint64(v));
+    case G_VARIANT_CLASS_HANDLE:
+        return scm_from_int32(g_variant_get_handle(v));
+    case G_VARIANT_CLASS_DOUBLE:
+        return scm_from_double(g_variant_get_double(v));
+    case G_VARIANT_CLASS_STRING:
+    case G_VARIANT_CLASS_OBJECT_PATH:
+    case G_VARIANT_CLASS_SIGNATURE:
+        return scm_from_utf8_string(g_variant_get_string(v, NULL));
+    case G_VARIANT_CLASS_VARIANT:
+    {
+        GVariant *inner = g_variant_get_variant(v);
+        SCM result = variant_to_scm(inner);
+        g_variant_unref(inner);
+        return result;
+    }
+    case G_VARIANT_CLASS_MAYBE:
+    {
+        GVariant *inner = g_variant_get_maybe(v);
+        if (inner == NULL)
+            return SCM_BOOL_F;
+        SCM result = variant_to_scm(inner);
+        g_variant_unref(inner);
+        return result;
+    }
+    case G_VARIANT_CLASS_DICT_ENTRY:
+    {
+        GVariant *key = g_variant_get_child_value(v, 0);
+        GVariant *val = g_variant_get_child_value(v, 1);
+        SCM result = scm_cons(variant_to_scm(key), variant_to_scm(val));
+        g_variant_unref(key);
+        g_variant_unref(val);
+        return result;
+    }
+    case G_VARIANT_CLASS_ARRAY:
+        if (g_variant_is_of_type(v, G_VARIANT_TYPE_BYTESTRING)) {
+            gsize n;
+            const void *data = g_variant_get_fixed_array(v, &n, 1);
+            SCM bv = scm_c_make_bytevector(n);
+            if (n > 0)
+                memcpy(SCM_BYTEVECTOR_CONTENTS(bv), data, n);
+            return bv;
+        }
+        /* fall through */
+    case G_VARIANT_CLASS_TUPLE:
+    {
+        SCM result = SCM_EOL;
+        gsize n = g_variant_n_children(v);
+        for (gsize i = n; i > 0; i--) {
+            GVariant *child = g_variant_get_child_value(v, i - 1);
+            result = scm_cons(variant_to_scm(child), result);
+            g_variant_unref(child);
+        }
+        return result;
+    }
+    default:
+        g_return_val_if_reached(SCM_UNSPECIFIED);
+    }
+}
+
+// (variant->scheme variant)
+static SCM
+variant_to_scheme(SCM variant)
+{
+    SCM_ASSERT_TYPE(SCM_IS_A_P(variant, variant_class()), variant, SCM_ARG1,
+                    "variant->scheme", "GVariant");
+    return variant_to_scm(gig_type_peek_object(variant));
+}
+
 void
 gig_init_value(void)
 {
@@ -671,4 +924,6 @@ gig_init_value(void)
     scm_c_define_gsubr("%set!", 2, 0, 0, gig_value_set);
     scm_c_define_gsubr("%set-type!", 2, 0, 0, gig_value_set_type);
     scm_c_define_gsubr("%transform", 2, 0, 0, gig_value_transform);
+    scm_c_define_gsubr("scheme->variant", 2, 0, 0, scheme_to_variant);
+    scm_c_define_gsubr("variant->scheme", 1, 0, 0, variant_to_scheme);
 }
