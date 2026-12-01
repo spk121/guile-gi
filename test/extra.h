@@ -768,4 +768,8 @@ _GI_TEST_EXTERN
 gboolean
 extra_object_return_callback_survives (ExtraObjectReturnCallback func, ExtraVoidCallback meanwhile);
 
+_GI_TEST_EXTERN
+gboolean
+extra_fail_after_output (gchar **out, GError **error);
+
 #endif /* _EXTRA_H_ */

@@ -149,6 +149,8 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Outputs that a function sets before it fails with a GError are
+   released.
  - Setting an object or fundamental-instance GValue to a value that
    isn't an object raises wrong-type-arg without a critical warning
    first.

@@ -1849,3 +1849,18 @@ extra_object_return_callback_survives (ExtraObjectReturnCallback func, ExtraVoid
   g_object_remove_weak_pointer (object, (gpointer *) &object);
   return TRUE;
 }
+
+/**
+ * extra_fail_after_output:
+ * @out: (out) (transfer full): set to a large string before failing
+ * @error: a #GError
+ *
+ * Returns: %FALSE, always failing
+ */
+gboolean
+extra_fail_after_output (gchar **out, GError **error)
+{
+  *out = g_strnfill (16384, 'x');
+  g_set_error (error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "failed after setting the output");
+  return FALSE;
+}

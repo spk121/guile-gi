@@ -39,6 +39,8 @@ static SCM gig_callable_return_value(GigArgMap *amap, const char *name, GObject 
 static SCM convert_output_args(GigArgMap *amap, const char *func_name, GIArgument *in,
                                GIArgument *out, SCM output);
 static GIArgument *find_output_arg(GigArgMapEntry *entry, GIArgument *in, GIArgument *out);
+static void release_failed_outputs(GigArgMap *amap, const char *func_name, GIArgument *in,
+                                   GIArgument *out);
 
 
 GigArgsStore *
@@ -384,8 +386,10 @@ gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM 
             output = convert_output_args(amap, name, in_args, out_args, output);
     }
 
-    if (!ok)
+    if (!ok) {
+        release_failed_outputs(amap, name, self ? &in_args[1] : in_args, out_args);
         return SCM_UNDEFINED;
+    }
 
     switch (scm_c_length(output)) {
     case 0:
@@ -394,6 +398,31 @@ gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM 
         return scm_car(output);
     default:
         return scm_values(output);
+    }
+}
+
+// A function that fails may still have set some of its outputs, which
+// are ours to release if it gave them with a transfer: converting them
+// does that.  Outputs it left unset are zero, which converts to nothing.
+// In/out and caller-allocated outputs hold what the caller gave, so
+// they are left alone.
+static void
+release_failed_outputs(GigArgMap *amap, const char *func_name, GIArgument *in, GIArgument *out)
+{
+    for (int c_output_pos = 0; c_output_pos < amap->c_output_len; c_output_pos++) {
+        GigArgMapEntry *entry = gig_amap_get_output_entry_by_c(amap, c_output_pos);
+        if (entry->s_direction != GIG_ARG_DIRECTION_OUTPUT || entry->meta.transfer == GI_TRANSFER_NOTHING)
+            continue;
+        SCM obj;
+        size_t size = GIG_ARRAY_SIZE_UNKNOWN;
+        if (entry->child) {
+            GIArgument *size_arg = find_output_arg(entry->child, in, out);
+            gig_argument_c_to_scm(func_name, entry->child->i, &entry->child->meta, size_arg, &obj,
+                                  -1);
+            size = scm_is_unsigned_integer(obj, 0, SIZE_MAX) ? scm_to_size_t(obj) : 0;
+        }
+        gig_argument_c_to_scm(func_name, c_output_pos, &entry->meta, out + c_output_pos, &obj,
+                              size);
     }
 }
 
