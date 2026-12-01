@@ -226,8 +226,9 @@ gig_value_from_scm(GValue *value, SCM obj)
         if (!scm_is_real(obj))
             return GIG_VALUE_WRONG_TYPE;
         gdouble dval = scm_to_double(obj);
-        // Infinities and NaN are floats; finite values beyond them aren't.
-        if (isfinite(dval) && (dval < -G_MAXFLOAT || dval > G_MAXFLOAT))
+        // Infinities and NaN are floats; finite values beyond them
+        // aren't, nor is an exact number too large for a double.
+        if (isfinite(dval) ? (dval < -G_MAXFLOAT || dval > G_MAXFLOAT) : scm_is_exact(obj))
             return GIG_VALUE_OUT_OF_RANGE;
         g_value_set_float(value, dval);
         return 0;
@@ -238,6 +239,9 @@ gig_value_from_scm(GValue *value, SCM obj)
             return GIG_VALUE_WRONG_TYPE;
         gdouble temp;
         temp = scm_to_double(obj);
+        // An exact number too large for a double.
+        if (!isfinite(temp) && scm_is_exact(obj))
+            return GIG_VALUE_OUT_OF_RANGE;
         g_value_set_double(value, temp);
         return 0;
     }

@@ -155,4 +155,13 @@
   (test-equal "every function in the GIR is bound" 0 n-unbound)
   (test-equal "every function in the GIR has a shape the test knows" 0 n-unrecognized))
 
+;; An exact number too large for a double becomes an infinity when
+;; converted, but isn't one.
+(test-equal "float and double arguments too large to be infinities"
+  '(out-of-range out-of-range)
+  (map (lambda (proc)
+         (catch #t (lambda () (proc (expt 2 4096)) 'no-error)
+           (lambda (key . args) key)))
+       (list passthrough-one-gfloat passthrough-one-gdouble)))
+
 (test-end "everything.scm")

@@ -472,8 +472,9 @@ scm_to_c_real(S2C_ARG_DECL)
         if (!scm_is_real(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "float32");
         gdouble dtmp = scm_to_double(object);
-        // Infinities and NaN are floats; finite values beyond them aren't.
-        if (isfinite(dtmp) && (dtmp > FLT_MAX || dtmp < -FLT_MAX))
+        // Infinities and NaN are floats; finite values beyond them
+        // aren't, nor is an exact number too large for a double.
+        if (isfinite(dtmp) ? (dtmp > FLT_MAX || dtmp < -FLT_MAX) : scm_is_exact(object))
             scm_out_of_range(subr, object);
         arg->v_float = (float)dtmp;
     }
@@ -481,6 +482,9 @@ scm_to_c_real(S2C_ARG_DECL)
         if (!scm_is_real(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "float64");
         arg->v_double = scm_to_double(object);
+        // An exact number too large for a double.
+        if (!isfinite(arg->v_double) && scm_is_exact(object))
+            scm_out_of_range(subr, object);
     }
     else
         UNHANDLED;
