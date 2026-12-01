@@ -20,7 +20,5 @@
 #include <libguile.h>
 #include "gig_flag.h"
 
-SCM gig_symbol_to_enum(SCM type, SCM symbol);
-SCM gig_list_to_flags(SCM type, SCM symbol);
 
 #endif

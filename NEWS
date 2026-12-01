@@ -1,6 +1,10 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - A NULL string that native code returns or outputs is #f, as NULL
+   objects and boxed values are, even where the typelib doesn't say it
+   may be NULL.  It was "", which couldn't be told from an empty
+   string.
  - A GObject has one Scheme object: converting it again gives the same
    one, so eq?, eqv?, hashq tables, memq, assq and object properties
    work on GObjects.  It lives as long as anything holds the GObject,
@@ -127,6 +131,18 @@ New features
    as widget-class:set-template and widget-class:install-action.  A
    GtkBuilderScope implemented in Scheme gives template signal
    handlers that are Scheme procedures; the manual has an example.
+ - A function's enum argument may be a symbol, and a flags argument a
+   symbol or a list of symbols, as for properties: (box:new 'vertical
+   0) needed (symbol->enum <GtkOrientation> 'vertical).
+ - set-properties! sets several properties of an object in one call,
+   as g_object_set does, checking every value before setting any.
+ - scheme->variant and variant->scheme, in (gi types), convert
+   between Scheme values and GVariants by type string, standing in for
+   g_variant_new and g_variant_get.
+ - The new (gi gtk-helpers) module stands in for GTK functions that
+   take variable arguments: text-buffer-create-tag,
+   text-buffer-insert-with-tags, list-store-set! and tree-store-set!.
+   It works with GTK 3 or 4.
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a

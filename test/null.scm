@@ -17,14 +17,14 @@
 (test-equal "NULL boxed outputs, transfer none"
   ;; g_boxed_copy was called on them (a GLib critical), and the result
   ;; wrapped NULL.
-  '((#f #f) (#f #f) (#f #f ""))
+  '((#f #f) (#f #f) (#f #f #f))
   (list (values->list (boxed-struct-out-uninitialized))
         (values->list (gvalue-out-uninitialized))
         (values->list (gerror-out-transfer-none-uninitialized))))
 
 (test-equal "NULL boxed outputs, transfer full"
   ;; They became objects that wrapped NULL.
-  '(#f #f "")
+  '(#f #f #f)
   (values->list (gerror-out-uninitialized)))
 
 (test-equal "NULL param spec outputs"

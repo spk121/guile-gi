@@ -473,6 +473,14 @@ Enums are similar, except not accessed as lists.
 (symbol->bus-type 'system)
 @end example
 
+A function's enum argument can also be given as one of the enum's
+symbols, and a flags argument as a symbol or a list of symbols, as for
+properties.  The explicit forms above work too.
+@example
+(box:new 'vertical 0)
+(application:new "org.example.App" '(handles-open non-unique))
+@end example
+
 @node Structs and Unions
 @subsection Structs and Unions
 
@@ -882,7 +890,10 @@ procedures will likely fail to do anything sensible.
 @subsection Null Pointers and Optional Arguments
 
 If a native function has a pointer argument that can be NULL, the Guile
-@code{#f} can be sent or received to indicate a null pointer.
+@code{#f} can be sent or received to indicate a null pointer.  A NULL
+that native code returns or outputs is always @code{#f}: a string, an
+object or a boxed value, even where the typelib doesn't say it may be
+NULL.  So a NULL string differs from an empty one.
 
 @node Hash Tables and GHashTable Types
 @subsection Hash Tables and GHashTable Types
@@ -1224,6 +1235,13 @@ properties, so that the name may also overlap with a method or a signal
 of a different type. Other than that, they behave no different from
 @code{<GParam>}s -- in fact, they work by constructing a @code{<GParam>}
 and using their getters and setters.
+
+@deffn Procedure set-properties! object #:name value ...
+Sets several properties of @var{object} at once, as @code{g_object_set}
+does: @code{(set-properties! label #:label "Hi" #:selectable #t)}.
+Every value is checked first, so an error sets none of them, and the
+@code{notify} signals are emitted once they are all set.
+@end deffn
 
 Getting a property that isn't readable, or setting one that isn't
 writable, is an error, and so is setting a construct-only property
@@ -1958,6 +1976,34 @@ Returns @code{#t} of @var{object} is an instance of a @var{type}.
 @end deffn
 
 @c ----------------------------------------------------------------
+@subsection GVariants
+
+@code{g_variant_new} and @code{g_variant_get} take their values as
+variable arguments, so they aren't bound.  These procedures from
+@code{(gi types)} convert by a GVariant type string instead.
+
+@deffn Procedure scheme->variant type value
+Returns a @code{<GVariant>} of the definite type @var{type}, a string
+such as @code{"(si)"} or @code{"a@{sv@}"}, holding @var{value}.  A
+boolean is @code{#t} or @code{#f}; the integer types and @code{d} take
+numbers; @code{s}, @code{o} and @code{g} take strings; an array is a
+list, except that @code{ay} may also be a bytevector; a tuple is a list
+of its items; a dictionary entry is a pair, so a dictionary is an
+association list; a maybe is @code{#f} for nothing, or its value; and
+@code{v} takes a @code{<GVariant>}.  A value that doesn't fit raises
+@code{wrong-type-arg}.
+
+@example
+(scheme->variant "a@{sv@}" `(("name" . ,(scheme->variant "s" "Ann"))))
+@end example
+@end deffn
+
+@deffn Procedure variant->scheme variant
+Returns the value of @var{variant} as @code{scheme->variant} takes it,
+except that a @code{v} is unpacked to its value, and @code{ay} is a
+bytevector.
+@end deffn
+
 @node Enums and Flags
 @section Enums and Flags
 While GObject is an OOP framework and as such mainly focuses on objects,
@@ -2291,6 +2337,41 @@ state to its parameter, and one whose change-state procedure is
 (add-action-entries app
   `(("quit" ,(lambda (action parameter) (application:quit app)))
     ("dark-mode" #f #f "false")))
+@end example
+
+@subsection GTK Helpers
+
+@cindex GtkTextBuffer
+@cindex GtkListStore
+A few GTK functions take variable arguments, so they aren't bound.  The
+@code{(gi gtk-helpers)} library stands in for them.  It works with GTK
+3 or 4, whichever the program requires.
+
+@deffn Procedure text-buffer-create-tag buffer name #:property value ...
+Makes a @code{GtkTextTag} named @var{name}, or anonymous if @var{name}
+is @code{#f}, with the given properties, adds it to @var{buffer}'s tag
+table, and returns it, as @code{gtk_text_buffer_create_tag} does.
+@end deffn
+
+@deffn Procedure text-buffer-insert-with-tags buffer iter text tag ...
+Inserts @var{text} at @var{iter} in @var{buffer} and applies the tags
+to it, as @code{gtk_text_buffer_insert_with_tags} does.  A tag is a
+@code{GtkTextTag} or the name of one in @var{buffer}'s tag table.
+@var{iter} is moved to the end of the inserted text.
+@end deffn
+
+@deffn Procedure list-store-set! store iter column value ...
+@deffnx Procedure tree-store-set! store iter column value ...
+Sets columns of the row @var{iter} points at, given as column numbers
+and values, as @code{gtk_list_store_set} and @code{gtk_tree_store_set}
+do.  Each value is converted to its column's type.
+@end deffn
+
+@example
+(use-modules (gi gtk-helpers))
+(text-buffer-create-tag buffer "bold" #:weight 700)
+(text-buffer-insert-with-tags buffer iter "Hello" "bold")
+(list-store-set! store iter 0 "Ann" 1 42)
 @end example
 
 @node Compatibility

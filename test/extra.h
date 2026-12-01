@@ -720,4 +720,8 @@ _GI_TEST_EXTERN
 gsize
 extra_count_object_types (const GType *types, gsize n_types);
 
+_GI_TEST_EXTERN
+const gchar *
+extra_unmarked_null_string_return (void);
+
 #endif /* _EXTRA_H_ */

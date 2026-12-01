@@ -449,15 +449,43 @@ scm_to_c_integer(S2C_ARG_DECL)
         UNHANDLED;
 }
 
+// An enum argument may be given as one of its enum's values, or as its
+// symbol; a flags argument as a flags value, a symbol or a list of
+// symbols.  The method's specializer doesn't check them.
 static void
 scm_to_c_enum(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GType fundamental_type = G_TYPE_FUNDAMENTAL(meta->gtype);
-    if (fundamental_type == G_TYPE_ENUM)
+    // An enum or flags type without a GType has its typelib entry.  Its
+    // class is defined when it is loaded: it may not have been, if only
+    // a function that takes it was.
+    SCM type;
+    if (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS) {
+        type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        if (scm_is_unknown_class(type)) {
+            gig_type_define_with_info(meta->enum_info, SCM_EOL);
+            type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        }
+    }
+    else
+        type = gig_type_get_scheme_type(meta->gtype);
+    if (fundamental_type == G_TYPE_ENUM) {
+        if (scm_is_symbol(object))
+            object = gig_symbol_to_enum(type, object);
+        else if (!SCM_IS_A_P(object, type))
+            scm_wrong_type_arg_msg(subr, argpos, object, "enum value or symbol");
         arg->v_int = gig_enum_to_int(object);
-    else if (fundamental_type == G_TYPE_FLAGS)
+    }
+    else if (fundamental_type == G_TYPE_FLAGS) {
+        if (scm_is_symbol(object))
+            object = scm_list_1(object);
+        if (scm_is_list(object))
+            object = gig_list_to_flags(type, object);
+        else if (!SCM_IS_A_P(object, type))
+            scm_wrong_type_arg_msg(subr, argpos, object, "flags value, symbol or list of symbols");
         arg->v_uint = gig_flags_to_uint(object);
+    }
     else
         UNHANDLED;
 }
@@ -2013,8 +2041,10 @@ c_string_to_scm(C2S_ARG_DECL)
     // different internal encodings.  So for GI_TRANSFER_EVERYTHGING,
     // we just free.
     if (meta->gtype == G_TYPE_STRING) {
+        // NULL is #f, as for objects and boxed values, even when the
+        // typelib doesn't say it may be: so it differs from "".
         if (!arg->v_string)
-            *object = scm_c_make_string(0, SCM_MAKE_CHAR(0));
+            *object = SCM_BOOL_F;
         else {
             if (meta->pointer_type == GIG_DATA_UTF8_STRING) {
                 if (size != GIG_ARRAY_SIZE_UNKNOWN)

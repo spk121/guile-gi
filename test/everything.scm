@@ -39,15 +39,18 @@
     ((or "gfloat" "gdouble") 0.0)
     ("gboolean" #f)
     ("gunichar" #\nul)
-    ((or "utf8" "filename") "")
+    ;; The string outputs are NULL, which is #f.
+    ((or "utf8" "filename") #f)
     ("gpointer" #f)
     (_ 0)))
 
-;; The one exception: const_return_GType returns G_TYPE_OBJECT, while
-;; one_outparam_GType outputs 0, which is no type.
+;; The exceptions: const_return_GType returns G_TYPE_OBJECT, while
+;; one_outparam_GType outputs 0, which is no type; the string functions
+;; return "", while their outputs are NULL.
 (define (type-return type)
   (match type
     ("GType" <GObject>)
+    ((or "utf8" "filename") "")
     (_ (type-zero type))))
 
 (define (same . values)

@@ -285,6 +285,62 @@ gig_i_scm_get_property(SCM self, SCM property)
     return ret;
 }
 
+// (set-properties! object #:name value ...): sets several properties,
+// as g_object_set does.  Every value is checked and converted first,
+// so that an error sets none; the notifications are sent together once
+// all are set.
+static SCM
+gig_i_scm_set_properties_x(SCM self, SCM rest)
+{
+#define FUNC "set-properties!"
+    SCM_ASSERT(SCM_IS_A_P(self, gig_object_type()), self, SCM_ARG1, FUNC);
+    GObject *obj = gig_object_peek(self);
+    size_t n = scm_c_length(rest);
+    if (n % 2 != 0)
+        scm_misc_error(FUNC, "expected keywords and values, got ~S", scm_list_1(rest));
+    n /= 2;
+
+    scm_dynwind_begin(0);
+    const char **names = scm_dynfree(calloc(n, sizeof(char *)));
+    GValue *values = scm_dynfree(calloc(n, sizeof(GValue)));
+    GigValueArray value_array = { n, values };
+    // Registered after scm_dynfree, so it runs before VALUES is freed.
+    scm_dynwind_unwind_handler(unset_value_array, &value_array, SCM_F_WIND_EXPLICITLY);
+
+    SCM iter = rest;
+    for (size_t i = 0; i < n; i++, iter = scm_cddr(iter)) {
+        SCM key = scm_car(iter);
+        SCM svalue = scm_cadr(iter);
+        SCM_ASSERT_TYPE(scm_is_keyword(key), key, SCM_ARGn, FUNC, "keyword");
+        SCM name = scm_keyword_to_string(key);
+        names[i] = scm_dynfree(scm_to_utf8_string(name));
+        GParamSpec *pspec = g_object_class_find_property(G_OBJECT_GET_CLASS(obj), names[i]);
+        if (pspec == NULL)
+            scm_misc_error(FUNC, "object of type ~A does not have a property ~A",
+                           scm_list_2(SCM_CLASS_OF(self), name));
+        if (!(pspec->flags & G_PARAM_WRITABLE))
+            scm_misc_error(FUNC, "property ~A is not writable", scm_list_1(name));
+        if (pspec->flags & G_PARAM_CONSTRUCT_ONLY)
+            scm_misc_error(FUNC, "property ~A can only be set when the object is made",
+                           scm_list_1(name));
+        g_value_init(&values[i], G_PARAM_SPEC_VALUE_TYPE(pspec));
+        if (!set_unichar_property_value(pspec, &values[i], svalue))
+            gig_value_from_scm_with_error(&values[i], svalue, FUNC, SCM_ARGn);
+        if (!is_valid_property_value(pspec, &values[i]))
+            scm_out_of_range(FUNC, svalue);
+    }
+
+    SCM callerr = gig_callerr_begin();
+    g_object_freeze_notify(obj);
+    for (size_t i = 0; i < n; i++)
+        g_object_set_property(obj, names[i], &values[i]);
+    g_object_thaw_notify(obj);
+    scm_dynwind_end();
+    gig_callerr_end(callerr);
+    return SCM_UNSPECIFIED;
+#undef FUNC
+}
+
 static SCM
 gig_i_scm_set_property_x(SCM self, SCM property, SCM svalue)
 {
@@ -988,6 +1044,7 @@ gig_init_object()
     scm_c_define_gsubr("%object-get-pspec", 2, 0, 0, gig_i_scm_get_pspec);
     scm_c_define_gsubr("%get-property", 2, 0, 0, gig_i_scm_get_property);
     scm_c_define_gsubr("%set-property!", 3, 0, 0, gig_i_scm_set_property_x);
+    scm_c_define_gsubr("set-properties!", 1, 0, 1, gig_i_scm_set_properties_x);
     scm_c_define_gsubr("%connect", 4, 2, 0, gig_i_scm_connect);
     scm_c_define_gsubr("%emit", 2, 1, 1, gig_i_scm_emit);
     scm_c_define_gsubr("%define-object-type", 2, 5, 0, gig_i_scm_define_type);
