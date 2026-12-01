@@ -520,6 +520,7 @@ TESTS = \
   test/type.scm \
   test/signals.scm \
   test/callback-errors.scm \
+  test/pointer-object.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

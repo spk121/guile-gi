@@ -782,6 +782,21 @@ instance can point to the same pointer.
 Some procedures expect native void pointers.  For these arguments, you
 can pass a Guile foreign pointer or a Guile bytevector.
 
+@findex pointer->object
+Some callbacks receive their arguments as native void pointers: a
+@code{GCompareDataFunc} or a @code{GEqualFunc}, used to sort and search
+list models and lists, receives two items as Guile foreign pointers.
+@code{pointer->object} from @code{(gi types)} turns one into the object
+it points to:
+
+@example
+(list-store:sort store
+                 (lambda (a b data)
+                   (let ((a (action:get-name (pointer->object a)))
+                         (b (action:get-name (pointer->object b))))
+                     (cond ((string<? a b) -1) ((string=? a b) 0) (else 1)))))
+@end example
+
 @node Arrays
 @subsection Arrays
 
@@ -1833,6 +1848,18 @@ struct, and object base classes respectively.
 Given @var{object}, this procedure returns its GType as an integer. It
 returns @code{#f} if the object does not have a type registered in The
 GLib Dynamic Type System.
+@end deffn
+
+@deffn Procedure pointer->object pointer [class]
+Returns the object that @var{pointer}, a foreign pointer that native
+code lent, points to, holding a reference to it, or @code{#f} if
+@var{pointer} is null.  Without @var{class}, @var{pointer} must point
+to a type instance, such as a GObject, and the result is of its own
+class.  With @var{class}, it must point to an instance of @var{class}
+and the result is of its own class, or to a value of the boxed type
+@var{class} and the result is a copy of it.  Otherwise it raises a
+@code{wrong-type-arg} error.  A pointer to anything else, or to memory
+that has been freed, may crash the program.
 @end deffn
 
 @deffn Procedure gtype-get-scheme-type gtype

@@ -105,6 +105,10 @@ New features
    opaque GdkToplevelSize, GdkDragSurfaceSize and
    GtkBuildableParseContext.  The functions that use them, such as
    GSK's rounded clips, gradients and shadows, are now bound.
+ - pointer->object, in (gi types), turns a pointer that a callback
+   receives into the object it points to: the items a GCompareDataFunc
+   or GEqualFunc compares, when sorting or searching a GListStore or a
+   GtkCustomSorter's list, for example.
 
 Bug fixes
  - Every GObject a program drops is released.  The collector releases
