@@ -55,7 +55,31 @@ struct _GigCallback
     void *user_data;
     // Whether S_FUNC is protected from the garbage collector.
     bool is_protected;
+    // What the last call in each thread returned with transfer none,
+    // which C borrows: KeptResults, kept until that thread's next call,
+    // or until the callback is freed.
+    slist_t *kept;
 };
+
+// What a call of a callback in THREAD returned with transfer none: the
+// memory converting it for C allocated, and the Scheme values C borrows
+// pointers into, protected from the collector.
+typedef struct
+{
+    GThread *thread;
+    slist_t *results;
+    SCM values;
+} KeptResults;
+
+static void
+kept_results_free(void *data)
+{
+    KeptResults *kept = data;
+    slist_free(&kept->results, free);
+    if (!scm_is_null(kept->values))
+        scm_gc_unprotect_object(kept->values);
+    free(kept);
+}
 
 // The live callbacks for Scheme procedures, and those C is done with,
 // which are freed once nothing is invoking them.  C can be done with a
@@ -328,6 +352,62 @@ has_returned_outputs(GigArgMap *amap)
     return false;
 }
 
+// Whether converting a value of type META for C allocates only what a
+// free list can hold.  Arrays and hash tables that GLib reference counts
+// are released when the conversion's dynamic extent ends instead, which
+// for a callback's result is before C has it: those, and containers of
+// them, are left alone.
+static bool
+result_is_keepable(GigTypeMeta *meta)
+{
+    GType t = meta->gtype;
+    if (t == G_TYPE_ARRAY || t == G_TYPE_BYTE_ARRAY || t == G_TYPE_PTR_ARRAY
+        || t == G_TYPE_HASH_TABLE)
+        return false;
+    for (unsigned i = 0; i < meta->n_params; i++)
+        if (!result_is_keepable(&meta->params[i]))
+            return false;
+    return true;
+}
+
+static void
+free_results(void *results)
+{
+    slist_free(results, free);
+}
+
+// Keeps what a call of GCB in this thread returned with transfer none,
+// RESULTS and VALUES, in place of what this thread's previous call
+// returned, which C is done with.  What another thread's call returned,
+// which C may still be using, is left.
+static void
+keep_results(GigCallback *gcb, slist_t *results, SCM values)
+{
+    if (!scm_is_null(values))
+        scm_gc_protect_object(values);
+    GThread *self = g_thread_self();
+    KeptResults *old = NULL;
+    g_mutex_lock(&callback_lock);
+    KeptResults *kept = NULL;
+    for (slist_t *x = gcb->kept; x != NULL && kept == NULL; x = x->next)
+        if (((KeptResults *)x->data)->thread == self)
+            kept = x->data;
+    if (kept == NULL) {
+        kept = xcalloc(1, sizeof(KeptResults));
+        kept->thread = self;
+        kept->values = SCM_EOL;
+        slist_prepend(&gcb->kept, kept);
+    }
+    else {
+        old = xmemdup(kept, sizeof(KeptResults));
+    }
+    kept->results = results;
+    kept->values = values;
+    g_mutex_unlock(&callback_lock);
+    if (old)
+        kept_results_free(old);
+}
+
 static void *
 callback_binding_inner(struct callback_binding_args *args)
 {
@@ -493,6 +573,13 @@ callback_binding_inner(struct callback_binding_args *args)
         GIArgument giarg;
         size_t size;
         int start = 0;
+        // What converting the results for C allocates, freed here only
+        // if a conversion fails.
+        slist_t *results = NULL;
+        scm_dynwind_unwind_handler(free_results, &results, 0);
+        // The Scheme values C borrows pointers into: the return value
+        // and outputs with transfer none.
+        SCM borrowed = SCM_EOL;
 
         size_t n_values_ = scm_c_nvalues(s_ret);
         assert(n_values_ < G_MAXINT32);
@@ -502,8 +589,11 @@ callback_binding_inner(struct callback_binding_args *args)
         if (amap->return_val.meta.gtype != G_TYPE_NONE) {
             start = 1;
             SCM real_ret = scm_c_value_ref(s_ret, 0);
-            gig_argument_scm_to_c(callback_name, 0, &amap->return_val.meta, real_ret, NULL, &giarg,
-                                  &size);
+            gig_argument_scm_to_c(callback_name, 0, &amap->return_val.meta, real_ret,
+                                  result_is_keepable(&amap->return_val.meta) ? &results : NULL,
+                                  &giarg, &size);
+            if (amap->return_val.meta.transfer == GI_TRANSFER_NOTHING)
+                borrowed = scm_cons(real_ret, borrowed);
             store_output(&(amap->return_val), (void ***)&ret, &giarg);
 
             if (amap->return_val.meta.has_size && amap->return_val.child) {
@@ -529,8 +619,11 @@ callback_binding_inner(struct callback_binding_args *args)
             if (s_output_pos + start >= n_values)
                 scm_misc_error(callback_name, "too few return values", SCM_EOL);
             SCM real_value = scm_c_value_ref(s_ret, s_output_pos + start);
-            gig_argument_scm_to_c(callback_name, real_cpos, &entry->meta, real_value, NULL, &giarg,
+            gig_argument_scm_to_c(callback_name, real_cpos, &entry->meta, real_value,
+                                  result_is_keepable(&entry->meta) ? &results : NULL, &giarg,
                                   &size);
+            if (entry->meta.transfer == GI_TRANSFER_NOTHING)
+                borrowed = scm_cons(real_value, borrowed);
             // ffi_args is indexed by position in the callback's
             // signature (real_cpos), not by output position.
             store_output(entry, ffi_args[real_cpos], &giarg);
@@ -541,6 +634,12 @@ callback_binding_inner(struct callback_binding_args *args)
                 store_output(entry->child, ffi_args[entry->child->i], &tmp);
             }
         }
+        // C borrows what it was given with transfer none: keep it until
+        // this thread's next call.  A call that gave C nothing to borrow
+        // keeps nothing, not even what it returned.
+        if (results != NULL || !scm_is_null(borrowed) || gcb->kept != NULL)
+            keep_results(gcb, results, borrowed);
+        results = NULL;
     }
     scm_dynwind_end();
     return (void *)1;
@@ -577,18 +676,13 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args.gcb = user_data;
 
     g_atomic_int_inc(&args.gcb->active);
-    scm_init_guile();
 
-    // If we're not in the main thread, we catch and error at this
-    // level.  But in the main thread, there is assuredly some higher
-    // level catch.
-
-    if (scm_is_true(scm_fluid_ref(gig_callback_thread_fluid)))
-        callback_binding_catching(&args);
-    else {
-        if (NULL == scm_with_guile(callback_binding_catching, &args))
-            scm_sad_quit();
-    }
+    // C may call back in any thread, in Guile mode or not.
+    // scm_with_guile is cheap in a thread that is: scm_init_guile, which
+    // this used, finds the stack's bounds, and for the main thread reads
+    // /proc/self/maps to do so, on every call.
+    if (NULL == scm_with_guile(callback_binding_catching, &args))
+        scm_sad_quit();
     // C calls a callback with async scope once.
     if (args.gcb->scope == GI_SCOPE_TYPE_ASYNC)
         callback_release(args.gcb);
@@ -655,7 +749,7 @@ c_callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args.ffi_args = ffi_args;
     args.gcb = user_data;
 
-    scm_init_guile();
+    // Scheme calls this, so the thread is in Guile mode.
 
     // If we're not in the main thread, we catch and error at this
     // level.  But in the main thread, there is assuredly some higher
@@ -1221,6 +1315,7 @@ callback_free(GigCallback *gcb)
     }
     if (gcb->is_protected)
         scm_gc_unprotect_object(gcb->s_func);
+    slist_free(&gcb->kept, kept_results_free);
 
     free(gcb);
 }

@@ -149,6 +149,33 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Calls into C are about 40 times faster: each entered Guile mode
+   again with scm_init_guile, which reads /proc/self/maps for the main
+   thread, taking some 140 microseconds a call.
+ - Emitting a signal with an argument that can't be converted no longer
+   leaks the signal's values.
+ - Outputs that a function sets before it fails with a GError are
+   released.
+ - Setting an object or fundamental-instance GValue to a value that
+   isn't an object raises wrong-type-arg without a critical warning
+   first.
+ - A list argument with an element that can't be converted no longer
+   leaks.
+ - What a callback returns with transfer none, which C borrows, is kept
+   until its next call: a string or array it returned leaked on every
+   call, and an object could be collected while C used it.
+ - An in/out argument with transfer everything or container no longer
+   leaks the box that holds its value for C.
+ - The objects in a GArray that C gives Scheme with transfer everything
+   are no longer leaked: their wrappers take the array's references.
+ - Numeric arrays that C gives Scheme, with transfer everything or
+   container, are freed: they were taken as the vectors' memory, which
+   Guile never frees unless it allocated it.  Empty arrays with
+   transfer everything, and boolean and character arrays with transfer
+   container, are freed too.
+ - A method that takes its instance with transfer full, such as
+   bytes:unref-to-array, is given a reference of its own: it consumed
+   the wrapper's, which was then released twice.
  - +inf.0, -inf.0 and +nan.0 are accepted for float arguments and
    properties; infinities raised out-of-range.
  - Arrays of GTypes, and of objects, boxed values and variants, may be

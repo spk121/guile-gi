@@ -29,7 +29,7 @@ static void release_unused(GigArgsStore *store);
 static void object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *in_args,
                             slist_t **free_list, GIArgument *out_args);
 static void attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args);
-static void store_argument(int invoke_in, int invoke_out, bool inout, bool inout_free,
+static void store_argument(int invoke_in, int invoke_out, bool inout,
                            GIArgument *arg, GIArgument *in_args, slist_t **free_list,
                            GIArgument *out_args);
 static SCM gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM args,
@@ -39,6 +39,8 @@ static SCM gig_callable_return_value(GigArgMap *amap, const char *name, GObject 
 static SCM convert_output_args(GigArgMap *amap, const char *func_name, GIArgument *in,
                                GIArgument *out, SCM output);
 static GIArgument *find_output_arg(GigArgMapEntry *entry, GIArgument *in, GIArgument *out);
+static void release_failed_outputs(GigArgMap *amap, const char *func_name, GIArgument *in,
+                                   GIArgument *out);
 
 
 GigArgsStore *
@@ -268,10 +270,9 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
     GIArgument arg;
     GigArgMapEntry *entry;
     size_t size;
-    int i;
     int c_invoke_in, c_invoke_out, c_child_invoke_in;
     bool is_in, is_out;
-    bool inout, inout_free;
+    bool inout;
 
     entry = gig_amap_get_input_entry_by_s(amap, s);
     gig_argument_scm_to_c(name, s, &entry->meta, obj, free_list, &arg, &size);
@@ -290,14 +291,7 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
     inout = is_in && is_out && !entry->meta.is_caller_allocates;
     if (is_in && is_out && !inout)
         memcpy(&out_args[c_invoke_out], &arg, sizeof(GIArgument));
-    if (inout) {
-        gig_amap_input_s2i(amap, s, &i);
-        inout_free = (amap->pdata[i].meta.transfer == GI_TRANSFER_NOTHING);
-    }
-    else
-        inout_free = false;
-    store_argument(c_invoke_in, c_invoke_out, inout, inout_free, &arg,
-                   in_args, free_list, out_args);
+    store_argument(c_invoke_in, c_invoke_out, inout, &arg, in_args, free_list, out_args);
 
     // If this argument is an array with an associated size, store the
     // array size as well.
@@ -317,26 +311,23 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
             c_child_invoke_out = -1;
 
         inout = is_in && is_out;
-        if (inout)
-            inout_free = (amap->pdata[i_child].meta.transfer == GI_TRANSFER_NOTHING);
-        else
-            inout_free = false;
-        store_argument(c_child_invoke_in, c_child_invoke_out, inout, inout_free, &size_arg,
+        store_argument(c_child_invoke_in, c_child_invoke_out, inout, &size_arg,
                        in_args, free_list, out_args);
     }
 }
 
 static void
-store_argument(int invoke_in, int invoke_out, bool inout, bool inout_free, GIArgument *arg,
+store_argument(int invoke_in, int invoke_out, bool inout, GIArgument *arg,
                GIArgument *in_args, slist_t **free_list, GIArgument *out_args)
 {
     if (invoke_in >= 0) {
         if (inout) {
+            // C is given a pointer to a box holding the value.  The box,
+            // not what it holds, is freed with the store, after the
+            // output has been converted, whatever the transfer.
             void **dup = xmemdup(arg, sizeof(GIArgument));
             in_args[invoke_in].v_pointer = dup;
-
-            if (inout_free)
-                slist_prepend(free_list, dup);
+            slist_prepend(free_list, dup);
 
             out_args[invoke_out].v_pointer = NULL;
         }
@@ -395,8 +386,10 @@ gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM 
             output = convert_output_args(amap, name, in_args, out_args, output);
     }
 
-    if (!ok)
+    if (!ok) {
+        release_failed_outputs(amap, name, self ? &in_args[1] : in_args, out_args);
         return SCM_UNDEFINED;
+    }
 
     switch (scm_c_length(output)) {
     case 0:
@@ -405,6 +398,31 @@ gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM 
         return scm_car(output);
     default:
         return scm_values(output);
+    }
+}
+
+// A function that fails may still have set some of its outputs, which
+// are ours to release if it gave them with a transfer: converting them
+// does that.  Outputs it left unset are zero, which converts to nothing.
+// In/out and caller-allocated outputs hold what the caller gave, so
+// they are left alone.
+static void
+release_failed_outputs(GigArgMap *amap, const char *func_name, GIArgument *in, GIArgument *out)
+{
+    for (int c_output_pos = 0; c_output_pos < amap->c_output_len; c_output_pos++) {
+        GigArgMapEntry *entry = gig_amap_get_output_entry_by_c(amap, c_output_pos);
+        if (entry->s_direction != GIG_ARG_DIRECTION_OUTPUT || entry->meta.transfer == GI_TRANSFER_NOTHING)
+            continue;
+        SCM obj;
+        size_t size = GIG_ARRAY_SIZE_UNKNOWN;
+        if (entry->child) {
+            GIArgument *size_arg = find_output_arg(entry->child, in, out);
+            gig_argument_c_to_scm(func_name, entry->child->i, &entry->child->meta, size_arg, &obj,
+                                  -1);
+            size = scm_is_unsigned_integer(obj, 0, SIZE_MAX) ? scm_to_size_t(obj) : 0;
+        }
+        gig_argument_c_to_scm(func_name, c_output_pos, &entry->meta, out + c_output_pos, &obj,
+                              size);
     }
 }
 

@@ -304,6 +304,23 @@
     (set-properties! pair #:left 3 #:right 4)
     seen))
 
+;; A handler that returns nothing to C kept what it returned anyway: one
+;; returning its object kept the object alive, and so the handler too.
+(define count-spec (param-spec-int "count" "count" "A count" 0 10 0
+                                   (list->param-flags '(readwrite))))
+(define <OopCounted> (register-type "OopCounted" <GObject> (list count-spec)))
+
+(test-assert "a handler's unused result doesn't keep its object"
+  (let ((guardian (make-guardian)))
+    (let ((object (make <OopCounted>)))
+      (connect object notify (lambda (self pspec) self))
+      (set! (count-spec object) 3)
+      (guardian object))
+    (let loop ((tries 0))
+      (gc)
+      (or (guardian)
+          (and (< tries 50) (begin (usleep 20000) (loop (1+ tries))))))))
+
 ;;; #:class-init
 
 (test-equal "class-init is called once, with the class"

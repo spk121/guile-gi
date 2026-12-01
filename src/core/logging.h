@@ -63,15 +63,18 @@ LogWriterOutput log_writer_journald(LogLevelFlags log_level, const LogField *fie
 LogWriterOutput log_writer_default(LogLevelFlags log_level, const LogField *fields,
                                    size_t n_fields, void *user_data);
 void log_structured(const char *log_domain, LogLevelFlags log_level, ...);
+bool log_is_enabled(const char *glog_domain, LogLevelFlags log_level, const char *domain);
 
 #define assert_not_reached() (assert(0))
 
+// The arguments aren't evaluated unless the message would be written.
 #define gig_debug_internal(level, domain, ...)                                                    \
     do                                                                                            \
     {                                                                                             \
-        log_structured(G_LOG_DOMAIN, level, "CODE_FILE", __FILE__, "CODE_LINE",                   \
-                       G_STRINGIFY(__LINE__), "CODE_FUNC", __func__, "GIG_DOMAIN", domain,        \
-                       "MESSAGE", __VA_ARGS__);                                                   \
+        if (log_is_enabled(G_LOG_DOMAIN, level, domain))                                          \
+            log_structured(G_LOG_DOMAIN, level, "CODE_FILE", __FILE__, "CODE_LINE",               \
+                           G_STRINGIFY(__LINE__), "CODE_FUNC", __func__, "GIG_DOMAIN", domain,    \
+                           "MESSAGE", __VA_ARGS__);                                               \
     } while (false)
 #define gig_debug_transfer(...) gig_debug_internal(LOG_LEVEL_DEBUG, "transfers", __VA_ARGS__)
 #define gig_debug_load(...) gig_debug_internal(LOG_LEVEL_DEBUG, "load", __VA_ARGS__)

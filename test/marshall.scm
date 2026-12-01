@@ -530,4 +530,51 @@
     (gclosure-in (gclosure-return))
     #t))
 
+;;; Speed
+
+;; Each call entered Guile mode again with scm_init_guile, which for the
+;; main thread reads /proc/self/maps to find the stack: about 140 us a
+;; call.  It is a few us now; the bound allows for slow machines.
+(test-assert "a function call doesn't take tens of microseconds"
+  (let ((start (get-internal-real-time)))
+    (do ((i 0 (1+ i))) ((= i 20000))
+      (int-in-max 2147483647))
+    (< (/ (- (get-internal-real-time) start) internal-time-units-per-second)
+       0.8)))
+
+;;; Leaks
+
+;; How many bytes malloc has given out, from glibc's mallinfo2, or #f.
+(define malloc-in-use
+  (let ((mallinfo2 (false-if-exception
+                    (pointer->procedure (make-list 10 size_t) (dynamic-func "mallinfo2" (dynamic-link)) '()))))
+    (and mallinfo2
+         (lambda ()
+           (list-ref (parse-c-struct (mallinfo2) (make-list 10 size_t)) 7)))))
+
+;; Whether calling THUNK 5000 times leaves more than 64 KiB allocated
+;; with malloc.
+(define (mallocs? thunk)
+  (thunk)
+  (gc)
+  (let ((before (malloc-in-use)))
+    (do ((i 0 (1+ i))) ((= i 5000))
+      (thunk))
+    (gc)
+    (> (- (malloc-in-use) before) (* 64 1024))))
+
+(unless malloc-in-use
+  (test-skip 1))
+(test-assert "an in/out argument with transfer everything doesn't leak"
+  ;; C is given a pointer to a box holding the value: the box was freed
+  ;; only with transfer nothing.
+  (not (mallocs? (lambda () (utf8-full-inout! "const ♥ utf8")))))
+
+(unless malloc-in-use
+  (test-skip 1))
+(test-assert "a list whose element can't be converted doesn't leak"
+  ;; The array the elements were gathered in wasn't freed.
+  (not (mallocs? (lambda ()
+                   (false-if-exception (glist-utf8-none-in '("0" "1" 2)))))))
+
 (test-end "marshall.scm")

@@ -187,6 +187,29 @@
 (test-assert "opaque struct from a pointer"
   (is-a? (pointer->toplevel-size (make-pointer 1)) <GdkToplevelSize>))
 
+;; Reading an array field made a vector of memory from malloc, which
+;; Guile never frees: each read leaked 96 bytes.
+;; statm counts pages, whose size isn't 4 KiB everywhere.
+(define page-size
+  ((pointer->procedure (@ (system foreign) int) (dynamic-func "getpagesize" (dynamic-link)) '())))
+
+(define (resident-size)
+  (call-with-input-file "/proc/self/statm"
+    (lambda (port) (read port) (* page-size (read port)))))
+
+(unless (file-exists? "/proc/self/statm")
+  (test-skip 1))
+(test-assert "reading an array field doesn't leak"
+  (let ((c (make-time-coord 42)))
+    (time-coord:axes c)
+    (gc)
+    (let ((before (resident-size)))
+      (do ((i 0 (1+ i))) ((= i 200000))
+        (time-coord:axes c)
+        (when (zero? (modulo i 20000)) (gc)))
+      (gc)
+      (< (- (resident-size) before) (* 8 1024 1024)))))
+
 ;;; GskPathPoint has a GType, but the typelib gives its size as 0.
 
 (unless have-gsk-path?

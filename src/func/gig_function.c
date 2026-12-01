@@ -57,7 +57,7 @@ static void make_formals(GICallableInfo *, GigArgMap *, int n_inputs, SCM self_t
                          SCM *formals, SCM *specializers);
 static void function_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data);
 static SCM function_invoke(GIFunctionInfo *info, GigArgMap *amap, const char *name,
-                           GObject *object, SCM args, GError **error);
+                           GObject *object, SCM s_self, SCM args, GError **error);
 
 static SCM proc4function(GIFunctionInfo *info, const char *name, SCM self_type,
                          int *req, int *opt, SCM *formals, SCM *specs);
@@ -437,7 +437,7 @@ create_gsubr(GIFunctionInfo *function_info, const char *name, SCM self_type,
 
 static SCM
 function_invoke(GIFunctionInfo *func_info, GigArgMap *amap, const char *name, GObject *self,
-                SCM args, GError **error)
+                SCM s_self, SCM args, GError **error)
 {
     GigArgsStore *store;
     gboolean ok;
@@ -449,6 +449,13 @@ function_invoke(GIFunctionInfo *func_info, GigArgMap *amap, const char *name, GO
     scm_dynwind_unwind_handler((void (*)(void *))gig_args_store_free, store,
                                SCM_F_WIND_EXPLICITLY);
     gig_args_store_initialize(store, amap, name, self, args);
+    // A method that takes its instance with transfer full, such as
+    // g_bytes_unref_to_array, consumes a reference: give it its own,
+    // once the arguments are converted, so that an error doesn't leak
+    // it.  The wrapper keeps its own.
+    if (scm_is_true(s_self)
+        && g_callable_info_get_instance_ownership_transfer(func_info) == GI_TRANSFER_EVERYTHING)
+        store->in_args[0].v_pointer = gig_type_ref_object(s_self);
 
     // Make the actual call.
     // Use GObject's ffi to call the C function.
@@ -533,9 +540,9 @@ function_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     GObject *self = NULL;
     SCM s_args = SCM_UNDEFINED;
 
-    // When using GLib thread functions, could this be the entrypoint
-    // into Guile for this thread?
-    scm_init_guile();
+    // Scheme calls this, so the thread is in Guile mode.  (scm_init_guile
+    // would find the stack's bounds, reading /proc/self/maps for the
+    // main thread, on every call.)
 
     assert(cif != NULL);
     assert(ret != NULL);
@@ -558,17 +565,22 @@ function_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
         scm_c_activate_hook_2(gig_before_function_hook, scm_from_utf8_string(gfn->name), s_args);
 #endif
 
+    // The wrapper of the instance, if it is one.
+    SCM s_self = SCM_BOOL_F;
     if (g_callable_info_is_method(gfn->function_info)) {
         // The method's specializer has checked its type.
         self = gig_foreign_struct_peek_any(scm_car(s_args));
-        if (self == NULL)
-            self = gig_type_peek_object(scm_car(s_args));
+        if (self == NULL) {
+            s_self = scm_car(s_args);
+            self = gig_type_peek_object(s_self);
+        }
         s_args = scm_cdr(s_args);
     }
 
     // Then invoke the actual function
     GError *err = NULL;
-    SCM output = function_invoke(gfn->function_info, gfn->amap, gfn->name, self, s_args, &err);
+    SCM output = function_invoke(gfn->function_info, gfn->amap, gfn->name, self, s_self, s_args,
+                                 &err);
 
     // If there is a GError, write an error and exit.
     if (err)

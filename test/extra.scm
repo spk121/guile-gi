@@ -825,6 +825,107 @@
   #f
   (unmarked-null-string-return))
 
+;; Memory that C gives Scheme and that Scheme doesn't free shows as
+;; growth of the process: each call leaks 16 KiB, so 2000 calls leak
+;; 32 MiB.
+;; statm counts pages, whose size isn't 4 KiB everywhere.
+(define page-size
+  ((pointer->procedure (@ (system foreign) int) (dynamic-func "getpagesize" (dynamic-link)) '())))
+
+(define (resident-size)
+  (call-with-input-file "/proc/self/statm"
+    (lambda (port) (read port) (* page-size (read port)))))
+
+(define (leaks? thunk)
+  (thunk)
+  (gc)
+  (let ((before (resident-size)))
+    (do ((i 0 (1+ i))) ((= i 2000))
+      (thunk)
+      (when (zero? (modulo i 200)) (gc)))
+    (gc)
+    (> (- (resident-size) before) (* 16 1024 1024))))
+
+(define have-statm? (file-exists? "/proc/self/statm"))
+
+(unless have-statm? (test-skip 4))
+(test-assert "a numeric array with transfer everything is freed"
+  ;; It was taken as the vector's memory, which only memory from the
+  ;; collector can be.
+  (not (leaks? int-array-full-return)))
+
+(test-assert "a numeric array with transfer container is freed"
+  (not (leaks? int-array-container-return)))
+
+(test-assert "a boolean array with transfer container is freed"
+  (not (leaks? boolean-array-container-return)))
+
+(test-assert "an empty array with transfer everything is freed"
+  (not (leaks? empty-int-array-full-return)))
+
+;; The objects in a GArray with transfer everything were converted as
+;; borrowed, taking references of their own, and the array's were never
+;; released.
+(test-equal "a GArray of objects with transfer everything"
+  1
+  (let ((objects (object-garray-full-return)))
+    (object:ref-count (vector-ref objects 0))))
+
+;; What a callback returned with transfer none, which C borrows, was
+;; converted without being kept: a string leaked on each call, and an
+;; object could be collected while C used it.
+(define malloc-in-use
+  (let ((mallinfo2 (false-if-exception
+                    (pointer->procedure (make-list 10 size_t)
+                                        (dynamic-func "mallinfo2" (dynamic-link)) '()))))
+    (and mallinfo2
+         (lambda ()
+           (list-ref (parse-c-struct (mallinfo2) (make-list 10 size_t)) 7)))))
+
+(unless malloc-in-use (test-skip 1))
+(test-assert "a string a callback returns with transfer none doesn't leak"
+  (begin
+    (call-string-return-callback (lambda () "a borrowed string") 10)
+    (gc)
+    (let ((before (malloc-in-use)))
+      (call-string-return-callback (lambda () "a borrowed string") 5000)
+      (gc)
+      (< (- (malloc-in-use) before) (* 64 1024)))))
+
+(unless malloc-in-use (test-skip 1))
+(test-assert "an output set before a GError doesn't leak"
+  ;; The outputs weren't converted when the function failed, so one it
+  ;; had set was never released.
+  (begin
+    (false-if-exception (fail-after-output))
+    (gc)
+    (let ((before (malloc-in-use)))
+      (do ((i 0 (1+ i))) ((= i 2000))
+        (false-if-exception (fail-after-output)))
+      (gc)
+      (< (- (malloc-in-use) before) (* 1024 1024)))))
+
+(unless malloc-in-use (test-skip 1))
+(test-assert "emitting a signal with a value that can't be converted doesn't leak"
+  ;; The array of the signal's values wasn't freed.
+  (let ((object (make <GObject>))
+        (notify-signal (make-signal #:name "notify")))
+    (false-if-exception (notify-signal object 5))
+    (gc)
+    (let ((before (malloc-in-use)))
+      (do ((i 0 (1+ i))) ((= i 5000))
+        (false-if-exception (notify-signal object 5)))
+      (gc)
+      (< (- (malloc-in-use) before) (* 64 1024)))))
+
+(test-assert "an object a callback returns with transfer none is kept"
+  (object-return-callback-survives?
+   (lambda () (make <GObject>))
+   (lambda ()
+     (do ((i 0 (1+ i))) ((= i 5))
+       (gc)
+       (usleep 10000)))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
@@ -902,6 +1003,18 @@
   ;; A wrong argument used to be passed as NULL with a critical warning.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
     (dynamic-wind (const #t) thunk (lambda () (log-set-always-fatal old)))))
+
+;; A value that isn't an object was peeked at as one first, which was a
+;; critical, before it was found to be of the wrong type.
+(test-equal "an object or param spec GValue set to a non-object"
+  '(wrong-type-arg wrong-type-arg)
+  (with-fatal-criticals
+   (lambda ()
+     (map (lambda (type)
+            (catch #t
+              (lambda () (let ((value (make <GValue>))) (set! (value type) 5)) 'no-error)
+              (lambda (key . args) key)))
+          (list G_TYPE_OBJECT (get-gtype <GParam>))))))
 
 (test-equal "a nullable interface argument"
   '(#t #f)

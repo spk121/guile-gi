@@ -1743,3 +1743,124 @@ extra_unmarked_null_string_return (void)
 {
   return NULL;
 }
+
+#define EXTRA_BIG_ARRAY 4096
+
+/**
+ * extra_int_array_container_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer container): a large array of zeros
+ */
+gint *
+extra_int_array_container_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_boolean_array_container_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer container): a large array of FALSE
+ */
+gboolean *
+extra_boolean_array_container_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gboolean, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_empty_int_array_full_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer full): an empty array, in a
+ *   large allocation
+ */
+gint *
+extra_empty_int_array_full_return (gint *length)
+{
+  *length = 0;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_int_array_full_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer full): a large array of zeros
+ */
+gint *
+extra_int_array_full_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_object_garray_full_return:
+ *
+ * Returns: (element-type GObject) (transfer full): an array of one new
+ *   object, whose only reference the array gives
+ */
+GArray *
+extra_object_garray_full_return (void)
+{
+  GArray *array = g_array_new (FALSE, FALSE, sizeof (GObject *));
+  GObject *object = g_object_new (G_TYPE_OBJECT, NULL);
+  g_array_append_val (array, object);
+  return array;
+}
+
+/**
+ * extra_call_string_return_callback:
+ * @func: (scope call): a callback
+ * @n_times: how many times to call it
+ *
+ * Returns: the total length of what @func returned
+ */
+gsize
+extra_call_string_return_callback (ExtraStringReturnCallback func, gint n_times)
+{
+  gsize total = 0;
+  for (gint i = 0; i < n_times; i++)
+    total += strlen (func ());
+  return total;
+}
+
+/**
+ * extra_object_return_callback_survives:
+ * @func: (scope call): returns an object with transfer none
+ * @meanwhile: (scope call): called while the object is borrowed
+ *
+ * Returns: whether the object @func returned still exists after
+ *   @meanwhile, which may collect garbage
+ */
+gboolean
+extra_object_return_callback_survives (ExtraObjectReturnCallback func, ExtraVoidCallback meanwhile)
+{
+  GObject *object = func ();
+  g_object_add_weak_pointer (object, (gpointer *) &object);
+  meanwhile ();
+  if (object == NULL)
+    return FALSE;
+  g_object_remove_weak_pointer (object, (gpointer *) &object);
+  return TRUE;
+}
+
+/**
+ * extra_fail_after_output:
+ * @out: (out) (transfer full): set to a large string before failing
+ * @error: a #GError
+ *
+ * Returns: %FALSE, always failing
+ */
+gboolean
+extra_fail_after_output (gchar **out, GError **error)
+{
+  *out = g_strnfill (16384, 'x');
+  g_set_error (error, G_FILE_ERROR, G_FILE_ERROR_FAILED, "failed after setting the output");
+  return FALSE;
+}
