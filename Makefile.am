@@ -513,6 +513,7 @@ TESTS = \
   test/gtk4-cclosure.scm \
   test/gtk4-structs.scm \
   test/gtk4-tree-model.scm \
+  test/gtk4-template.scm \
   test/grilo.scm \
   test/oop.scm \
   test/value.scm \

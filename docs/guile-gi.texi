@@ -538,6 +538,8 @@ Scheme does not change the library's copy.
 library lends them, for example during a signal.  Signal handlers
 receive them as pointers; @code{pointer->toplevel-size} and the like
 wrap a pointer for the struct's methods.
+@code{GtkWidgetClass} is opaque too: a widget class's
+@code{#:class-init} procedure receives it (@pxref{Custom GObjects}).
 
 @node GObjects
 @subsection GObjects
@@ -1228,7 +1230,7 @@ of the GObject infrastructure, such as signals.
 Defining a new GObject class is rather complicated.
 
 @deffn Procedure register-type type-name parent-type [list-of-properties] [list-of-signals] @
-         [#:vfuncs overrides] [#:interfaces interfaces]
+         [#:vfuncs overrides] [#:interfaces interfaces] [#:class-init class-init]
 This procedure creates and returns a new @code{<GType>} of a GObject
 object.
 
@@ -1273,6 +1275,15 @@ must not already implement them.  The new type has the properties of
 these interfaces, such as the @code{orientation} of
 @code{<GtkOrientable>}, which are stored like its own unless
 @var{list-of-properties} has one of the same name.
+
+@var{class-init} is a procedure that GLib calls once, with the new
+type's class struct, when it sets the class up, before the first
+instance is made.  For a subclass of @code{<GtkWidget>}, the class
+struct is a @code{<GtkWidgetClass>}, whose methods set the class's
+template, CSS name, layout manager, accessible role, actions and
+shortcuts.  For other types it is a foreign pointer.  An error that
+@var{class-init} raises is reported, and raised again by the call that
+caused the class to be set up, such as a @code{make}.
 @end deffn
 
 To then make instances of your custom GObject type, use @code{make}.
@@ -1350,6 +1361,45 @@ tree widgets, so there they have to be loaded by name with
       (iter-nth-child . ,(lambda (self iter parent n)
                            (and (not parent) (point-at! iter n))))
       (iter-parent . ,(lambda (self iter child) #f)))))
+@end example
+
+@cindex templates
+@cindex composite widgets
+A widget class can be given a template, a GtkBuilder description of its
+children, in its @var{class-init} procedure.  Each instance then
+calls @code{widget:init-template} once it is made, and
+@code{widget:get-template-child} finds the children that
+@code{widget-class:bind-template-child-full} names, with an offset of 0.
+GTK looks up the template's signal handlers in the class's builder
+scope.  A scope written in Scheme, an object that implements
+@code{<GtkBuilderScope>}, turns their names into Scheme procedures:
+
+@example
+(define handlers
+  `(("on_clicked" . ,(lambda (button) (display "clicked\n")))))
+
+(define <Scope>
+  (register-type "Scope" <GObject>
+    #:interfaces (list <GtkBuilderScope>)
+    #:vfuncs
+    `((create-closure
+       . ,(lambda (self builder name flags object)
+            (procedure->closure (assoc-ref handlers name)))))))
+
+(define <ButtonBox>
+  (register-type "ButtonBox" <GtkWidget>
+    #:class-init
+    (lambda (class)
+      (widget-class:set-template-from-resource class "/org/example/button-box.ui")
+      (widget-class:bind-template-child-full class "button" #f 0)
+      (widget-class:set-template-scope class (make <Scope>))
+      (widget-class:set-css-name class "buttonbox")
+      (widget-class:set-layout-manager-type class (get-gtype <GtkBinLayout>)))))
+
+(define (make-button-box)
+  (let ((box (make <ButtonBox>)))
+    (widget:init-template box)
+    box))
 @end example
 
 @node Sample Applications

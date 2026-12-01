@@ -1,5 +1,6 @@
 (use-modules (gi) (gi repository) (gi util)
              (oop goops)
+             (system foreign)
              (srfi srfi-64))
 
 (test-begin "oop")
@@ -269,5 +270,26 @@
 (test-error "make an abstract class"
   'misc-error
   (make <GTypeModule>))
+
+;;; #:class-init
+
+(test-equal "class-init is called once, with the class"
+  '(1 #t)
+  (let* ((calls '())
+         (type (register-type "OopClassInit" <GObject>
+                              #:class-init (lambda (class) (set! calls (cons class calls))))))
+    (make type)
+    (make type)
+    ;; A plain GObject's class struct, GObjectClass, isn't wrapped.
+    (list (length calls) (pointer? (car calls)))))
+
+(test-error "an error in class-init is raised by the make that set up the class"
+  'misc-error
+  (make (register-type "OopClassInitError" <GObject>
+                       #:class-init (lambda (class) (error "class-init failed")))))
+
+(test-error "class-init must be a procedure"
+  'wrong-type-arg
+  (register-type "OopClassInitNotProcedure" <GObject> #:class-init 'oops))
 
 (test-end "oop")

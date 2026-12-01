@@ -114,6 +114,14 @@ New features
    an action map from a list, as g_action_map_add_action_entries does
    from an array of GActionEntry structs, which hold C function
    pointers and can't be bound.
+ - Widgets defined in Scheme can have templates, CSS names, layout
+   managers, accessible roles, actions and shortcuts.  register-type
+   takes #:class-init, a procedure called with the new type's class
+   struct when GLib sets the class up, and a widget's class struct,
+   GtkWidgetClass, is bound as a foreign object with its methods, such
+   as widget-class:set-template and widget-class:install-action.  A
+   GtkBuilderScope implemented in Scheme gives template signal
+   handlers that are Scheme procedures; the manual has an example.
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a

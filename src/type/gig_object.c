@@ -20,6 +20,7 @@
 #include "gig_signal_priv.h"
 #include "gig_closure.h"
 #include "gig_value.h"
+#include "gig_foreign_struct.h"
 
 GQuark gig_user_object_properties;
 
@@ -42,6 +43,8 @@ typedef struct _GigUserObjectInitInfo
         size_t offset;
         void *func;
     } *overrides;
+    // A procedure called with the class once it is set up, or #f.
+    SCM class_init;
 } GigUserObjectInitInfo;
 
 static SCM
@@ -392,6 +395,52 @@ gig_user_object_set_property(GObject *object, unsigned property_id,
     g_param_value_convert(pspec, value, property, FALSE);
 }
 
+// The class struct CLASS of a user-defined type, as the class struct
+// of its nearest ancestor that guile-gi wraps, such as a
+// <GtkWidgetClass>, or otherwise as a foreign pointer.
+static SCM
+class_struct_to_scm(GObjectClass *_class)
+{
+    for (GType t = G_TYPE_FROM_CLASS(_class); t != 0; t = g_type_parent(t)) {
+        GIBaseInfo *info = g_irepository_find_by_gtype(NULL, t);
+        if (info == NULL)
+            continue;
+        GIStructInfo *struct_info = NULL;
+        if (GI_IS_OBJECT_INFO(info))
+            struct_info = g_object_info_get_class_struct(info);
+        g_base_info_unref(info);
+        if (struct_info == NULL)
+            continue;
+        const GigForeignStruct *fs = gig_foreign_struct_find(struct_info);
+        g_base_info_unref(struct_info);
+        if (fs != NULL && gig_foreign_struct_is_opaque(fs))
+            return gig_foreign_struct_to_scm(fs, _class);
+    }
+    return scm_from_pointer(_class, NULL);
+}
+
+typedef struct
+{
+    SCM proc;
+    GObjectClass *_class;
+} ClassInitCall;
+
+static SCM
+call_class_init_body(void *data)
+{
+    ClassInitCall *call = data;
+    return scm_call_1(call->proc, class_struct_to_scm(call->_class));
+}
+
+// Errors are reported, and raised by the call that made the class, such
+// as a make; GLib's class init can't be unwound.
+static void *
+call_class_init(void *data)
+{
+    gig_callerr_catch("a class-init procedure", call_class_init_body, data, NULL);
+    return NULL;
+}
+
 static void
 gig_user_class_init(GObjectClass *_class, void *class_info)
 {
@@ -431,6 +480,11 @@ gig_user_class_init(GObjectClass *_class, void *class_info)
         if (!G_TYPE_IS_INTERFACE(init_info->overrides[i].struct_type))
             *(void **)((char *)_class + init_info->overrides[i].offset) =
                 init_info->overrides[i].func;
+
+    if (scm_is_true(init_info->class_init)) {
+        ClassInitCall call = { init_info->class_init, _class };
+        scm_with_guile(call_class_init, &call);
+    }
 }
 
 static void
@@ -471,7 +525,8 @@ static GType
 gig_user_object_define(const char *type_name,
                        GType parent_type, size_t n_properties, GParamSpec **properties,
                        size_t n_signals, GigSignalSpec **signals,
-                       size_t n_interfaces, GType *interfaces, SCM overrides)
+                       size_t n_interfaces, GType *interfaces, SCM overrides,
+                       SCM class_init)
 {
     GTypeInfo type_info;
     GigUserObjectInitInfo *class_init_info;
@@ -498,6 +553,8 @@ gig_user_object_define(const char *type_name,
         class_init_info->overrides[i].func = scm_to_pointer(scm_cddr(o));
     }
 
+    // Kept for as long as the type: forever.
+    class_init_info->class_init = scm_permanent_object(class_init);
     type_info.class_data = class_init_info;
 
     /* Register it. */
@@ -534,7 +591,7 @@ static bool is_valid_type_name(const char *name);
 
 static SCM
 gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM s_signals,
-                      SCM s_interfaces, SCM s_overrides)
+                      SCM s_interfaces, SCM s_overrides, SCM s_class_init)
 {
     char *type_name;
     GType parent_type;
@@ -574,6 +631,9 @@ gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM 
                     "list of interface types");
     SCM_ASSERT_TYPE(scm_is_list(s_overrides), s_overrides, SCM_ARG6, "%define-type",
                     "list of virtual function overrides");
+    SCM_UNBND_TO_BOOL_F(s_class_init);
+    SCM_ASSERT_TYPE(scm_is_false(s_class_init) || scm_is_true(scm_procedure_p(s_class_init)),
+                    s_class_init, SCM_ARG7, "%define-type", "procedure or #f");
 
     // Check the interfaces before registering anything: GLib only
     // warns about these.
@@ -647,7 +707,7 @@ gig_i_scm_define_type(SCM s_type_name, SCM s_parent_type, SCM s_properties, SCM 
 
     new_type =
         gig_user_object_define(type_name, parent_type, n_properties, properties, n_signals,
-                               signals, n_interfaces, interfaces, s_overrides);
+                               signals, n_interfaces, interfaces, s_overrides, s_class_init);
     free(interfaces);
     free(type_name);
     gig_type_define(new_type);
@@ -926,5 +986,5 @@ gig_init_object()
     scm_c_define_gsubr("%set-property!", 3, 0, 0, gig_i_scm_set_property_x);
     scm_c_define_gsubr("%connect", 4, 2, 0, gig_i_scm_connect);
     scm_c_define_gsubr("%emit", 2, 1, 1, gig_i_scm_emit);
-    scm_c_define_gsubr("%define-object-type", 2, 4, 0, gig_i_scm_define_type);
+    scm_c_define_gsubr("%define-object-type", 2, 5, 0, gig_i_scm_define_type);
 }
