@@ -213,9 +213,10 @@ gig_value_from_scm(GValue *value, SCM obj)
             g_value_set_flags(value, gig_flags_to_uint(obj));
         else if (scm_is_unsigned_integer(obj, 0, G_MAXUINT))
             g_value_set_flags(value, scm_to_uint(obj));
-        else if (scm_is_list(obj)) {
+        else if (scm_is_list(obj) || scm_is_symbol(obj)) {
+            // A symbol is one flag, as for function arguments.
             SCM type = gig_type_get_scheme_type(value_type);
-            obj = gig_list_to_flags(type, obj);
+            obj = gig_list_to_flags(type, scm_is_symbol(obj) ? scm_list_1(obj) : obj);
             g_value_set_flags(value, gig_flags_to_uint(obj));
         }
         else

@@ -121,7 +121,8 @@ New features
    a template.
  - A function's enum argument may be a symbol, and a flags argument a
    symbol or a list of symbols, as for properties: (box:new 'vertical
-   0) needed (symbol->enum <GtkOrientation> 'vertical).
+   0) needed (symbol->enum <GtkOrientation> 'vertical).  A flags
+   property or <GValue> may be a single symbol too.
  - set-properties! sets several properties of an object in one call,
    as g_object_set does, checking every value before setting any.
  - scheme->variant and variant->scheme, in (gi types), convert

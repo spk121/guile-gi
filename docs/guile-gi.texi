@@ -473,9 +473,8 @@ Enums are similar, except not accessed as lists.
 @end example
 
 A function's enum argument can also be given as one of the enum's
-symbols, and a flags argument as a symbol or a list of symbols.  A
-property takes a symbol for an enum and a list of symbols for flags.
-The explicit forms above work too.
+symbols, and a flags argument as a symbol or a list of symbols, as can
+a property or a @code{<GValue>}.  The explicit forms above work too.
 @example
 (box:new 'vertical 0)
 (application:new "org.example.App" '(handles-open non-unique))
@@ -2127,7 +2126,7 @@ string is @code{#f}.  A string array (@code{G_TYPE_STRV}) is set from a
 list or a vector of strings and read back as a vector.
 @item
 An enum is set from a symbol, a number or an enum object, and flags
-from a list of symbols, a number or a flags object.  Both are read back
+from a symbol, a list of symbols, a number or a flags object.  Both are read back
 as enum and flags objects.
 @item
 A GType is an integer or a class.
@@ -2170,11 +2169,10 @@ In Guile-GI, we bind enumerations and flags to GOOPS objects as we do
 with every other object type. Specifically, enums derive from
 @code{<GEnum>} and flags derive from @code{<GFlags>}.
 
-The objects are needed less often than this suggests: an enum argument
-can be given as one of the enum's symbols and a flags argument as a
-symbol or a list of symbols, and properties and @code{<GValue>}s take a
-symbol for an enum and a list of symbols for flags
-(@pxref{Flags and Enums}).
+The objects are needed less often than this suggests: an enum argument,
+property or @code{<GValue>} can be given as one of the enum's symbols,
+and a flags argument, property or @code{<GValue>} as a symbol or a list
+of symbols (@pxref{Flags and Enums}).
 
 @subsection Conversions
 @deffn Procedure number->enum (class <class>) (number <number>)
