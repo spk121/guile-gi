@@ -32,6 +32,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 div.example {margin-left: 3.2em}
 span:hover a.copiable-link {visibility: visible}
 strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="document-1.0.1.css">
@@ -120,6 +121,7 @@ specified <var class="var">gtype</var> as GType integers.
 
 <ul class="mini-toc">
 <li><a href="#GVariants" accesskey="1">GVariants</a></li>
+<li><a href="#GValues" accesskey="2">GValues</a></li>
 </ul>
 <div class="subsection-level-extent" id="GVariants">
 <h4 class="subsection"><span>3.3.1 GVariants<a class="copiable-link" href="#GVariants"> &para;</a></span></h4>
@@ -152,6 +154,58 @@ except that a <code class="code">v</code> is unpacked to its value, and <code cl
 bytevector.
 </p></dd></dl>
 
+</div>
+<div class="subsection-level-extent" id="GValues">
+<h4 class="subsection"><span>3.3.2 GValues<a class="copiable-link" href="#GValues"> &para;</a></span></h4>
+<a class="index-entry-id" id="index-GValue"></a>
+
+<p>A <code class="code">&lt;GValue&gt;</code> holds a value of any GType.  Functions that take or
+return a <code class="code">GValue</code>, such as <code class="code">tree-model:get-value!</code>, use one,
+and it is how property values and the arguments of signals and
+closures are converted.  A <code class="code">&lt;GValue&gt;</code> is a procedure with a
+setter: <code class="code">(value)</code> returns its contents, <code class="code">(set! (value type
+contents))</code> gives it a type and contents, and <code class="code">(set! (value)
+contents)</code> changes the contents of a value that has a type.
+</p>
+<div class="example">
+<pre class="example-preformatted">(define value (make &lt;GValue&gt;))
+(set! (value G_TYPE_INT) 42)
+(value)                                 ; &rArr; 42
+((transform value G_TYPE_STRING))       ; &rArr; &quot;42&quot;
+</pre></div>
+
+<dl class="first-deffn">
+<dt class="deffn" id="index-transform"><span class="category-def">Method: </span><span><strong class="def-name">transform</strong> <var class="def-var-arguments">(value &lt;GValue&gt;) gtype</var><a class="copiable-link" href="#index-transform"> &para;</a></span></dt>
+<dd><p>Returns a new <code class="code">&lt;GValue&gt;</code> of type <var class="var">gtype</var> holding the contents
+of <var class="var">value</var> transformed by GLib, as <code class="code">g_value_transform</code> does,
+or raises an error if GLib can&rsquo;t transform between the two types.
+</p></dd></dl>
+
+<p>The contents are converted by the value&rsquo;s type:
+</p>
+<ul class="itemize mark-bullet">
+<li>Booleans and numbers are as for arguments; floats accept
+<code class="code">+inf.0</code>, <code class="code">-inf.0</code> and <code class="code">+nan.0</code>.  A <code class="code">gchar</code> or
+<code class="code">guchar</code> also accepts a character, and is read back as an integer.
+</li><li>A string and a <code class="code">GString</code> are Guile strings.  A NULL
+string is <code class="code">#f</code>.  A string array (<code class="code">G_TYPE_STRV</code>) is set from a
+list or a vector of strings and read back as a vector.
+</li><li>An enum is set from a symbol, a number or an enum object, and flags
+from a list of symbols, a number or a flags object.  Both are read back
+as enum and flags objects.
+</li><li>A GType is an integer or a class.
+</li><li>An object, an interface, a boxed value, a variant, a param spec and a
+fundamental instance such as <code class="code">GtkExpression</code> are their Scheme
+objects, including values of an abstract type such as
+<code class="code">GtkWidget</code>.  NULL is <code class="code">#f</code>.
+</li><li>A <code class="code">GValue</code> holding a <code class="code">GValue</code>, as <code class="code">GtkDropTarget</code>&rsquo;s
+<code class="code">value</code> property does, holds a copy of the <code class="code">&lt;GValue&gt;</code> it is
+set to, or is set to <code class="code">#f</code>.  An empty one is read as <code class="code">#f</code>.
+</li></ul>
+
+<p>A value that doesn&rsquo;t fit the type raises <code class="code">wrong-type-arg</code> or
+<code class="code">out-of-range</code>.
+</p>
 </div>
 </div>
 <hr>

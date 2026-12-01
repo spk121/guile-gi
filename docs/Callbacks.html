@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<!-- Created by GNU Texinfo 7.1, https://www.gnu.org/software/texinfo/ -->
+<head>
+<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+<!-- Copyright © 2018, 2019, 2020 Michael L. Gran
+
+Permission is granted to copy, distribute and/or modify this document
+under the terms of the GNU Free Documentation License, Version 1.3
+or any later version published by the Free Software Foundation;
+with no Invariant Sections, no Front-Cover Texts, and no Back-Cover
+Texts.  A copy of the license is included in the section entitled "GNU
+Free Documentation License". -->
+<title>Callbacks (Guile-GI)</title>
+
+<meta name="description" content="Callbacks (Guile-GI)">
+<meta name="keywords" content="Callbacks (Guile-GI)">
+<meta name="resource-type" content="document">
+<meta name="distribution" content="global">
+<meta name="Generator" content="makeinfo">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<link href="index.html" rel="start" title="Top">
+<link href="The-Index.html" rel="index" title="The Index">
+<link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
+<link href="Argument-Conversion.html" rel="up" title="Argument Conversion">
+<link href="Booleans.html" rel="next" title="Booleans">
+<link href="Function-Parameters-Arity-and-Return-Values.html" rel="prev" title="Function Parameters Arity and Return Values">
+<style type="text/css">
+<!--
+a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+ul.mark-bullet {list-style-type: disc}
+-->
+</style>
+<link rel="stylesheet" type="text/css" href="document-1.0.1.css">
+
+
+</head>
+
+<body lang="en">
+<div class="subsection-level-extent" id="Callbacks">
+<div class="nav-panel">
+<p>
+Next: <a href="Booleans.html" accesskey="n" rel="next">Booleans</a>, Previous: <a href="Function-Parameters-Arity-and-Return-Values.html" accesskey="p" rel="prev">Function Parameters, Arity, and Return Values</a>, Up: <a href="Argument-Conversion.html" accesskey="u" rel="up">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+<hr>
+<h4 class="subsection" id="Callbacks-1"><span>2.4.2 Callbacks<a class="copiable-link" href="#Callbacks-1"> &para;</a></span></h4>
+<a class="index-entry-id" id="index-callbacks"></a>
+
+<p>Where a native function takes a callback, such as the draw function of
+<code class="code">drawing-area:set-draw-func</code> or the comparison of
+<code class="code">list-store:sort</code>, a Scheme procedure is passed.  The rules of the
+previous section apply to the procedure the other way round: native
+code calls it with the callback&rsquo;s <em class="emph">in</em> and <em class="emph">in/out</em>
+arguments, and returns the callback&rsquo;s return value, if it isn&rsquo;t
+<code class="code">void</code>, followed by its <em class="emph">in/out</em> and <em class="emph">out</em> arguments, as
+multiple values if there are several.
+</p>
+<ul class="itemize mark-bullet">
+<li>Arguments are converted as values returned by native functions are: an
+array with a separate length is one array argument of that length, and
+a callback&rsquo;s user data, which Guile-GI supplies, is an argument too,
+always <code class="code">#f</code>.  So a <code class="code">GtkDrawingAreaDrawFunc</code> is called with the area,
+the cairo context, the width, the height and <code class="code">#f</code>.
+
+</li><li>An output struct that the caller allocates, such as the
+<code class="code">GtkTreeIter</code> that a tree model fills in, is not returned: it is
+an argument, which the procedure fills in.  What the procedure does to
+the fields of a struct argument is seen by the caller.
+
+</li><li>A boolean result may be any value: every value but <code class="code">#f</code> is true,
+except the unspecified value, which is false.  A procedure whose only
+results are its outputs may return <code class="code">#f</code> for its one output, to
+leave it unset.
+
+</li><li>A value the procedure returns that native code only borrows (with
+transfer none), such as a string or an array, is kept until the
+callback&rsquo;s next call in the same thread.  One that native code takes
+over (with transfer full) is given to it: an object gets a reference of
+its own, and a boxed value is copied.
+
+</li><li>The procedure, and the native closure made for it, are kept as long as
+native code may call it, as the callback&rsquo;s scope says: until the call
+that it was passed to returns (call), until its one call (async), until
+native code calls its destroy notify (notified), or for good (forever).
+</li></ul>
+
+<a class="index-entry-id" id="index-errors-in-callbacks"></a>
+<p>An error that a callback raises does not unwind through the native code
+that called it.  That code gets a zero result and carries on, the error
+is reported on the current error port with a backtrace, and it is
+raised again when the call into native code returns.  An error raised
+in a handler that <code class="code">application:run</code> calls, for example, is raised
+when the application has finished.  The same error raised again and
+again is reported once, with a count.  If the callback can fail with a
+<code class="code">GError</code>, the error becomes that <code class="code">GError</code> instead
+(see <a class="pxref" href="Function-Parameters-Arity-and-Return-Values.html">Function Parameters, Arity, and Return Values</a>).
+</p>
+<p>Signal handlers (see <a class="pxref" href="GObject-Signals.html">GObject Signals</a>), virtual function overrides
+(see <a class="pxref" href="Custom-GObjects.html">Defining new GObject classes</a>) and signal accumulators follow the same rules.
+</p>
+<a class="index-entry-id" id="index-procedure_002d_003eclosure"></a>
+<dl class="first-deffn">
+<dt class="deffn" id="index-procedure_002d_003eclosure-1"><span class="category-def">Procedure: </span><span><strong class="def-name">procedure-&gt;closure</strong> <var class="def-var-arguments">procedure [inout-mask]</var><a class="copiable-link" href="#index-procedure_002d_003eclosure-1"> &para;</a></span></dt>
+<dd><p>Returns a <code class="code">&lt;GClosure&gt;</code> that calls <var class="var">procedure</var>, for the
+arguments and properties that take a <code class="code">GClosure</code>, such as what a
+<code class="code">GtkBuilderScope</code>&rsquo;s <code class="code">create-closure</code> returns.
+<var class="var">inout-mask</var>, a bitvector, says which of the closure&rsquo;s arguments
+are <em class="emph">in/out</em>: <var class="var">procedure</var> returns a new value for each of them
+after its return value.
+</p></dd></dl>
+
+<p>A native function pointer that Scheme receives, such as the callback
+that a virtual function override is passed, is a procedure, which calls
+it with Scheme arguments.  It is freed once it is collected.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Booleans.html">Booleans</a>, Previous: <a href="Function-Parameters-Arity-and-Return-Values.html">Function Parameters, Arity, and Return Values</a>, Up: <a href="Argument-Conversion.html">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
+</div>
+
+
+
+</body>
+</html>

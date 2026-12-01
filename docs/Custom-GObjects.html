@@ -98,7 +98,8 @@ which fills it in.  Likewise, what <var class="var">procedure</var> does to the 
 a struct argument, such as the iter that <code class="code">iter-next</code> advances, is
 seen by the caller.  If the virtual
 function can fail with a <code class="code">GError</code>, a Scheme error raised by
-<var class="var">procedure</var> becomes that error.  GObject&rsquo;s <code class="code">finalize</code>,
+<var class="var">procedure</var> becomes that error.  Otherwise its arguments, results
+and errors are handled as a callback&rsquo;s (see <a class="pxref" href="Callbacks.html">Callbacks</a>).  GObject&rsquo;s <code class="code">finalize</code>,
 <code class="code">constructor</code>, <code class="code">set_property</code> and <code class="code">get_property</code> can&rsquo;t be
 overridden.
 </p>

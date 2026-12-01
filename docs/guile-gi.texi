@@ -473,8 +473,9 @@ Enums are similar, except not accessed as lists.
 @end example
 
 A function's enum argument can also be given as one of the enum's
-symbols, and a flags argument as a symbol or a list of symbols, as for
-properties.  The explicit forms above work too.
+symbols, and a flags argument as a symbol or a list of symbols.  A
+property takes a symbol for an enum and a list of symbols for flags.
+The explicit forms above work too.
 @example
 (box:new 'vertical 0)
 (application:new "org.example.App" '(handles-open non-unique))
@@ -626,6 +627,7 @@ but, the conversion from Scheme to native types has some mismatch.
 
 @menu
 * Function Parameters Arity and Return Values::
+* Callbacks::
 * Booleans::
 * Characters::
 * Numbers::
@@ -721,6 +723,81 @@ A Scheme error raised by a callback that can fail becomes its
 @code{GError}: the same domain and code for an error that came from a
 @code{GError}, and otherwise the domain @code{guile-gi-scheme-error}
 with code 0.
+
+@node Callbacks
+@subsection Callbacks
+@cindex callbacks
+
+Where a native function takes a callback, such as the draw function of
+@code{drawing-area:set-draw-func} or the comparison of
+@code{list-store:sort}, a Scheme procedure is passed.  The rules of the
+previous section apply to the procedure the other way round: native
+code calls it with the callback's @emph{in} and @emph{in/out}
+arguments, and returns the callback's return value, if it isn't
+@code{void}, followed by its @emph{in/out} and @emph{out} arguments, as
+multiple values if there are several.
+
+@itemize @bullet
+@item
+Arguments are converted as values returned by native functions are: an
+array with a separate length is one array argument of that length, and
+a callback's user data, which Guile-GI supplies, is an argument too,
+always @code{#f}.  So a @code{GtkDrawingAreaDrawFunc} is called with the area,
+the cairo context, the width, the height and @code{#f}.
+
+@item
+An output struct that the caller allocates, such as the
+@code{GtkTreeIter} that a tree model fills in, is not returned: it is
+an argument, which the procedure fills in.  What the procedure does to
+the fields of a struct argument is seen by the caller.
+
+@item
+A boolean result may be any value: every value but @code{#f} is true,
+except the unspecified value, which is false.  A procedure whose only
+results are its outputs may return @code{#f} for its one output, to
+leave it unset.
+
+@item
+A value the procedure returns that native code only borrows (with
+transfer none), such as a string or an array, is kept until the
+callback's next call in the same thread.  One that native code takes
+over (with transfer full) is given to it: an object gets a reference of
+its own, and a boxed value is copied.
+
+@item
+The procedure, and the native closure made for it, are kept as long as
+native code may call it, as the callback's scope says: until the call
+that it was passed to returns (call), until its one call (async), until
+native code calls its destroy notify (notified), or for good (forever).
+@end itemize
+
+@cindex errors in callbacks
+An error that a callback raises does not unwind through the native code
+that called it.  That code gets a zero result and carries on, the error
+is reported on the current error port with a backtrace, and it is
+raised again when the call into native code returns.  An error raised
+in a handler that @code{application:run} calls, for example, is raised
+when the application has finished.  The same error raised again and
+again is reported once, with a count.  If the callback can fail with a
+@code{GError}, the error becomes that @code{GError} instead
+(@pxref{Function Parameters Arity and Return Values}).
+
+Signal handlers (@pxref{GObject Signals}), virtual function overrides
+(@pxref{Custom GObjects}) and signal accumulators follow the same rules.
+
+@findex procedure->closure
+@deffn Procedure procedure->closure procedure [inout-mask]
+Returns a @code{<GClosure>} that calls @var{procedure}, for the
+arguments and properties that take a @code{GClosure}, such as what a
+@code{GtkBuilderScope}'s @code{create-closure} returns.
+@var{inout-mask}, a bitvector, says which of the closure's arguments
+are @emph{in/out}: @var{procedure} returns a new value for each of them
+after its return value.
+@end deffn
+
+A native function pointer that Scheme receives, such as the callback
+that a virtual function override is passed, is a procedure, which calls
+it with Scheme arguments.  It is freed once it is collected.
 
 @node Booleans
 @subsection Booleans
@@ -842,10 +919,11 @@ When a native array of @code{gunichar} values is expected, a Guile
 string can be used.
 
 When a native array of strings is expected, a Guile list or vector of
-strings can be used.
+strings can be used.  An array of booleans can be a list of booleans.
 
-For native arrays of GObject objects, structs, unions, flags, enums, and
-GTypes, a @emph{list} is used instead of a bytevector.
+For native arrays of GObject objects, interfaces, structs, unions,
+variants, param specs, flags, enums and GTypes, a vector or a list is
+used instead of a bytevector, and such arrays are returned as vectors.
 
 If the native procedure expects a zero-terminated array, Guile-GI will
 provide that automatically.  There is no need to add you own zero.
@@ -1305,7 +1383,8 @@ which fills it in.  Likewise, what @var{procedure} does to the fields of
 a struct argument, such as the iter that @code{iter-next} advances, is
 seen by the caller.  If the virtual
 function can fail with a @code{GError}, a Scheme error raised by
-@var{procedure} becomes that error.  GObject's @code{finalize},
+@var{procedure} becomes that error.  Otherwise its arguments, results
+and errors are handled as a callback's (@pxref{Callbacks}).  GObject's @code{finalize},
 @code{constructor}, @code{set_property} and @code{get_property} can't be
 overridden.
 
@@ -2010,6 +2089,62 @@ except that a @code{v} is unpacked to its value, and @code{ay} is a
 bytevector.
 @end deffn
 
+@c ----------------------------------------------------------------
+@subsection GValues
+@cindex GValue
+
+A @code{<GValue>} holds a value of any GType.  Functions that take or
+return a @code{GValue}, such as @code{tree-model:get-value!}, use one,
+and it is how property values and the arguments of signals and
+closures are converted.  A @code{<GValue>} is a procedure with a
+setter: @code{(value)} returns its contents, @code{(set! (value type
+contents))} gives it a type and contents, and @code{(set! (value)
+contents)} changes the contents of a value that has a type.
+
+@example
+(define value (make <GValue>))
+(set! (value G_TYPE_INT) 42)
+(value)                                 ; @result{} 42
+((transform value G_TYPE_STRING))       ; @result{} "42"
+@end example
+
+@deffn Method transform (value <GValue>) gtype
+Returns a new @code{<GValue>} of type @var{gtype} holding the contents
+of @var{value} transformed by GLib, as @code{g_value_transform} does,
+or raises an error if GLib can't transform between the two types.
+@end deffn
+
+The contents are converted by the value's type:
+
+@itemize @bullet
+@item
+Booleans and numbers are as for arguments; floats accept
+@code{+inf.0}, @code{-inf.0} and @code{+nan.0}.  A @code{gchar} or
+@code{guchar} also accepts a character, and is read back as an integer.
+@item
+A string and a @code{GString} are Guile strings.  A NULL
+string is @code{#f}.  A string array (@code{G_TYPE_STRV}) is set from a
+list or a vector of strings and read back as a vector.
+@item
+An enum is set from a symbol, a number or an enum object, and flags
+from a list of symbols, a number or a flags object.  Both are read back
+as enum and flags objects.
+@item
+A GType is an integer or a class.
+@item
+An object, an interface, a boxed value, a variant, a param spec and a
+fundamental instance such as @code{GtkExpression} are their Scheme
+objects, including values of an abstract type such as
+@code{GtkWidget}.  NULL is @code{#f}.
+@item
+A @code{GValue} holding a @code{GValue}, as @code{GtkDropTarget}'s
+@code{value} property does, holds a copy of the @code{<GValue>} it is
+set to, or is set to @code{#f}.  An empty one is read as @code{#f}.
+@end itemize
+
+A value that doesn't fit the type raises @code{wrong-type-arg} or
+@code{out-of-range}.
+
 @node Enums and Flags
 @section Enums and Flags
 While GObject is an OOP framework and as such mainly focuses on objects,
@@ -2034,6 +2169,12 @@ representation.
 In Guile-GI, we bind enumerations and flags to GOOPS objects as we do
 with every other object type. Specifically, enums derive from
 @code{<GEnum>} and flags derive from @code{<GFlags>}.
+
+The objects are needed less often than this suggests: an enum argument
+can be given as one of the enum's symbols and a flags argument as a
+symbol or a list of symbols, and properties and @code{<GValue>}s take a
+symbol for an enum and a list of symbols for flags
+(@pxref{Flags and Enums}).
 
 @subsection Conversions
 @deffn Procedure number->enum (class <class>) (number <number>)
