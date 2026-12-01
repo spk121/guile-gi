@@ -314,7 +314,6 @@
   #t
   (value-passthrough G_TYPE_ENUM flags1))
 
-(test-expect-fail 1)
 (test-assert "getset GLib object"
   (let* ((obj (make <GObject>))
          (obj2 (value-passthrough G_TYPE_OBJECT obj)))
