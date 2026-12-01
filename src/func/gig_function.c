@@ -37,6 +37,8 @@ typedef struct _GigFunction
 
 // Never freed: other threads, such as Guile's finalizer thread, can
 // call these functions until the process ends.
+// Typelibs may be loaded in several threads at once.
+static GMutex function_cache_lock;
 static keyval_t *function_cache = NULL;
 
 SCM top_type;
@@ -244,7 +246,9 @@ check_gsubr_cache(GICallableInfo *function_info, SCM self_type, int *required_in
                   int *optional_input_count, SCM *formals, SCM *specializers)
 {
     // Check the cache to see if this function has already been created.
+    g_mutex_lock(&function_cache_lock);
     GigFunction *gfn = (GigFunction *)keyval_find_entry(function_cache, (uintptr_t) function_info);
+    g_mutex_unlock(&function_cache_lock);
 
     if (gfn == NULL)
         return NULL;
@@ -430,7 +434,9 @@ create_gsubr(GIFunctionInfo *function_info, const char *name, SCM self_type,
                        "closure location preparation error #~A",
                        scm_list_1(scm_from_int(closure_ok)));
 
+    g_mutex_lock(&function_cache_lock);
     keyval_add_entry(function_cache, (uintptr_t) function_info, (uintptr_t) gfn);
+    g_mutex_unlock(&function_cache_lock);
 
     return gfn->function_ptr;
 }

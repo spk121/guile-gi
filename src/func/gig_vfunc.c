@@ -51,6 +51,9 @@ typedef struct
 
 // Invokers, by "Namespace.Container.vfunc", so that loading a type in
 // several modules makes one procedure.
+// Typelibs may be loaded in several threads at once, and Guile's hash
+// tables aren't safe for that.
+static GMutex invokers_lock;
 static SCM invokers;
 
 char *
@@ -157,7 +160,9 @@ gig_vfunc_define(GIVFuncInfo *info, const char *container_name)
     SCM s_key = scm_from_utf8_string(full_key);
     free(full_key);
 
+    g_mutex_lock(&invokers_lock);
     SCM proc = scm_hash_ref(invokers, s_key, SCM_BOOL_F);
+    g_mutex_unlock(&invokers_lock);
     if (scm_is_false(proc)) {
         proc = make_invoker(info, container_gtype, name);
         if (scm_is_false(proc)) {
@@ -165,7 +170,14 @@ gig_vfunc_define(GIVFuncInfo *info, const char *container_name)
             free(name);
             return SCM_EOL;
         }
-        scm_hash_set_x(invokers, s_key, proc);
+        // Another thread may have made one meanwhile: keep the first.
+        g_mutex_lock(&invokers_lock);
+        SCM made = scm_hash_ref(invokers, s_key, SCM_BOOL_F);
+        if (scm_is_false(made))
+            scm_hash_set_x(invokers, s_key, proc);
+        else
+            proc = made;
+        g_mutex_unlock(&invokers_lock);
     }
     gig_debug_load("%s - bound to virtual function %s.%s", name,
                    g_base_info_get_name(container), g_base_info_get_name(info));
