@@ -616,13 +616,12 @@ scm_to_c_list(S2C_ARG_DECL)
     item_meta.transfer = (meta->transfer == GI_TRANSFER_EVERYTHING
                           ? GI_TRANSFER_EVERYTHING : GI_TRANSFER_NOTHING);
 
-    void **data = xcalloc(length + 1, sizeof(void *));
-    // Freed here if an element can't be converted, and at the end
-    // otherwise.  (Elements whose conversion is released when its
-    // dynamic extent ends, GArrays and hash tables, would be released
-    // with this one; no list has such elements.)
-    scm_dynwind_begin(0);
-    scm_dynwind_unwind_handler(free, data, 0);
+    // From the collector, so that nothing need free it if an element
+    // can't be converted.  It holds only pointers to C memory, which it
+    // needn't trace.  (A dynamic extent to free it in would also cut
+    // short those of elements that are released when theirs ends, such
+    // as GArrays and hash tables.)
+    void **data = scm_gc_malloc_pointerless((length + 1) * sizeof(void *), "list elements");
     SCM iter = object;
     for (size_t i = 0; i < length; i++, iter = scm_cdr(iter)) {
         GIArgument _arg;
@@ -651,7 +650,6 @@ scm_to_c_list(S2C_ARG_DECL)
         else
             data[i] = _arg.v_pointer;
     }
-    scm_dynwind_end();
 
     if (length == 0)
         arg->v_pointer = NULL;
@@ -691,7 +689,6 @@ scm_to_c_list(S2C_ARG_DECL)
             arg->v_pointer = list;
         }
     }
-    free(data);
 }
 
 static void
