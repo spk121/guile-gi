@@ -698,4 +698,12 @@ _GI_TEST_EXTERN
 void
 extra_object_ref_unref_in_threads (GObject *object, gint n_threads, gint n_times);
 
+_GI_TEST_EXTERN
+void
+extra_emit_in_thread (GObject *object, const gchar *signal);
+
+_GI_TEST_EXTERN
+void
+extra_disconnect_in_thread (GObject *object, gulong handler);
+
 #endif /* _EXTRA_H_ */

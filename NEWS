@@ -133,6 +133,16 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - With GLib older than 2.76, a boxed struct made in Scheme, such as
+   (make <GdkRGBA>), is allocated by its own type, so that its free
+   function matches: it was allocated with g_malloc and freed with
+   g_slice_free.
+ - Emitting a signal defined with register-type, or disconnecting its
+   handler, in a thread that GLib created no longer crashes.
+ - Leaving out an optional output struct that the caller allocates,
+   such as the center of path-point:get-curvature!, gives #f for it.
+   C wrote the struct into an 8-byte box, which was then read as a
+   pointer, and the program crashed.
  - (make <GskPathPoint>) makes a path point, so that the functions
    that find points on a GskPath, such as path:get-start-point! and
    path:get-closest-point!, can be called.  The typelib gives its size

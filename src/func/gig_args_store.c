@@ -97,16 +97,19 @@ gig_callable_prepare_invoke(GigArgsStore *store, GigArgMap *amap, const char *na
     object_list_to_c_args(store, amap, name, args, base);
     attach_destroy_notifies(amap, base);
 
-    // Since, in the Guile binding, we're allocating the output
-    // parameters in most cases, here's where we make space for
-    // immediate return arguments.  There's a trick here.  Sometimes
-    // GLib expects to use these out_args directly, and sometimes it
-    // expects out_args->v_pointer to point to allocated space.  I
-    // allocate space for *all* the output arguments, even when not
-    // needed.  It is easier than figuring out which output arguments
-    // need allocation.
+    // Each output that C writes through a pointer, and that has no
+    // storage yet, is given a box, an out_boxes entry, for C to write
+    // its value into.  Sometimes GLib uses these out_args directly, and
+    // sometimes it expects out_args->v_pointer to point to storage, so
+    // every such output gets one, even when it isn't needed.  The one
+    // exception is a caller-allocated output, a struct whose storage
+    // the caller passes: if the caller left it out, as it may when it
+    // is optional, it stays NULL, so that C skips it and its value is
+    // #f.  A box is too small for the struct.
     for (unsigned i = 0; i < amap->c_output_len; i++)
-        if (out_args[i].v_pointer == NULL)
+        if (out_args[i].v_pointer == NULL
+            && gig_amap_get_output_entry_by_c(amap, i)->s_direction
+            != GIG_ARG_DIRECTION_PREALLOCATED_OUTPUT)
             out_args[i].v_pointer = &out_boxes[i];
 }
 

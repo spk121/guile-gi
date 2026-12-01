@@ -1650,3 +1650,54 @@ extra_object_ref_unref_in_threads (GObject *object, gint n_threads, gint n_times
     g_thread_join (threads[i]);
   g_free (threads);
 }
+
+typedef struct
+{
+  GObject *object;
+  const gchar *signal;
+  gulong handler;
+} ThreadSignalData;
+
+static gpointer
+emit_thread (gpointer data)
+{
+  ThreadSignalData *d = data;
+  g_signal_emit_by_name (d->object, d->signal);
+  return NULL;
+}
+
+static gpointer
+disconnect_thread (gpointer data)
+{
+  ThreadSignalData *d = data;
+  g_signal_handler_disconnect (d->object, d->handler);
+  return NULL;
+}
+
+/**
+ * extra_emit_in_thread:
+ * @object: an object
+ * @signal: the name of a signal of @object that takes no arguments
+ *
+ * Emits @signal in a thread of GLib's, and waits for it.
+ */
+void
+extra_emit_in_thread (GObject *object, const gchar *signal)
+{
+  ThreadSignalData d = { object, signal, 0 };
+  g_thread_join (g_thread_new ("emit", emit_thread, &d));
+}
+
+/**
+ * extra_disconnect_in_thread:
+ * @object: an object
+ * @handler: the id of a handler connected to @object
+ *
+ * Disconnects @handler in a thread of GLib's, and waits for it.
+ */
+void
+extra_disconnect_in_thread (GObject *object, gulong handler)
+{
+  ThreadSignalData d = { object, NULL, handler };
+  g_thread_join (g_thread_new ("disconnect", disconnect_thread, &d));
+}

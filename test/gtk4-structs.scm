@@ -35,7 +35,8 @@
   (and have-gtk4?
        (false-if-exception
         (begin
-          (load-all '(("Gsk" "PathBuilder") ("Gsk" "Path") ("Gsk" "PathPoint")))
+          (load-all '(("Gsk" "PathBuilder") ("Gsk" "Path") ("Gsk" "PathPoint")
+                      ("Gsk" "PathDirection")))
           #t))))
 
 (define (rect x y w h)
@@ -188,7 +189,7 @@
 ;;; GskPathPoint has a GType, but the typelib gives its size as 0.
 
 (unless have-gsk-path?
-  (test-skip 3))
+  (test-skip 4))
 
 (define (line-path)
   (let ((builder (path-builder:new)))
@@ -212,6 +213,24 @@
     (path:get-start-point! path start)
     (path:get-end-point! path end)
     (list (path-point-position start path) (path-point-position end path))))
+
+;; Its center is an optional output that the caller allocates.  Left
+;; out, it was given an 8-byte box, too small, and read back as a
+;; pointer.
+(test-equal "the curvature of a path, without its center"
+  '(#t #f)
+  (let ((builder (path-builder:new))
+        (start (make <GskPathPoint>)))
+    (path-builder:move-to builder 0.0 0.0)
+    (path-builder:quad-to builder 50.0 100.0 100.0 0.0)
+    (let ((path (path-builder:to-path builder)))
+      (path:get-start-point! path start)
+      (call-with-values
+          (lambda ()
+            (path-point:get-curvature! start path
+                                       (symbol->enum <GskPathDirection> 'from-start)))
+        (lambda (curvature center)
+          (list (real? curvature) center))))))
 
 (test-equal "compare GskPathPoints"
   -1
