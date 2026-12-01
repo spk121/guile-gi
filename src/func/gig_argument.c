@@ -1484,8 +1484,10 @@ static void
 scm_to_c_native_gtype_array(S2C_ARG_DECL)
 {
     TRACE_S2C();
+    if (scm_is_list(object))
+        object = scm_vector(object);
     if (!scm_is_vector(object))
-        scm_wrong_type_arg_msg(subr, argpos, object, "vector of gtype-ables");
+        scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of gtype-ables");
     *size = scm_c_vector_length(object);
     if (meta->is_zero_terminated) {
         arg->v_pointer = xmalloc(sizeof(GType) * (*size + 1));
@@ -1531,8 +1533,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
         || fundamental_item_type == G_TYPE_INTERFACE || fundamental_item_type == G_TYPE_VARIANT) {
         // If we are a Struct or Object, we need to look up
         // our actual GType.
+        if (scm_is_list(object))
+            object = scm_vector(object);
         if (!scm_is_vector(object))
-            scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
+            scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of objects");
         *size = scm_c_vector_length(object);
         // Objects are always stored as pointers, even when the
         // typelib doesn't say so, as for g_list_store_splice.

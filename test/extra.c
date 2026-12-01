@@ -1715,3 +1715,20 @@ extra_call_boolean_out_callback (ExtraBooleanOutCallback func)
   func (&out);
   return out;
 }
+
+/**
+ * extra_count_object_types:
+ * @types: (array length=n_types): types
+ * @n_types: how many
+ *
+ * Returns: how many of @types are object types
+ */
+gsize
+extra_count_object_types (const GType *types, gsize n_types)
+{
+  gsize n = 0;
+  for (gsize i = 0; i < n_types; i++)
+    if (g_type_is_a (types[i], G_TYPE_OBJECT))
+      n++;
+  return n;
+}

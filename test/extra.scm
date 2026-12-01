@@ -812,6 +812,13 @@
   (list (call-boolean-out-callback? (lambda () #f))
         (call-boolean-out-callback? (lambda () #t))))
 
+;; Arrays of GTypes, and of objects, boxed values and variants, took
+;; only a vector, though other arrays also take a list.
+(test-equal "an array of GTypes as a vector or a list"
+  '(1 1)
+  (list (count-object-types (vector G_TYPE_INT (get-gtype <GObject>)))
+        (count-object-types (list G_TYPE_INT (get-gtype <GObject>)))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
