@@ -473,6 +473,14 @@ Enums are similar, except not accessed as lists.
 (symbol->bus-type 'system)
 @end example
 
+A function's enum argument can also be given as one of the enum's
+symbols, and a flags argument as a symbol or a list of symbols, as for
+properties.  The explicit forms above work too.
+@example
+(box:new 'vertical 0)
+(application:new "org.example.App" '(handles-open non-unique))
+@end example
+
 @node Structs and Unions
 @subsection Structs and Unions
 

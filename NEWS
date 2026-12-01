@@ -131,6 +131,9 @@ New features
    as widget-class:set-template and widget-class:install-action.  A
    GtkBuilderScope implemented in Scheme gives template signal
    handlers that are Scheme procedures; the manual has an example.
+ - A function's enum argument may be a symbol, and a flags argument a
+   symbol or a list of symbols, as for properties: (box:new 'vertical
+   0) needed (symbol->enum <GtkOrientation> 'vertical).
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a

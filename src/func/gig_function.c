@@ -301,12 +301,21 @@ type_specializer(GigTypeMeta *meta)
         // These could be character or integers, so don't use them for
         // specialization.
         return scm_get_unknown_class();
+    case G_TYPE_ENUM:
+    case G_TYPE_FLAGS:
+        // An enum or flags type without a GType: a symbol or a list of
+        // symbols will do too.
+        return scm_get_unknown_class();
     case G_TYPE_UINT:
         // special case: Unicode characters
         if (meta->is_unichar)
             return char_type;
         /* fall through */
     default:
+        // Likewise for an enum or flags argument.
+        if (G_TYPE_FUNDAMENTAL(meta->gtype) == G_TYPE_ENUM
+            || G_TYPE_FUNDAMENTAL(meta->gtype) == G_TYPE_FLAGS)
+            return scm_get_unknown_class();
         // usual case: refer to the already existing mapping of GType to scheme type
         return gig_type_get_scheme_type(meta->gtype);
     }

@@ -449,15 +449,34 @@ scm_to_c_integer(S2C_ARG_DECL)
         UNHANDLED;
 }
 
+// An enum argument may be given as one of its enum's values, or as its
+// symbol; a flags argument as a flags value, a symbol or a list of
+// symbols.  The method's specializer doesn't check them.
 static void
 scm_to_c_enum(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GType fundamental_type = G_TYPE_FUNDAMENTAL(meta->gtype);
-    if (fundamental_type == G_TYPE_ENUM)
+    // An enum or flags type without a GType has its typelib entry.
+    SCM type = (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS)
+        ? gig_type_get_scheme_type_with_info(meta->enum_info)
+        : gig_type_get_scheme_type(meta->gtype);
+    if (fundamental_type == G_TYPE_ENUM) {
+        if (scm_is_symbol(object))
+            object = gig_symbol_to_enum(type, object);
+        else if (!SCM_IS_A_P(object, type))
+            scm_wrong_type_arg_msg(subr, argpos, object, "enum value or symbol");
         arg->v_int = gig_enum_to_int(object);
-    else if (fundamental_type == G_TYPE_FLAGS)
+    }
+    else if (fundamental_type == G_TYPE_FLAGS) {
+        if (scm_is_symbol(object))
+            object = scm_list_1(object);
+        if (scm_is_list(object))
+            object = gig_list_to_flags(type, object);
+        else if (!SCM_IS_A_P(object, type))
+            scm_wrong_type_arg_msg(subr, argpos, object, "flags value, symbol or list of symbols");
         arg->v_uint = gig_flags_to_uint(object);
+    }
     else
         UNHANDLED;
 }
