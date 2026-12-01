@@ -1236,6 +1236,13 @@ of a different type. Other than that, they behave no different from
 @code{<GParam>}s -- in fact, they work by constructing a @code{<GParam>}
 and using their getters and setters.
 
+@deffn Procedure set-properties! object #:name value ...
+Sets several properties of @var{object} at once, as @code{g_object_set}
+does: @code{(set-properties! label #:label "Hi" #:selectable #t)}.
+Every value is checked first, so an error sets none of them, and the
+@code{notify} signals are emitted once they are all set.
+@end deffn
+
 Getting a property that isn't readable, or setting one that isn't
 writable, is an error, and so is setting a construct-only property
 after the object is made: those can only be given to @code{make}, as

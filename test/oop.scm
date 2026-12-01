@@ -271,6 +271,39 @@
   'misc-error
   (make <GTypeModule>))
 
+;;; set-properties!
+
+(define left-spec (param-spec-int "left" "left" "Left" 0 10 0
+                                  (list->param-flags '(readwrite))))
+(define right-spec (param-spec-int "right" "right" "Right" 0 10 0
+                                   (list->param-flags '(readwrite))))
+(define <OopPair> (register-type "OopPair" <GObject> (list left-spec right-spec)))
+
+(define (pair-values pair)
+  (list (left-spec pair) (right-spec pair)))
+
+(test-equal "set several properties"
+  '(3 4)
+  (let ((pair (make <OopPair>)))
+    (set-properties! pair #:left 3 #:right 4)
+    (pair-values pair)))
+
+(test-equal "a property that fails sets none"
+  '(out-of-range (0 0))
+  (let ((pair (make <OopPair>)))
+    (list (catch #t (lambda () (set-properties! pair #:left 3 #:right 11) 'no-error)
+            (lambda (key . args) key))
+          (pair-values pair))))
+
+(test-equal "notifications come once all are set"
+  '((3 4) (3 4))
+  (let ((pair (make <OopPair>))
+        (seen '()))
+    (connect pair notify (lambda (self pspec)
+                           (set! seen (cons (pair-values self) seen))))
+    (set-properties! pair #:left 3 #:right 4)
+    seen))
+
 ;;; #:class-init
 
 (test-equal "class-init is called once, with the class"

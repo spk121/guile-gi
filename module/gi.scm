@@ -23,6 +23,7 @@
                make-signal
                connect
                connect-after
+               set-properties!
                ;; re-export some GOOPS stuff, so that we don't have to import all of it
                is-a?
                define-method

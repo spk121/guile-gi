@@ -22,6 +22,7 @@
   #:export (<signal>
             make-signal
             connect-after
+            set-properties!
             %gtype-hash
             %reverse-hash
             %make-fundamental-class
