@@ -13,42 +13,33 @@
 
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-(use-modules (gi)
-             (gi repository)
-             (gi types)
-             (srfi srfi-26)
-             (oop goops))
+;;; A web browser: a WebKit web view in a GTK 4 application window.
+;;; WebKit 6.0 is WebKitGTK for GTK 4.
+
+(use-modules (gi) (gi repository))
 
 (eval-when (compile load eval)
   (require "Gio" "2.0")
-  (require "Gtk" "3.0")
-  ;; WebKit2 4.1 (built on libsoup 3) replaced 4.0 (libsoup 2); both
-  ;; are for GTK 3.  Use 4.0 only where 4.1 isn't available.
-  (unless (false-if-exception (begin (require "WebKit2" "4.1") #t))
-    (require "WebKit2" "4.0"))
-
+  (require "Gtk" "4.0")
+  (require "WebKit" "6.0")
+  ;; Before GtkApplication, whose application:new replaces GApplication's.
   (load-by-name "Gio" "Application")
-  (load-by-name "Gio" "ApplicationFlags")
+  (for-each (lambda (n) (load-by-name "Gtk" n))
+            '("Application" "ApplicationWindow" "Window"))
+  (load-by-name "WebKit" "WebView"))
 
-  (for-each
-   (cute load-by-name "Gtk" <>)
-   '("ApplicationWindow" "Application" "Container" "Window" "Widget"))
-
-  (load-by-name "WebKit2" "WebView"))
-
-(define (activate app)
+(define (show-window app)
   (let ((window (application-window:new app))
         (browser (web-view:new)))
-    (set-title window "Browser")
-    (set-default-size window 600 400)
-    (add window browser)
-
-    (load-uri browser "http://gnu.org/s/mes")
-    (show-all window)))
+    (window:set-title window "Browser")
+    (window:set-default-size window 600 400)
+    (window:set-child window browser)
+    (web-view:load-uri browser "https://www.gnu.org/software/guile/")
+    (window:present window)))
 
 (define (main)
-  (let ((app (application:new "org.gtk.example" (number->application-flags 0))))
-    (connect app application:activate activate)
-    (run app (command-line))))
+  (let ((app (application:new "org.guile-gi.Browser" (number->application-flags 0))))
+    (connect app activate show-window)
+    (exit (application:run app (command-line)))))
 
 (main)

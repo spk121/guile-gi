@@ -7,7 +7,7 @@
 
 (eval-when (compile load eval)
   (require "Gio" "2.0")
-  (require "Gtk" "3.0")
+  (require "Gtk" "4.0")
   (load-by-name "Gio" "Application" LOAD_SIGNALS)
   (load-by-name "Gio" "ApplicationFlags")
   (load-by-name "Gtk" "Application" LOAD_INFO_ONLY)

@@ -4,7 +4,7 @@
   #:export (empty-app-window-new))
 
 (eval-when (compile load eval)
- (require "Gtk" "3.0")
+ (require "Gtk" "4.0")
  (load-by-name "Gtk" "ApplicationWindow" LOAD_INFO_ONLY))
 
 (define <EmptyAppWindow>
