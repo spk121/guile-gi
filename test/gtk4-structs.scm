@@ -28,8 +28,15 @@
               ("Gdk" "TimeCoord") ("Gdk" "ToplevelSize")
               ("Gtk" "PageRange") ("Gtk" "PrintSettings")
               ("Gtk" "CssLocation") ("Gtk" "CssSection")
-              ("Gtk" "RecentData") ("GLib" "Bytes")
-              ("Gsk" "PathBuilder") ("Gsk" "Path") ("Gsk" "PathPoint"))))
+              ("Gtk" "RecentData") ("GLib" "Bytes"))))
+
+;; New in GTK 4.14.
+(define have-gsk-path?
+  (and have-gtk4?
+       (false-if-exception
+        (begin
+          (load-all '(("Gsk" "PathBuilder") ("Gsk" "Path") ("Gsk" "PathPoint")))
+          #t))))
 
 (define (rect x y w h)
   (let ((r (rect:alloc)))
@@ -179,6 +186,9 @@
   (is-a? (pointer->toplevel-size (make-pointer 1)) <GdkToplevelSize>))
 
 ;;; GskPathPoint has a GType, but the typelib gives its size as 0.
+
+(unless have-gsk-path?
+  (test-skip 3))
 
 (define (line-path)
   (let ((builder (path-builder:new)))
