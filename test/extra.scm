@@ -782,6 +782,29 @@
       (or (guardian)
           (and (< tries 50) (begin (usleep 20000) (loop (1+ tries))))))))
 
+;; Handlers of signals that have no introspection data, such as those
+;; defined by register-type, were called, and released, without
+;; entering Guile mode: in a thread of GLib's, the program crashed.
+(define ping (make-signal #:name "ping" #:return-type G_TYPE_NONE))
+(define <ExtraPinger> (register-type "ExtraPinger" <GObject> '() (list ping)))
+
+(test-equal "a signal emitted in a thread of GLib's"
+  1
+  (let ((pinger (make <ExtraPinger>))
+        (count 0))
+    (connect pinger ping (lambda (self) (set! count (1+ count))))
+    (emit-in-thread pinger "ping")
+    count))
+
+(test-equal "a signal handler disconnected in a thread of GLib's"
+  0
+  (let* ((pinger (make <ExtraPinger>))
+         (count 0)
+         (handler (connect pinger ping (lambda (self) (set! count (1+ count))))))
+    (disconnect-in-thread pinger handler)
+    (ping pinger)
+    count))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))

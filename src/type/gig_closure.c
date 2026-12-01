@@ -29,10 +29,10 @@ struct _GigClosure
     uint16_t reserved;
 };
 
-static void
-_gig_closure_invalidate(void *data, GClosure *closure)
+static void *
+invalidate_body(void *closure)
 {
-    GigClosure *pc = (GigClosure *)closure;
+    GigClosure *pc = closure;
     SCM old_callback = pc->callback;
     pc->callback = SCM_BOOL_F;
     scm_gc_unprotect_object(old_callback);
@@ -41,6 +41,16 @@ _gig_closure_invalidate(void *data, GClosure *closure)
         pc->inout_mask = SCM_UNDEFINED;
         scm_gc_unprotect_object(inout_mask);
     }
+    return NULL;
+}
+
+// GLib may invalidate a closure, as when a handler is disconnected or
+// its object finalized, in a thread that isn't in Guile mode.
+static void
+_gig_closure_invalidate(void *data, GClosure *closure)
+{
+    (void)data;
+    scm_with_guile(invalidate_body, closure);
 }
 
 struct marshal_args
@@ -125,6 +135,14 @@ marshal_body(void *data)
 // A handler's error mustn't unwind through the signal emission, which
 // would skip the other handlers and leave GLib's emission state behind:
 // it is raised once the call into C returns.
+static void *
+marshal_in_guile(void *data)
+{
+    gig_callerr_catch("signal handler", marshal_body, data, NULL);
+    return NULL;
+}
+
+// A signal may be emitted in a thread that isn't in Guile mode.
 static void
 _gig_closure_marshal(GClosure *closure, GValue *ret, unsigned n_params, const GValue *params,
                      void *hint, void *marshal_data)
@@ -132,7 +150,7 @@ _gig_closure_marshal(GClosure *closure, GValue *ret, unsigned n_params, const GV
     struct marshal_args args = { closure, ret, n_params, params };
     (void)hint;
     (void)marshal_data;
-    gig_callerr_catch("signal handler", marshal_body, &args, NULL);
+    scm_with_guile(marshal_in_guile, &args);
 }
 
 GClosure *

@@ -133,6 +133,8 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Emitting a signal defined with register-type, or disconnecting its
+   handler, in a thread that GLib created no longer crashes.
  - Leaving out an optional output struct that the caller allocates,
    such as the center of path-point:get-curvature!, gives #f for it.
    C wrote the struct into an 8-byte box, which was then read as a
