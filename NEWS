@@ -1,6 +1,11 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - A GObject has one Scheme object: converting it again gives the same
+   one, so eq?, eqv?, hashq tables, memq, assq and object properties
+   work on GObjects.  It lives as long as anything holds the GObject,
+   and holds one toggle reference to it, so object:ref-count is one
+   less than it was for each extra wrapper.
  - The user data and destroy notify of a callback argument are no
    longer arguments of the Scheme procedure: guile-gi supplies them,
    and frees the callback when C calls the destroy notify.  Calls such

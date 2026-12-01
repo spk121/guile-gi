@@ -665,12 +665,13 @@
     (p (make <SchemeLabeled>))))
 
 (test-equal "an array of objects from C"
-  ;; The elements are borrowed: each wrapper takes a reference.
-  '(2 #t 3)
+  ;; The elements are borrowed, and an object has one wrapper, which
+  ;; holds one reference.
+  '(2 #t 1)
   (let* ((obj (make <GObject>))
          (objects (object-array-container-return obj)))
     (list (vector-length objects)
-          (and (equal? (vector-ref objects 0) obj) (equal? (vector-ref objects 1) obj))
+          (and (eq? (vector-ref objects 0) obj) (eq? (vector-ref objects 1) obj))
           (object:ref-count obj))))
 
 ;;; Signal handlers
