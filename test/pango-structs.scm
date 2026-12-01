@@ -6,7 +6,7 @@
 
 (if (not (false-if-exception (begin (use-typelibs ("Pango" "1.0") ("PangoCairo" "1.0")) #t)))
     (begin
-      (test-skip 5)))
+      (test-skip 6)))
 
 (define (rectangle->list r)
   (map (lambda (field) (field r))
@@ -42,5 +42,16 @@
     (layout:get-pixel-extents! layout ink logical)
     (equal? (list (rectangle:width logical) (rectangle:height logical))
             (call-with-values (lambda () (layout:get-pixel-size layout)) list))))
+
+(test-equal "transform a rectangle"
+  '(10 20 3 4)
+  (let ((matrix (make <PangoMatrix>))
+        (r (make-rectangle 0 0 3 4)))
+    ;; The identity, then a translation.
+    (matrix:set-xx! matrix 1.0)
+    (matrix:set-yy! matrix 1.0)
+    (matrix:translate matrix 10.0 20.0)
+    (matrix:transform-pixel-rectangle! matrix r)
+    (rectangle->list r)))
 
 (test-end "pango-structs")

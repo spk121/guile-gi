@@ -116,6 +116,9 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - A struct that a function reads and changes, an in/out argument such
+   as the rectangle of matrix:transform-pixel-rectangle!, is changed in
+   place.  It was an error, "passing struct by value is not supported".
  - Every GObject a program drops is released.  The collector releases
    objects both in its own thread and in the thread that calls gc;
    when both did at once, the objects one queued were released only by

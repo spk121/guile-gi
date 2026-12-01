@@ -61,11 +61,13 @@ arg_map_entry_init(GigArgMapEntry *entry)
     entry->name = xstrdup("(uninitialized)");
 }
 
-static GigArgMap *amap_new(const char *name, GICallableInfo *function_info, bool hide_data);
+static GigArgMap *amap_new(const char *name, GICallableInfo *function_info, bool from_scheme);
+static void arg_map_pass_structs_by_reference(GigArgMap *amap, GICallableInfo *info);
 
 // Gather information on how to map Scheme arguments to C arguments,
 // for a call from Scheme to C: guile-gi supplies the user data and
-// destroy notify of callback arguments.
+// destroy notify of callback arguments, and passes in/out structs by
+// reference.
 GigArgMap *
 gig_amap_new(const char *name, GICallableInfo *function_info)
 {
@@ -81,7 +83,7 @@ gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info)
 }
 
 static GigArgMap *
-amap_new(const char *name, GICallableInfo *function_info, bool hide_data)
+amap_new(const char *name, GICallableInfo *function_info, bool from_scheme)
 {
     GigArgMap *amap;
     size_t n;
@@ -95,11 +97,47 @@ amap_new(const char *name, GICallableInfo *function_info, bool hide_data)
         gig_amap_free(amap);
         return NULL;
     }
-    arg_map_determine_argument_presence(amap, function_info, hide_data);
+    if (from_scheme)
+        arg_map_pass_structs_by_reference(amap, function_info);
+    arg_map_determine_argument_presence(amap, function_info, from_scheme);
     arg_map_compute_c_invoke_positions(amap);
     arg_map_compute_s_call_positions(amap);
     gig_amap_dump(name, amap);
     return amap;
+}
+
+static bool
+is_struct_by_value(GITypeInfo *type_info)
+{
+    if (g_type_info_get_tag(type_info) != GI_TYPE_TAG_INTERFACE
+        || g_type_info_is_pointer(type_info))
+        return false;
+    GIBaseInfo *info = g_type_info_get_interface(type_info);
+    GIInfoType type = g_base_info_get_type(info);
+    g_base_info_unref(info);
+    return type == GI_INFO_TYPE_STRUCT || type == GI_INFO_TYPE_UNION;
+}
+
+// A C function takes an in/out struct or union as a pointer to it,
+// which it reads and writes.  Like a caller-allocated output, the
+// caller's own struct is passed and changed in place, and the function
+// doesn't keep or free it, whatever its transfer.
+static void
+arg_map_pass_structs_by_reference(GigArgMap *amap, GICallableInfo *info)
+{
+    for (size_t i = 0; i < amap->len; i++) {
+        GigTypeMeta *meta = &amap->pdata[i].meta;
+        if (!meta->is_in || !meta->is_out)
+            continue;
+        GIArgInfo *arg_info = g_callable_info_get_arg(info, i);
+        GITypeInfo *type_info = g_arg_info_get_type(arg_info);
+        if (is_struct_by_value(type_info)) {
+            meta->is_caller_allocates = true;
+            meta->transfer = GI_TRANSFER_NOTHING;
+        }
+        g_base_info_unref(type_info);
+        g_base_info_unref(arg_info);
+    }
 }
 
 static GigArgMap *

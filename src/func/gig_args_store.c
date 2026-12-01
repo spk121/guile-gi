@@ -185,7 +185,7 @@ release_unused(GigArgsStore *store)
             continue;
         GIArgument *value = &store->in_base[c_in];
         // An inout argument points to its value.
-        if (gig_amap_input_s_2_output_c(store->amap, s, &c_out))
+        if (gig_amap_input_s_2_output_c(store->amap, s, &c_out) && !entry->meta.is_caller_allocates)
             value = value->v_pointer;
         if (value != NULL)
             release_for_c(&entry->meta, value);
@@ -282,8 +282,11 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
         c_invoke_out = -1;
 
     // Input/Output arguments have an extra implied level of
-    // indirection.
-    inout = is_in && is_out;
+    // indirection, except a struct, which C is given the address of,
+    // like a caller-allocated output.
+    inout = is_in && is_out && !entry->meta.is_caller_allocates;
+    if (is_in && is_out && !inout)
+        memcpy(&out_args[c_invoke_out], &arg, sizeof(GIArgument));
     if (inout) {
         gig_amap_input_s2i(amap, s, &i);
         inout_free = (amap->pdata[i].meta.transfer == GI_TRANSFER_NOTHING);
@@ -455,6 +458,8 @@ find_output_arg(GigArgMapEntry *entry, GIArgument *in, GIArgument *out)
     case GIG_ARG_DIRECTION_INPUT:      // may happen with sizes of preallocated outputs
         return in + entry->c_input_pos;
     case GIG_ARG_DIRECTION_INOUT:
+        if (entry->meta.is_caller_allocates)
+            return out + entry->c_output_pos;
         return (in + entry->c_input_pos)->v_pointer;
     case GIG_ARG_DIRECTION_PREALLOCATED_OUTPUT:
     case GIG_ARG_DIRECTION_OUTPUT:
