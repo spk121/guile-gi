@@ -72,7 +72,7 @@ vfunc_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     SCM args = SCM_EOL;
 
     (void)cif;
-    scm_init_guile();
+    // Scheme calls this, so the thread is in Guile mode.
     if (cif->nargs > 0)
         args = SCM_PACK(*(scm_t_bits *) (ffi_args[0]));
     if (SCM_UNBNDP(args))

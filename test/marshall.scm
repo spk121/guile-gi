@@ -530,6 +530,18 @@
     (gclosure-in (gclosure-return))
     #t))
 
+;;; Speed
+
+;; Each call entered Guile mode again with scm_init_guile, which for the
+;; main thread reads /proc/self/maps to find the stack: about 140 us a
+;; call.  It is a few us now; the bound allows for slow machines.
+(test-assert "a function call doesn't take tens of microseconds"
+  (let ((start (get-internal-real-time)))
+    (do ((i 0 (1+ i))) ((= i 20000))
+      (int-in-max 2147483647))
+    (< (/ (- (get-internal-real-time) start) internal-time-units-per-second)
+       0.8)))
+
 ;;; Leaks
 
 ;; How many bytes malloc has given out, from glibc's mallinfo2, or #f.

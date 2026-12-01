@@ -629,18 +629,13 @@ callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args.gcb = user_data;
 
     g_atomic_int_inc(&args.gcb->active);
-    scm_init_guile();
 
-    // If we're not in the main thread, we catch and error at this
-    // level.  But in the main thread, there is assuredly some higher
-    // level catch.
-
-    if (scm_is_true(scm_fluid_ref(gig_callback_thread_fluid)))
-        callback_binding_catching(&args);
-    else {
-        if (NULL == scm_with_guile(callback_binding_catching, &args))
-            scm_sad_quit();
-    }
+    // C may call back in any thread, in Guile mode or not.
+    // scm_with_guile is cheap in a thread that is: scm_init_guile, which
+    // this used, finds the stack's bounds, and for the main thread reads
+    // /proc/self/maps to do so, on every call.
+    if (NULL == scm_with_guile(callback_binding_catching, &args))
+        scm_sad_quit();
     // C calls a callback with async scope once.
     if (args.gcb->scope == GI_SCOPE_TYPE_ASYNC)
         callback_release(args.gcb);
@@ -707,7 +702,7 @@ c_callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     args.ffi_args = ffi_args;
     args.gcb = user_data;
 
-    scm_init_guile();
+    // Scheme calls this, so the thread is in Guile mode.
 
     // If we're not in the main thread, we catch and error at this
     // level.  But in the main thread, there is assuredly some higher

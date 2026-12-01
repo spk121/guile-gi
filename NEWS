@@ -149,6 +149,9 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Calls into C are about 40 times faster: each entered Guile mode
+   again with scm_init_guile, which reads /proc/self/maps for the main
+   thread, taking some 140 microseconds a call.
  - Emitting a signal with an argument that can't be converted no longer
    leaks the signal's values.
  - Outputs that a function sets before it fails with a GError are

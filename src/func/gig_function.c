@@ -540,9 +540,9 @@ function_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
     GObject *self = NULL;
     SCM s_args = SCM_UNDEFINED;
 
-    // When using GLib thread functions, could this be the entrypoint
-    // into Guile for this thread?
-    scm_init_guile();
+    // Scheme calls this, so the thread is in Guile mode.  (scm_init_guile
+    // would find the stack's bounds, reading /proc/self/maps for the
+    // main thread, on every call.)
 
     assert(cif != NULL);
     assert(ret != NULL);
