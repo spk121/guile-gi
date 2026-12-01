@@ -352,7 +352,9 @@ gig_value_from_scm(GValue *value, SCM obj)
                 g_value_set_object(value, NULL);
                 return 0;
             }
-            else if (!G_TYPE_CHECK_INSTANCE_TYPE(gig_type_peek_object(obj), value_type))
+            // Not an object at all: peeking at it would be a critical.
+            else if (!gig_type_check_object(obj)
+                     || !G_TYPE_CHECK_INSTANCE_TYPE(gig_type_peek_object(obj), value_type))
                 return GIG_VALUE_WRONG_TYPE;
             else {
                 g_value_set_object(value, gig_type_peek_object(obj));
@@ -369,7 +371,7 @@ gig_value_from_scm(GValue *value, SCM obj)
                 set(value, NULL);
                 return 0;
             }
-            void *instance = gig_type_peek_object(obj);
+            void *instance = gig_type_check_object(obj) ? gig_type_peek_object(obj) : NULL;
             if (instance == NULL || !G_TYPE_CHECK_INSTANCE_TYPE(instance, value_type))
                 return GIG_VALUE_WRONG_TYPE;
             // The set function takes its own reference.

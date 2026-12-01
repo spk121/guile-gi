@@ -974,6 +974,18 @@
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
     (dynamic-wind (const #t) thunk (lambda () (log-set-always-fatal old)))))
 
+;; A value that isn't an object was peeked at as one first, which was a
+;; critical, before it was found to be of the wrong type.
+(test-equal "an object or param spec GValue set to a non-object"
+  '(wrong-type-arg wrong-type-arg)
+  (with-fatal-criticals
+   (lambda ()
+     (map (lambda (type)
+            (catch #t
+              (lambda () (let ((value (make <GValue>))) (set! (value type) 5)) 'no-error)
+              (lambda (key . args) key)))
+          (list G_TYPE_OBJECT (get-gtype <GParam>))))))
+
 (test-equal "a nullable interface argument"
   '(#t #f)
   (list (nullable-labeled-in? #f) (nullable-labeled-in? (make <SchemeLabeled>))))
