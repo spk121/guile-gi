@@ -50,6 +50,10 @@ Incompatible changes
    lists them under their long names.
 
 New features
+ - The examples, the manual and the tests use GTK 4 instead of GTK 3,
+   and the browser example WebKitGTK 6.0.  New examples:
+   examples/template, a window defined by a template, and
+   examples/tree-model.scm, a GtkTreeModel written in Scheme.
  - The misc-error raised for a GError carries the error's domain, as a
    symbol such as g-io-error-quark, and its code, as its data: (catch
    'misc-error thunk (lambda (key subr message args data) ...)) gets

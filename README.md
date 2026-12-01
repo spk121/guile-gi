@@ -13,7 +13,7 @@ For serious work, use that one, which is actually maintained.**
 
 GNU Guile is an implementation of Scheme, which is a Lisp-like language.
 This library allows Guile to use GObject-based libraries -- such as GTK 4,
-GTK 3, GLib, and WebKit -- by generating a Scheme API from the GObject Introspection
+GLib, and WebKitGTK -- by generating a Scheme API from the GObject Introspection
 information provided by those libraries.
 
 This is beta code.  It is only partially documented.  The API is
@@ -62,7 +62,8 @@ use `tools/uninstalled-env`.  For example
 The examples are installed with the documentation, in
 `$(datadir)/doc/guile-gi`.  `examples/template` is a GTK 4
 application whose window is defined by a GtkBuilder template, and
-`examples/tree-model.scm` implements a GtkTreeModel in Scheme.
+`examples/tree-model.scm` implements a GtkTreeModel in Scheme.  The
+examples use GTK 4, and `examples/browser.scm` uses WebKitGTK 6.0.
 
 ## Testing
 
