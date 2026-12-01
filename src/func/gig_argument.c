@@ -2013,8 +2013,10 @@ c_string_to_scm(C2S_ARG_DECL)
     // different internal encodings.  So for GI_TRANSFER_EVERYTHGING,
     // we just free.
     if (meta->gtype == G_TYPE_STRING) {
+        // NULL is #f, as for objects and boxed values, even when the
+        // typelib doesn't say it may be: so it differs from "".
         if (!arg->v_string)
-            *object = scm_c_make_string(0, SCM_MAKE_CHAR(0));
+            *object = SCM_BOOL_F;
         else {
             if (meta->pointer_type == GIG_DATA_UTF8_STRING) {
                 if (size != GIG_ARRAY_SIZE_UNKNOWN)

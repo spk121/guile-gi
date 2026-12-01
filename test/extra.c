@@ -1732,3 +1732,14 @@ extra_count_object_types (const GType *types, gsize n_types)
       n++;
   return n;
 }
+
+/**
+ * extra_unmarked_null_string_return:
+ *
+ * Returns: (transfer none): NULL, though not marked as nullable
+ */
+const gchar *
+extra_unmarked_null_string_return (void)
+{
+  return NULL;
+}

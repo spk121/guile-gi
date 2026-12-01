@@ -308,8 +308,10 @@
 (test-assert "time-t-out"
   (= (time-t-out) 1234567890))
 
-(test-assert "utf8-dangling-out"
-  (string? (utf8-dangling-out)))
+(test-equal "utf8-dangling-out"
+  ;; The output is left NULL, which is #f.
+  #f
+  (utf8-dangling-out))
 
 (test-assert "callback-return-value-only"
   (equal? 123

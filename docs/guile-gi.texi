@@ -882,7 +882,10 @@ procedures will likely fail to do anything sensible.
 @subsection Null Pointers and Optional Arguments
 
 If a native function has a pointer argument that can be NULL, the Guile
-@code{#f} can be sent or received to indicate a null pointer.
+@code{#f} can be sent or received to indicate a null pointer.  A NULL
+that native code returns or outputs is always @code{#f}: a string, an
+object or a boxed value, even where the typelib doesn't say it may be
+NULL.  So a NULL string differs from an empty one.
 
 @node Hash Tables and GHashTable Types
 @subsection Hash Tables and GHashTable Types

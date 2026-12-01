@@ -1,6 +1,10 @@
 2026-11-21: version 0.4.0
 
 Incompatible changes
+ - A NULL string that native code returns or outputs is #f, as NULL
+   objects and boxed values are, even where the typelib doesn't say it
+   may be NULL.  It was "", which couldn't be told from an empty
+   string.
  - A GObject has one Scheme object: converting it again gives the same
    one, so eq?, eqv?, hashq tables, memq, assq and object properties
    work on GObjects.  It lives as long as anything holds the GObject,

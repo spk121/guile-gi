@@ -819,6 +819,12 @@
   (list (count-object-types (vector G_TYPE_INT (get-gtype <GObject>)))
         (count-object-types (list G_TYPE_INT (get-gtype <GObject>)))))
 
+;; A NULL string was "", unless the typelib said it may be NULL, though
+;; NULL objects and boxed values are #f.
+(test-equal "a NULL string not marked nullable is #f"
+  #f
+  (unmarked-null-string-return))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))
