@@ -542,6 +542,15 @@
 (test-equal "gbytes-full-return"
   bytes (bytes:unref-to-array (gbytes-full-return)))
 
+;; g_bytes_unref_to_array takes its instance with transfer full, and
+;; consumed the wrapper's own reference: the GBytes was freed, and freed
+;; again when the wrapper was collected.
+(test-equal "a method that consumes its instance leaves the wrapper's"
+  4
+  (let ((gbytes (gbytes-full-return)))
+    (bytes:unref-to-array gbytes)
+    (bytes:get-size gbytes)))
+
 ;;; GList
 
 (test-call "glist-int-none-in" (glist-int-none-in ints))

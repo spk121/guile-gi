@@ -149,6 +149,9 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - A method that takes its instance with transfer full, such as
+   bytes:unref-to-array, is given a reference of its own: it consumed
+   the wrapper's, which was then released twice.
  - +inf.0, -inf.0 and +nan.0 are accepted for float arguments and
    properties; infinities raised out-of-range.
  - Arrays of GTypes, and of objects, boxed values and variants, may be
