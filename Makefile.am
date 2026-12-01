@@ -67,6 +67,7 @@ html_manual_includes = \
   $(srcdir)/docs/version.texi \
   $(srcdir)/docs/fdl-1.3.texi \
   $(srcdir)/docs/ex-button.scm \
+  $(srcdir)/docs/ex-template-button.scm \
   $(srcdir)/docs/ex-date.scm \
   $(srcdir)/docs/ex-gapplication.scm \
   $(srcdir)/docs/ex-load-by-name.scm \
@@ -591,6 +592,7 @@ EXTRA_DIST = \
   docs/example-1.scm docs/gtk-4.scm docs/fdl-1.3.texi \
   docs/ex-date.scm docs/ex-gapplication.scm docs/ex-load-by-name.scm \
   docs/ex-button.scm \
+  docs/ex-template-button.scm \
   docs/document-1.0.1.css \
   examples/resources/test.gresource \
   m4/attributes.m4 \
