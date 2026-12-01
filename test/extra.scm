@@ -665,12 +665,13 @@
     (p (make <SchemeLabeled>))))
 
 (test-equal "an array of objects from C"
-  ;; The elements are borrowed: each wrapper takes a reference.
-  '(2 #t 3)
+  ;; The elements are borrowed, and an object has one wrapper, which
+  ;; holds one reference.
+  '(2 #t 1)
   (let* ((obj (make <GObject>))
          (objects (object-array-container-return obj)))
     (list (vector-length objects)
-          (and (equal? (vector-ref objects 0) obj) (equal? (vector-ref objects 1) obj))
+          (and (eq? (vector-ref objects 0) obj) (eq? (vector-ref objects 1) obj))
           (object:ref-count obj))))
 
 ;;; Signal handlers
@@ -766,6 +767,20 @@
 (test-equal "objects released by two threads at once are all released"
   (make-list 20 0)
   (map (lambda (round) (handlers-left-connected)) (iota 20)))
+
+;; References taken and dropped in several threads at once cross from
+;; one, the wrapper's toggle reference, to two and back, and their
+;; toggle notifications may arrive out of order: the wrapper must still
+;; be collectable afterwards.
+(test-assert "a wrapper is collected after references race in threads"
+  (let ((guardian (make-guardian)))
+    (let ((object (make <GObject>)))
+      (object-ref-unref-in-threads object 4 20000)
+      (guardian object))
+    (let loop ((tries 0))
+      (gc)
+      (or (guardian)
+          (and (< tries 50) (begin (usleep 20000) (loop (1+ tries))))))))
 
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.

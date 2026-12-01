@@ -649,6 +649,129 @@ gig_type_struct_info_size(GIBaseInfo *info)
     return size;
 }
 
+// GObject wrappers.  Each GObject has at most one wrapper, so that
+// converting the same object twice gives the same Scheme object, for
+// eq?, hashq tables and object properties.  WRAPPERS maps an object's
+// address to its wrapper, weakly.  The wrapper holds a toggle
+// reference to the object: while anything else holds the object, the
+// wrapper is protected from the collector, so that it, and what Scheme
+// keeps on it, lives as long as the object; once only the wrapper holds
+// the object, the wrapper may be collected, which releases the object.
+static GRecMutex wrapper_lock;
+static SCM wrappers = SCM_BOOL_F;
+static GQuark wrapper_protected_quark;
+
+// With WRAPPER_LOCK held: protects OBJECT's wrapper from the collector
+// if anything but the wrapper holds OBJECT, and lets it be collected
+// otherwise.  Toggle notifications from several threads can arrive out
+// of order, so this follows OBJECT's reference count, not which
+// notification came.
+static void
+update_wrapper_protection(GObject *object)
+{
+    SCM wrapper = scm_hashv_ref(wrappers, scm_from_uintptr_t((uintptr_t)object), SCM_BOOL_F);
+    if (scm_is_false(wrapper))
+        return;
+    bool protect = g_atomic_int_get(&object->ref_count) > 1;
+    bool is_protected = g_object_get_qdata(object, wrapper_protected_quark) != NULL;
+    if (protect && !is_protected) {
+        scm_gc_protect_object(wrapper);
+        g_object_set_qdata(object, wrapper_protected_quark, GINT_TO_POINTER(1));
+    }
+    else if (!protect && is_protected) {
+        scm_gc_unprotect_object(wrapper);
+        g_object_set_qdata(object, wrapper_protected_quark, NULL);
+    }
+}
+
+static void *
+toggle_body(void *object)
+{
+    g_rec_mutex_lock(&wrapper_lock);
+    update_wrapper_protection(object);
+    g_rec_mutex_unlock(&wrapper_lock);
+    return NULL;
+}
+
+// GLib calls this, in any thread, when the wrapper's toggle reference
+// becomes the object's only reference, or stops being it.
+static void
+wrapper_toggle_notify(void *data, GObject *object, gboolean is_last_ref)
+{
+    (void)data;
+    (void)is_last_ref;
+    scm_with_guile(toggle_body, object);
+}
+
+// Releases the toggle reference of a wrapper that was collected.
+static void
+release_wrapper_ref(GObject *object)
+{
+    g_object_remove_toggle_ref(object, wrapper_toggle_notify, NULL);
+}
+
+static void object_unref(void *object);
+
+static SCM
+find_wrapper(GObject *object)
+{
+    g_rec_mutex_lock(&wrapper_lock);
+    SCM wrapper = scm_hashv_ref(wrappers, scm_from_uintptr_t((uintptr_t)object), SCM_BOOL_F);
+    g_rec_mutex_unlock(&wrapper_lock);
+    return wrapper;
+}
+
+static void
+unref_object(void *object)
+{
+    g_object_unref(object);
+}
+
+// The wrapper of OBJECT, of the class SCM_TYPE, that C gives with
+// TRANSFER: the existing one, or a new one holding a toggle reference.
+static SCM
+object_wrapper(SCM scm_type, GObject *object, GITransfer transfer)
+{
+    // A floating reference is ours to take, as with ref_sink, which
+    // doesn't add a reference.
+    bool owned = (transfer != GI_TRANSFER_NOTHING);
+    if (g_object_is_floating(object)) {
+        g_object_ref_sink(object);
+        owned = true;
+    }
+
+    SCM wrapper = find_wrapper(object);
+    if (scm_is_false(wrapper)) {
+        // Made without the lock held: make can run Scheme code, which
+        // may raise, or wait for another thread.  The reference given
+        // to us is released if it does.
+        scm_dynwind_begin(0);
+        if (owned)
+            scm_dynwind_unwind_handler(unref_object, object, 0);
+        SCM pointer = scm_from_pointer(object, NULL);
+        SCM made = scm_make_with_value(scm_type, pointer);
+        scm_dynwind_end();
+
+        g_rec_mutex_lock(&wrapper_lock);
+        SCM key = scm_from_uintptr_t((uintptr_t)object);
+        wrapper = scm_hashv_ref(wrappers, key, SCM_BOOL_F);
+        // Another thread may have made one meanwhile.
+        if (scm_is_false(wrapper)) {
+            wrapper = made;
+            g_object_add_toggle_ref(object, wrapper_toggle_notify, NULL);
+            scm_set_pointer_finalizer_x(pointer, scm_from_pointer(object_unref, NULL));
+            scm_hashv_set_x(wrappers, key, wrapper);
+            g_object_set_qdata(object, wrapper_protected_quark, NULL);
+            update_wrapper_protection(object);
+        }
+        g_rec_mutex_unlock(&wrapper_lock);
+    }
+    // The toggle reference replaces the reference given to us.
+    if (owned)
+        g_object_unref(object);
+    return wrapper;
+}
+
 SCM
 gig_type_transfer_object(GType type, void *ptr, GITransfer transfer)
 {
@@ -664,6 +787,9 @@ gig_type_transfer_object(GType type, void *ptr, GITransfer transfer)
     ref = (GigTypeRefFunction)scm_to_pointer(scm_get_class_ref_slot(scm_type));
     GigTypeUnrefFunction unref;
     unref = (GigTypeUnrefFunction)scm_to_pointer(scm_get_class_unref_slot(scm_type));
+
+    if (ptr != NULL && G_TYPE_FUNDAMENTAL(type) == G_TYPE_OBJECT)
+        return object_wrapper(scm_type, ptr, transfer);
 
     SCM pointer;
     switch (transfer) {
@@ -1096,7 +1222,7 @@ release_pending_unrefs(void)
     pending_unrefs = NULL;
     g_mutex_unlock(&pending_unref_lock);
     for (GSList *x = pending; x != NULL; x = x->next)
-        g_object_unref(x->data);
+        release_wrapper_ref(x->data);
     g_slist_free(pending);
 }
 
@@ -1146,7 +1272,7 @@ object_unref(void *object)
     GMainContext *context = g_main_context_default();
     if (g_main_context_is_owner(context)) {
         release_pending_unrefs();
-        g_object_unref(object);
+        release_wrapper_ref(object);
         return;
     }
     g_mutex_lock(&pending_unref_lock);
@@ -1258,6 +1384,8 @@ static void
 gig_init_types_once(void)
 {
     type_mutex = scm_permanent_object(scm_make_recursive_mutex());
+    wrappers = scm_permanent_object(scm_make_weak_value_hash_table(SCM_UNDEFINED));
+    wrapper_protected_quark = g_quark_from_static_string("guile-gi-wrapper-protected");
     init_core_oop();
 
     scm_c_define("G_TYPE_ARRAY", scm_from_size_t(G_TYPE_ARRAY));

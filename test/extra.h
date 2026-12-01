@@ -694,4 +694,8 @@ _GI_TEST_EXTERN
 gint
 extra_call_variant_callback (ExtraVariantCallback func);
 
+_GI_TEST_EXTERN
+void
+extra_object_ref_unref_in_threads (GObject *object, gint n_threads, gint n_times);
+
 #endif /* _EXTRA_H_ */

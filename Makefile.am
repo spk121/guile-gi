@@ -525,6 +525,7 @@ TESTS = \
   test/pointer-object.scm \
   test/pango-structs.scm \
   test/actions.scm \
+  test/identity.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

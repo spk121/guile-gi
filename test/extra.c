@@ -1608,3 +1608,45 @@ extra_call_variant_callback (ExtraVariantCallback func)
     GVariant *v = func ();
     return v ? g_variant_get_int32 (v) : -1;
 }
+
+typedef struct
+{
+  GObject *object;
+  gint n_times;
+} RefUnrefData;
+
+static gpointer
+ref_unref_thread (gpointer data)
+{
+  RefUnrefData *d = data;
+  for (gint i = 0; i < d->n_times; i++)
+    {
+      g_object_ref (d->object);
+      g_object_unref (d->object);
+    }
+  return NULL;
+}
+
+/**
+ * extra_object_ref_unref_in_threads:
+ * @object: an object
+ * @n_threads: how many threads
+ * @n_times: how many times each thread takes and drops a reference
+ *
+ * Takes and drops references to @object in @n_threads threads at once,
+ * and waits for them.
+ */
+void
+extra_object_ref_unref_in_threads (GObject *object, gint n_threads, gint n_times)
+{
+  RefUnrefData d = { object, n_times };
+  GThread **threads = g_new (GThread *, n_threads);
+  /* When only a toggle reference holds OBJECT, references taken and
+     dropped in several threads cross from 1 to 2 and back many times,
+     and the toggle notifications for them race. */
+  for (gint i = 0; i < n_threads; i++)
+    threads[i] = g_thread_new ("ref-unref", ref_unref_thread, &d);
+  for (gint i = 0; i < n_threads; i++)
+    g_thread_join (threads[i]);
+  g_free (threads);
+}

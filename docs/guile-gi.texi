@@ -775,8 +775,16 @@ Guile-GI creates GOOPS types to represent native struct or object types,
 and the GOOPS class wraps a native pointer to the object information.
 When converting from Scheme to native, the pointer is extracted.  When
 converting from native to Scheme, an instance of the GOOPS type is
-created to hold the returned pointer.  Note that more than one Guile
-instance can point to the same pointer.
+created to hold the returned pointer.  More than one Guile instance can
+point to the same struct, but not to the same GObject.
+
+@cindex identity of GObjects
+A GObject has one Scheme object, however often it is converted: a
+widget's parent is @code{eq?} to the container it was added to, and a
+GObject can be a key of a @code{hashq} table or have object properties.
+The Scheme object lives as long as anything holds the GObject, so what
+Scheme keeps on it isn't lost while only native code holds it.  Once
+nothing but Scheme holds the GObject, the collector can free both.
 
 @node Native Pointers
 @subsection Native Pointers
@@ -1086,6 +1094,21 @@ argument is a vector, without the argument that gives its length, and
 value.  For example, the handler of @code{GApplication}'s @code{open}
 signal takes the application, a vector of @code{<GFile>}s and the hint.
 @end deffn
+
+@cindex reference cycles
+A handler is kept until its object is finalized or the handler is
+disconnected, and so is everything the handler refers to.  A handler
+that refers to its own object, or to an object that holds it, keeps
+that object alive for ever, as neither can be collected first.  The
+handler's first argument is the object that emitted the signal: use
+that instead.
+
+@example
+;; Keeps BUTTON for ever: the handler refers to it.
+(connect button clicked (lambda (b) (button:set-label button "Done")))
+;; Doesn't.
+(connect button clicked (lambda (b) (button:set-label b "Done")))
+@end example
 
 Signal objects can also be used to emit signals. Note that you shouldn't
 normally do this when using objects of types that you did not define.
