@@ -59,7 +59,7 @@ it points to:
 </p>
 <div class="example">
 <pre class="example-preformatted">(list-store:sort store
-                 (lambda (a b data)
+                 (lambda (a b)
                    (let ((a (action:get-name (pointer-&gt;object a)))
                          (b (action:get-name (pointer-&gt;object b))))
                      (cond ((string&lt;? a b) -1) ((string=? a b) 0) (else 1)))))

@@ -60,10 +60,10 @@ multiple values if there are several.
 </p>
 <ul class="itemize mark-bullet">
 <li>Arguments are converted as values returned by native functions are: an
-array with a separate length is one array argument of that length, and
-a callback&rsquo;s user data, which Guile-GI supplies, is an argument too,
-always <code class="code">#f</code>.  So a <code class="code">GtkDrawingAreaDrawFunc</code> is called with the area,
-the cairo context, the width, the height and <code class="code">#f</code>.
+array with a separate length is one array argument of that length.  The
+callback&rsquo;s user data is not an argument, as it isn&rsquo;t one of the
+function the callback is passed to.  So a <code class="code">GtkDrawingAreaDrawFunc</code>
+is called with the area, the cairo context, the width and the height.
 
 </li><li>An output struct that the caller allocates, such as the
 <code class="code">GtkTreeIter</code> that a tree model fills in, is not returned: it is

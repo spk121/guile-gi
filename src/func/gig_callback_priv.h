@@ -24,9 +24,11 @@
 SCM gig_callback_to_scm(const char *name, GICallbackInfo *info, void *proc);
 // A C function pointer that calls S_FUNC.  SCOPE says when C is done
 // with it: a callback with forever (or no) scope is never freed, and
-// can be shared with other conversions of S_FUNC.
+// can be shared with other conversions of S_FUNC.  DATA_SUPPLIED says
+// that guile-gi supplies the callback's user data, which S_FUNC isn't
+// given.
 void *gig_callback_to_c(const char *name, GICallbackInfo *callback_info, SCM s_func,
-                        GIScopeType scope);
+                        GIScopeType scope, bool data_supplied);
 // Frees a callback that gig_callback_to_c made once C is done with it,
 // e.g. when a call that took a callback with call scope returns.
 void gig_callback_release(void *callback_ptr);

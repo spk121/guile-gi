@@ -124,7 +124,8 @@ struct _GigArgMap
 };
 
 GigArgMap *gig_amap_new(const char *name, GICallableInfo *function_info);
-GigArgMap *gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info);
+GigArgMap *gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info,
+                                      bool data_supplied);
 void gig_amap_free(GigArgMap *am);
 GigArgMapEntry *gig_amap_get_input_entry_by_s(GigArgMap *am, int spos);
 GigArgMapEntry *gig_amap_get_output_entry_by_c(GigArgMap *am, int cpos);

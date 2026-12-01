@@ -15,9 +15,8 @@
 
 (define* (rounded-rec #:key (xpadding 0) (ypadding 0) (radius 1)
                       (red 0.0) (blue 0.0) (green 0.0) (alpha 1.0))
-  ;; A GtkDrawingAreaDrawFunc: the area, its cairo context, its size,
-  ;; and the user data, which guile-gi gives as #f.
-  (lambda (area %ctx area-width area-height user-data)
+  ;; A GtkDrawingAreaDrawFunc: the area, its cairo context and its size.
+  (lambda (area %ctx area-width area-height)
     (let ((x xpadding)
           (y ypadding)
           (width (- area-width (* 2 xpadding)))

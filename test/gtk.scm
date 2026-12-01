@@ -165,7 +165,7 @@
     (window:set-child window drawing-area)
     (drawing-area:set-draw-func
      drawing-area
-     (lambda (area %ctx width height user-data)
+     (lambda (area %ctx width height)
        (if (> draw-to-run 0)
            (begin
              (gc)

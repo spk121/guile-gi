@@ -43,7 +43,7 @@
         (list-store:append store action)
         (action:activate action #f)
         (file:get-basename (file:new-for-path (format #f "/tmp/file-~a" j)))))
-    (list-store:sort store (lambda (a b data) 0))
+    (list-store:sort store (lambda (a b) 0))
     (list (list-model:get-n-items store) activations)))
 
 (work 'main)

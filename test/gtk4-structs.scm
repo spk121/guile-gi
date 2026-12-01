@@ -158,7 +158,7 @@
 (test-assert "struct arguments to a callback"
   (let ((errors '()))
     (render-node:deserialize (bytes:new (string->utf8 "garbage {"))
-                             (lambda (start end error data)
+                             (lambda (start end error)
                                (set! errors (cons (list (parse-location:bytes start)
                                                         (parse-location:bytes end))
                                                   errors))))

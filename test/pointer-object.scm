@@ -24,7 +24,7 @@
   '("a" "b" "c")
   (let ((store (action-store "b" "c" "a")))
     (list-store:sort store
-                     (lambda (x y data)
+                     (lambda (x y)
                        (let ((x (action:get-name (pointer->object x)))
                              (y (action:get-name (pointer->object y))))
                          (cond ((string<? x y) -1) ((string=? x y) 0) (else 1)))))

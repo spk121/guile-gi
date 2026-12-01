@@ -739,10 +739,10 @@ multiple values if there are several.
 @itemize @bullet
 @item
 Arguments are converted as values returned by native functions are: an
-array with a separate length is one array argument of that length, and
-a callback's user data, which Guile-GI supplies, is an argument too,
-always @code{#f}.  So a @code{GtkDrawingAreaDrawFunc} is called with the area,
-the cairo context, the width, the height and @code{#f}.
+array with a separate length is one array argument of that length.  The
+callback's user data is not an argument, as it isn't one of the
+function the callback is passed to.  So a @code{GtkDrawingAreaDrawFunc}
+is called with the area, the cairo context, the width and the height.
 
 @item
 An output struct that the caller allocates, such as the
@@ -884,7 +884,7 @@ it points to:
 
 @example
 (list-store:sort store
-                 (lambda (a b data)
+                 (lambda (a b)
                    (let ((a (action:get-name (pointer->object a)))
                          (b (action:get-name (pointer->object b))))
                      (cond ((string<? a b) -1) ((string=? a b) 0) (else 1)))))

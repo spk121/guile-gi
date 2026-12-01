@@ -11,15 +11,17 @@ Incompatible changes
    and holds one toggle reference to it, so object:ref-count is one
    less than it was for each extra wrapper.
  - The user data and destroy notify of a callback argument are no
-   longer arguments of the Scheme procedure: guile-gi supplies them,
+   longer arguments of the Scheme binding: guile-gi supplies them,
    and frees the callback when C calls the destroy notify.  Calls such
    as (idle-add priority proc #f #f) become (idle-add priority proc),
    and functions whose destroy notify may not be NULL, such as
    drawing-area:set-draw-func, can be called without a dummy one.
    Callbacks that share a destroy notify, as for g_bus_own_name, are
-   freed together.  A Scheme procedure that C calls, such as a virtual
-   function override, still gets the user data of a C callback it is
-   given, to call it with.
+   freed together.  Nor is the user data that C passes back to the
+   callback an argument of its procedure: a draw function takes the
+   area, the context, the width and the height, and an idle function
+   no arguments.  A virtual function override still gets the user data
+   of a C callback it is given, to call it with.
  - Setting a property to a value its param spec doesn't allow, such as
    an int out of its range, setting a construct-only property after
    construction, and giving make a read-only property, are errors.
