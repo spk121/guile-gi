@@ -76,7 +76,8 @@
     ("guintptr" (apply same (unsigned-samples (bits-of uintptr_t))))
     ;; Their sizes vary between platforms; these fit everywhere.
     ((or "off_t" "time_t") (same 0 1 (1- (expt 2 31))))
-    ("gfloat" (same 0.0 1.5 -0.25))
+    ;; Infinities are floats too, and were rejected as out of range.
+    ("gfloat" (same 0.0 1.5 -0.25 +inf.0 -inf.0))
     ("gdouble" (same 0.0 1.5 -0.25 1e300))
     ("gboolean" (same #t #f))
     ("gunichar" (same #\A #\あ))
@@ -153,5 +154,14 @@
   (test-assert "the GIR lists functions" (> n-functions 100))
   (test-equal "every function in the GIR is bound" 0 n-unbound)
   (test-equal "every function in the GIR has a shape the test knows" 0 n-unrecognized))
+
+;; An exact number too large for a double becomes an infinity when
+;; converted, but isn't one.
+(test-equal "float and double arguments too large to be infinities"
+  '(out-of-range out-of-range)
+  (map (lambda (proc)
+         (catch #t (lambda () (proc (expt 2 4096)) 'no-error)
+           (lambda (key . args) key)))
+       (list passthrough-one-gfloat passthrough-one-gdouble)))
 
 (test-end "everything.scm")

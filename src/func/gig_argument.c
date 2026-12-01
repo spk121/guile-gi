@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+#include <math.h>
 #include <assert.h>
 #include <string.h>
 #include <stdbool.h>
@@ -471,7 +472,9 @@ scm_to_c_real(S2C_ARG_DECL)
         if (!scm_is_real(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "float32");
         gdouble dtmp = scm_to_double(object);
-        if (dtmp > FLT_MAX || dtmp < -FLT_MAX)
+        // Infinities and NaN are floats; finite values beyond them
+        // aren't, nor is an exact number too large for a double.
+        if (isfinite(dtmp) ? (dtmp > FLT_MAX || dtmp < -FLT_MAX) : scm_is_exact(object))
             scm_out_of_range(subr, object);
         arg->v_float = (float)dtmp;
     }
@@ -479,6 +482,9 @@ scm_to_c_real(S2C_ARG_DECL)
         if (!scm_is_real(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "float64");
         arg->v_double = scm_to_double(object);
+        // An exact number too large for a double.
+        if (!isfinite(arg->v_double) && scm_is_exact(object))
+            scm_out_of_range(subr, object);
     }
     else
         UNHANDLED;
@@ -1484,8 +1490,10 @@ static void
 scm_to_c_native_gtype_array(S2C_ARG_DECL)
 {
     TRACE_S2C();
+    if (scm_is_list(object))
+        object = scm_vector(object);
     if (!scm_is_vector(object))
-        scm_wrong_type_arg_msg(subr, argpos, object, "vector of gtype-ables");
+        scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of gtype-ables");
     *size = scm_c_vector_length(object);
     if (meta->is_zero_terminated) {
         arg->v_pointer = xmalloc(sizeof(GType) * (*size + 1));
@@ -1531,8 +1539,10 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
         || fundamental_item_type == G_TYPE_INTERFACE || fundamental_item_type == G_TYPE_VARIANT) {
         // If we are a Struct or Object, we need to look up
         // our actual GType.
+        if (scm_is_list(object))
+            object = scm_vector(object);
         if (!scm_is_vector(object))
-            scm_wrong_type_arg_msg(subr, argpos, object, "vector of objects");
+            scm_wrong_type_arg_msg(subr, argpos, object, "list or vector of objects");
         *size = scm_c_vector_length(object);
         // Objects are always stored as pointers, even when the
         // typelib doesn't say so, as for g_list_store_splice.

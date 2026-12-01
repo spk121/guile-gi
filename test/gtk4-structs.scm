@@ -28,7 +28,8 @@
               ("Gdk" "TimeCoord") ("Gdk" "ToplevelSize")
               ("Gtk" "PageRange") ("Gtk" "PrintSettings")
               ("Gtk" "CssLocation") ("Gtk" "CssSection")
-              ("Gtk" "RecentData") ("GLib" "Bytes"))))
+              ("Gtk" "RecentData") ("GLib" "Bytes")
+              ("Gsk" "Renderer"))))
 
 ;; New in GTK 4.14.
 (define have-gsk-path?
@@ -240,5 +241,26 @@
     (path:get-start-point! path start)
     (path:get-end-point! path end)
     (path-point:compare start end)))
+
+;;; Types whose parent or interface is private, without introspection
+;;; data, weren't loaded at all.
+
+(define (try-load name)
+  (false-if-exception (begin (load-by-name "Gsk" name) #t)))
+
+(define have-gl-renderer? (and have-gtk4? (try-load "GLRenderer")))
+(define have-ngl-renderer? (and have-gtk4? (try-load "NglRenderer")))
+
+(unless have-gl-renderer?
+  (test-skip 1))
+(test-assert "a type with a private interface"
+  ;; GskGLRenderer implements the private GdkDmabufDownloader.
+  (and (memq <GskRenderer> (class-precedence-list <GskGLRenderer>)) #t))
+
+(unless have-ngl-renderer?
+  (test-skip 1))
+(test-assert "a type with a private parent"
+  ;; GskNglRenderer's parent, GskGpuRenderer, is private.
+  (and (memq <GskRenderer> (class-precedence-list <GskNglRenderer>)) #t))
 
 (test-end "gtk4-structs")

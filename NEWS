@@ -133,6 +133,18 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - +inf.0, -inf.0 and +nan.0 are accepted for float arguments and
+   properties; infinities raised out-of-range.
+ - Arrays of GTypes, and of objects, boxed values and variants, may be
+   given as lists, as other arrays may: list-store:new and
+   list-store:splice took only vectors.
+ - A callback whose output arguments are its only results may return
+   #f for its one output: it was taken to return FALSE, and the output
+   was left as it was.
+ - A type whose parent or one of whose interfaces is private, without
+   introspection data, is loaded: GskGLRenderer, GskNglRenderer and
+   GskVulkanRenderer, for example, had no class.  The private parent or
+   interface gets a class of its own, without methods.
  - With GLib older than 2.76, a boxed struct made in Scheme, such as
    (make <GdkRGBA>), is allocated by its own type, so that its free
    function matches: it was allocated with g_malloc and freed with

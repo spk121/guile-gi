@@ -69,6 +69,16 @@
   (let ((object (make <GObject>)))
     (object:ref-count object)))
 
+(test-equal "an array of objects as a vector or a list"
+  '(2 4)
+  (let ((store (list-store:new (get-gtype <GSimpleAction>))))
+    (list-store:splice store 0 0 (vector (simple-action:new "a" #f)
+                                         (simple-action:new "b" #f)))
+    (let ((n (list-model:get-n-items store)))
+      (list-store:splice store 0 0 (list (simple-action:new "c" #f)
+                                         (simple-action:new "d" #f)))
+      (list n (list-model:get-n-items store)))))
+
 ;; Making a wrapper runs GOOPS's initialize, which may raise.  The lock
 ;; on the wrappers was held then, and stayed held: other threads
 ;; converting objects waited for ever.

@@ -141,6 +141,23 @@
   #t
   (value-passthrough G_TYPE_FLOAT 1.0e40))
 
+(test-equal "getset float infinities"
+  '(+inf.0 -inf.0)
+  (list (value-passthrough G_TYPE_FLOAT +inf.0)
+        (value-passthrough G_TYPE_FLOAT -inf.0)))
+
+;; An exact number too large for a double becomes an infinity when
+;; converted, but isn't one.
+(test-equal "getset float and double too large to be infinities"
+  '(out-of-range out-of-range)
+  (map (lambda (type)
+         (catch #t (lambda () (value-passthrough type (expt 2 4096)) 'no-error)
+           (lambda (key . args) key)))
+       (list G_TYPE_FLOAT G_TYPE_DOUBLE)))
+
+(test-assert "getset float NaN"
+  (nan? (value-passthrough G_TYPE_FLOAT +nan.0)))
+
 (test-approximate "getset double"
   1234.5678
   (value-passthrough G_TYPE_DOUBLE 1234.5678)

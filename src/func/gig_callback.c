@@ -313,6 +313,21 @@ exception_message(SCM exception)
 // This is the core of a dynamically generated callback funcion.
 // It converts FFI arguments to SCM arguments, calls a SCM function
 // and then returns the result.
+// Whether the callback AMAP describes returns outputs, other than
+// caller-allocated ones, which it fills in.
+static bool
+has_returned_outputs(GigArgMap *amap)
+{
+    int in, out;
+    gig_amap_c_count(amap, &in, &out);
+    for (int c_output_pos = 0; c_output_pos < out; c_output_pos++) {
+        GigArgMapEntry *entry = gig_amap_get_output_entry_by_c(amap, c_output_pos);
+        if (entry->is_s_output && entry->s_direction != GIG_ARG_DIRECTION_PREALLOCATED_OUTPUT)
+            return true;
+    }
+    return false;
+}
+
 static void *
 callback_binding_inner(struct callback_binding_args *args)
 {
@@ -470,7 +485,9 @@ callback_binding_inner(struct callback_binding_args *args)
 
     // Return values and output arguments start here.  A caller-allocated
     // output is not among them: the callback filled in its argument.
-    if (scm_is_false(s_ret))
+    // A callback without outputs may return #f for FALSE, 0 or NULL;
+    // one with outputs returns them, even if its only value is #f.
+    if (scm_is_false(s_ret) && !has_returned_outputs(amap))
         *(ffi_arg *)ret = FALSE;
     else {
         GIArgument giarg;
