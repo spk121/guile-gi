@@ -99,7 +99,9 @@ static SCM
 type_hash_ref(SCM table_var, SCM key, SCM dflt)
 {
     type_lock();
-    SCM value = scm_hashq_ref(scm_variable_ref(table_var), key, dflt);
+    // hashv: a GType key may be a bignum on a 32-bit system, which
+    // hashq can't find.
+    SCM value = scm_hashv_ref(scm_variable_ref(table_var), key, dflt);
     type_unlock();
     return value;
 }
@@ -135,7 +137,7 @@ type_define_full(GType gtype, SCM extra_supers)
     char *_type_class_name = gig_type_class_name_from_gtype(gtype);
 
     SCM hash = scm_variable_ref(gtype_hash_var);
-    orig_value = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+    orig_value = scm_hashv_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
 
     if (!scm_is_true(orig_value)) {
         gig_debug_load("%s - creating new %s type for %zx %s",
@@ -226,7 +228,7 @@ type_define_with_info(GIRegisteredTypeInfo *info, SCM slots)
     char *_name = g_registered_type_info_get_qualified_name(info);
     gig_debug_load("%s - creating new type", name);
     SCM info_hash = scm_variable_ref(info_hash_var);
-    scm_hashq_set_x(info_hash, scm_from_utf8_symbol(_name), cls);
+    scm_hashv_set_x(info_hash, scm_from_utf8_symbol(_name), cls);
     free(_name);
     free(name);
     defs = scm_cons(scm_class_name(cls), defs);
@@ -249,7 +251,7 @@ make_type_with_gtype(GType gtype, SCM extra_supers)
     GType fundamental = g_type_fundamental(gtype);
     SCM new_type, dsupers, slots = SCM_EOL;
     SCM hash = scm_variable_ref(gtype_hash_var);
-    SCM sparent = scm_hashq_ref(hash, scm_from_size_t(parent), SCM_BOOL_F);
+    SCM sparent = scm_hashv_ref(hash, scm_from_size_t(parent), SCM_BOOL_F);
     // g_return_val_if_fail(scm_is_true(sparent), defs);
 
     switch (fundamental) {
@@ -835,14 +837,14 @@ gig_type_register_self(GType gtype, SCM stype)
     SCM pval;
     char *stype_str = NULL, *old_stype_str = NULL;
     SCM hash = scm_variable_ref(gtype_hash_var);
-    pval = scm_hashq_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
+    pval = scm_hashv_ref(hash, scm_from_size_t(gtype), SCM_BOOL_F);
 
     if (scm_is_true(pval) && scm_is_eq(stype, pval))
         return;
     if (scm_is_true(pval) && !scm_is_unknown_class(pval) && scm_is_unknown_class(stype))
         return;
     stype_str = scm_write_to_utf8_stringn(stype, 80);
-    scm_hashq_set_x(hash, scm_from_size_t(gtype), stype);
+    scm_hashv_set_x(hash, scm_from_size_t(gtype), stype);
     if (!scm_is_true(pval)) {
         if (parent)
             gig_debug_load("%s - registering a new %s type for %zx as %s", g_type_name(gtype),
@@ -886,7 +888,7 @@ gig_type_associate(GType gtype, SCM stype)
     SCM hash = scm_variable_ref(gtype_hash_var);
     SCM reverse_hash = scm_variable_ref(reverse_hash_var);
     scm_set_object_property_x(stype, sym_sort_key, scm_from_size_t(SCM_HASHTABLE_N_ITEMS(hash)));
-    scm_hashq_set_x(reverse_hash, stype, scm_from_size_t(gtype));
+    scm_hashv_set_x(reverse_hash, stype, scm_from_size_t(gtype));
     return scm_class_name(stype);
 }
 
