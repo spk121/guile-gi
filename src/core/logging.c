@@ -183,6 +183,29 @@ log_writer_fallback(LogLevelFlags flags, const LogField *fields, size_t n_fields
 #undef ENV_GIG_DEBUG
 }
 
+// Whether a message of LOG_LEVEL in DOMAIN, from GLOG_DOMAIN, would be
+// written, so that callers can skip formatting it, and computing its
+// arguments, when it wouldn't.  Only debug and info messages are
+// filtered, and only by the fallback writer, by G_MESSAGES_DEBUG and
+// GIG_DEBUG, which are read once.  Another writer gets every message.
+bool
+log_is_enabled(const char *glog_domain, LogLevelFlags log_level, const char *domain)
+{
+    if (!(log_level & (LOG_LEVEL_DEBUG | LOG_LEVEL_INFO)) || log_writer_func != log_writer_fallback)
+        return true;
+    static int first = 1;
+    static const char *messages_debug, *gig_debug;
+    if (first) {
+        messages_debug = getenv("G_MESSAGES_DEBUG");
+        gig_debug = getenv("GIG_DEBUG");
+        first = 0;
+    }
+    LogField glog_field = { "GLIB_DOMAIN", glog_domain, -1 };
+    LogField domain_field = { "GIG_DOMAIN", domain, -1 };
+    return is_enabled(&glog_field, messages_debug, false)
+        && is_enabled(&domain_field, gig_debug, true);
+}
+
 void
 log_set_writer_func(LogWriterFunc func, void *_user_data, DestroyNotify _user_data_free)
 {
