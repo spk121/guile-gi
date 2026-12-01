@@ -805,6 +805,13 @@
     (ping pinger)
     count))
 
+;; A callback returning a single #f was taken to return FALSE, and its
+;; output arguments weren't stored, though here #f is its only output.
+(test-equal "a callback's only output is #f"
+  '(#f #t)
+  (list (call-boolean-out-callback? (lambda () #f))
+        (call-boolean-out-callback? (lambda () #t))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))

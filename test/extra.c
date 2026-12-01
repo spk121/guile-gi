@@ -1701,3 +1701,17 @@ extra_disconnect_in_thread (GObject *object, gulong handler)
   ThreadSignalData d = { object, NULL, handler };
   g_thread_join (g_thread_new ("disconnect", disconnect_thread, &d));
 }
+
+/**
+ * extra_call_boolean_out_callback:
+ * @func: (scope call): a callback
+ *
+ * Returns: what @func stores in its output, which starts as %TRUE
+ */
+gboolean
+extra_call_boolean_out_callback (ExtraBooleanOutCallback func)
+{
+  gboolean out = TRUE;
+  func (&out);
+  return out;
+}

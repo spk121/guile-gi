@@ -133,6 +133,9 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - A callback whose output arguments are its only results may return
+   #f for its one output: it was taken to return FALSE, and the output
+   was left as it was.
  - A type whose parent or one of whose interfaces is private, without
    introspection data, is loaded: GskGLRenderer, GskNglRenderer and
    GskVulkanRenderer, for example, had no class.  The private parent or

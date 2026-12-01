@@ -706,4 +706,14 @@ _GI_TEST_EXTERN
 void
 extra_disconnect_in_thread (GObject *object, gulong handler);
 
+/**
+ * ExtraBooleanOutCallback:
+ * @out: (out):
+ */
+typedef void (* ExtraBooleanOutCallback) (gboolean *out);
+
+_GI_TEST_EXTERN
+gboolean
+extra_call_boolean_out_callback (ExtraBooleanOutCallback func);
+
 #endif /* _EXTRA_H_ */
