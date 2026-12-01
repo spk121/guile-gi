@@ -1443,6 +1443,13 @@ scope.  A scope written in Scheme, an object that implements
     box))
 @end example
 
+@file{examples/template/main.scm} is a complete GTK 4 application whose
+window is a @code{GtkApplicationWindow} defined this way, from the
+template in @file{examples/template/window.ui}.  The window has a
+property that a label in the template follows through an expression
+binding, whose function the scope also finds, and an action that a
+button in the template activates.
+
 @node Sample Applications
 @section Sample Applications
 

@@ -26,6 +26,7 @@ exampledir = $(datadir)/doc/guile-gi
 emptywindowdir = $(datadir)/doc/guile-gi/empty-window
 builderdir = $(datadir)/doc/guile-gi/builder
 resourcesdir = $(datadir)/doc/guile-gi/resources
+templatedir = $(datadir)/doc/guile-gi/template
 pkgguilesitedir = $(guilesitedir)/gi
 scriptguilesitedir = $(guilesitedir)/scripts
 pkgguileobjectdir = $(guileobjectdir)/gi
@@ -103,6 +104,10 @@ dist_resources_DATA = \
   examples/resources/main.scm \
   examples/resources/builder.ui \
   examples/resources/test.gresource.xml
+
+dist_template_DATA = \
+  examples/template/main.scm \
+  examples/template/window.ui
 
 nodist_resources_DATA = \
   examples/resources/test.gresource
