@@ -1541,7 +1541,7 @@ down some examples.
 @node Window with Button
 @subsection Window with Button
 We will demonstrate the capabilities of Guile-GI by creating
-a window with a button.  There are two version of the same script, so
+a window with a button.  There are three versions of the same script, so
 that we can demonstrate different ways of doing things.
 
 In this first version, we use @code{use-typelibs} to load the bindings,
@@ -1558,6 +1558,21 @@ methods one-by-one.
 
 @example
 @include example-1.scm
+@end example
+
+In the third version, the window is a class of its own, defined the way
+most GTK 4 applications define their windows.  Its children are
+described by a template, in GtkBuilder XML, which @code{register-type}'s
+@code{#:class-init} procedure gives the class; the template's signal
+handlers are found by a builder scope, a class that implements
+@code{GtkBuilderScope} with @code{#:interfaces} and @code{#:vfuncs};
+and the window overrides a virtual function of @code{GtkWindow} with
+@code{#:vfuncs} (@pxref{Custom GObjects}).
+@file{examples/template/main.scm} is a larger application built the
+same way.
+
+@example
+@include ex-template-button.scm
 @end example
 
 @node Threads and Concurrency

@@ -45,7 +45,7 @@ Up: <a href="Sample-Applications.html" accesskey="u" rel="up">Sample Application
 <hr>
 <h4 class="subsection" id="Window-with-Button-1"><span>2.6.1 Window with Button<a class="copiable-link" href="#Window-with-Button-1"> &para;</a></span></h4>
 <p>We will demonstrate the capabilities of Guile-GI by creating
-a window with a button.  There are two version of the same script, so
+a window with a button.  There are three versions of the same script, so
 that we can demonstrate different ways of doing things.
 </p>
 <p>In this first version, we use <code class="code">use-typelibs</code> to load the bindings,
@@ -163,6 +163,120 @@ methods one-by-one.
     (connect app activate activate-callback)
     (run app (command-line))))
 
+(main)
+</pre></div>
+
+<p>In the third version, the window is a class of its own, defined the way
+most GTK 4 applications define their windows.  Its children are
+described by a template, in GtkBuilder XML, which <code class="code">register-type</code>&rsquo;s
+<code class="code">#:class-init</code> procedure gives the class; the template&rsquo;s signal
+handlers are found by a builder scope, a class that implements
+<code class="code">GtkBuilderScope</code> with <code class="code">#:interfaces</code> and <code class="code">#:vfuncs</code>;
+and the window overrides a virtual function of <code class="code">GtkWindow</code> with
+<code class="code">#:vfuncs</code> (see <a class="pxref" href="Custom-GObjects.html">Defining new GObject classes</a>).
+<samp class="file">examples/template/main.scm</samp> is a larger application built the
+same way.
+</p>
+<div class="example">
+<pre class="example-preformatted">(use-modules (gi) (gi types) (gi util)
+             (rnrs bytevectors))
+
+;; GLib's bytes:new holds the template.  GObject has a register-type of
+;; its own, which would hide guile-gi's, so it is renamed out of the
+;; way.  GTK and Gio each have an application:new; Gio's becomes
+;; %application:new, so that application:new makes a GtkApplication.
+(use-typelibs ((&quot;GLib&quot; &quot;2.0&quot;) #:select (bytes:new))
+              ((&quot;GObject&quot; &quot;2.0&quot;) #:renamer (protect 'register-type))
+              ((&quot;Gio&quot; &quot;2.0&quot;) #:renamer (protect* '(application:new)))
+              (&quot;Gtk&quot; &quot;4.0&quot;))
+
+;; The window's children are described in GtkBuilder XML, its
+;; template.  Usually the template is a file of its own, or a
+;; resource; here it is a string.  The &lt;template&gt; element names the
+;; class it is for, ButtonWindow, and the class it derives from.  The
+;; button's `clicked' signal is connected to two handlers by name,
+;; and each is passed the window, which the template refers to by its
+;; class name, rather than the button.
+(define template &quot;
+&lt;interface&gt;
+  &lt;template class=\&quot;ButtonWindow\&quot; parent=\&quot;GtkApplicationWindow\&quot;&gt;
+    &lt;property name=\&quot;title\&quot;&gt;Window&lt;/property&gt;
+    &lt;property name=\&quot;default-width\&quot;&gt;200&lt;/property&gt;
+    &lt;property name=\&quot;default-height\&quot;&gt;200&lt;/property&gt;
+    &lt;child&gt;
+      &lt;object class=\&quot;GtkButton\&quot;&gt;
+        &lt;property name=\&quot;label\&quot;&gt;Hello World&lt;/property&gt;
+        &lt;signal name=\&quot;clicked\&quot; handler=\&quot;print_hello\&quot; object=\&quot;ButtonWindow\&quot;/&gt;
+        &lt;signal name=\&quot;clicked\&quot; handler=\&quot;close_window\&quot; object=\&quot;ButtonWindow\&quot;/&gt;
+      &lt;/object&gt;
+    &lt;/child&gt;
+  &lt;/template&gt;
+&lt;/interface&gt;&quot;)
+
+;; The handlers that the template names, as an association list.  A
+;; handler gets the object that its &lt;signal&gt; element names, here the
+;; window, followed by the signal's own arguments, here the button.
+(define handlers
+  `((&quot;print_hello&quot; . ,(lambda (window button) (display &quot;Hello World\n&quot;)))
+    (&quot;close_window&quot; . ,(lambda (window button) (window:destroy window)))))
+
+;; GTK finds a template's handlers in its class's builder scope, an
+;; object that implements the GtkBuilderScope interface.  Its
+;; create-closure virtual function turns a handler's name into a
+;; closure.  This class implements that interface in Scheme:
+;; #:interfaces says which interfaces the class implements, and
+;; #:vfuncs gives the procedures that implement their virtual
+;; functions.
+(define &lt;ButtonScope&gt;
+  (register-type
+   &quot;ButtonScope&quot; &lt;GObject&gt;
+   #:interfaces (list &lt;GtkBuilderScope&gt;)
+   #:vfuncs
+   `((create-closure
+      . ,(lambda (self builder name flags object)
+           ;; OBJECT is what the &lt;signal&gt; element names, or #f.
+           (let ((handler (assoc-ref handlers name)))
+             (procedure-&gt;closure
+              (lambda args (apply handler object args)))))))))
+
+;; The window itself.  register-type makes a new class, ButtonWindow,
+;; derived from GtkApplicationWindow.  GLib calls the #:class-init
+;; procedure once, with the class, before the first window is made:
+;; it gives the class its template and its builder scope.  #:vfuncs
+;; overrides a virtual function of GtkWindow, close-request, which
+;; GTK calls when the window is asked to close.
+(define &lt;ButtonWindow&gt;
+  (register-type
+   &quot;ButtonWindow&quot; &lt;GtkApplicationWindow&gt;
+   #:class-init
+   (lambda (class)
+     (widget-class:set-template class (bytes:new (string-&gt;utf8 template)))
+     (widget-class:set-template-scope class (make &lt;ButtonScope&gt;)))
+   #:vfuncs
+   `((close-request
+      . ,(lambda (window)
+           (display &quot;Goodbye\n&quot;)
+           ;; #f lets the window close; #t would keep it open.
+           #f)))))
+
+;; Each window builds its children from the class's template when
+;; widget:init-template is called, after it is made.
+(define (make-button-window app)
+  (let ((window (make &lt;ButtonWindow&gt; #:application app)))
+    (widget:init-template window)
+    window))
+
+(define (main)
+  ;; GTK's application:new makes the &lt;GtkApplication&gt;, with no flags.
+  (let ((app (application:new &quot;org.gtk.example&quot;
+                              (number-&gt;application-flags 0))))
+    ;; When the application starts, it emits `activate'; its handler
+    ;; makes a window and shows it.
+    (connect app application:activate
+             (lambda (app) (window:present (make-button-window app))))
+    (application:run app (command-line))))
+
+;; Run the script
 (main)
 </pre></div>
 
