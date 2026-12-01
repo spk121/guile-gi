@@ -152,15 +152,18 @@
     (apply make type rest))))
 
 (define* (register-type name parent #:optional properties signals
-                        #:key (vfuncs '()) (interfaces '()))
+                        #:key (vfuncs '()) (interfaces '()) class-init)
   ;; VFUNCS is a list of (NAME . PROCEDURE) overriding the virtual
   ;; functions of PARENT, its ancestors, or INTERFACES, a list of
-  ;; interface classes for the new type to implement.
+  ;; interface classes for the new type to implement.  CLASS-INIT, if
+  ;; given, is called with the new class's class struct when GLib sets
+  ;; the class up, before its first instance is made.
   (cond
    ((subclass? parent <GObject>)
     ((@@ (gi oop) %define-object-type) name parent properties signals interfaces
      ;; Defined by the extension when it is loaded.
-     ((module-ref (resolve-module '(gi)) '%vfunc-overrides) parent interfaces vfuncs)))
+     ((module-ref (resolve-module '(gi)) '%vfunc-overrides) parent interfaces vfuncs)
+     class-init))
    (else
     (scm-error 'wrong-type-arg "register-type"
                "cannot define a class with parent ~S" (list parent) (list parent)))))

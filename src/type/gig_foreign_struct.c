@@ -335,6 +335,9 @@ DEFINE_OPAQUE(toplevel_size, "Gdk", "ToplevelSize", "GdkToplevelSize")
 DEFINE_OPAQUE(drag_surface_size, "Gdk", "DragSurfaceSize", "GdkDragSurfaceSize")
 DEFINE_OPAQUE(buildable_parse_context, "Gtk", "BuildableParseContext",
               "GtkBuildableParseContext")
+// A widget class, as register-type's #:class-init procedure receives
+// it, for its methods: templates, CSS names, actions and shortcuts.
+DEFINE_OPAQUE(widget_class, "Gtk", "WidgetClass", "GtkWidgetClass")
 
 static GigForeignStruct *all_structs[] = {
     &rounded_rect_struct,
@@ -352,6 +355,7 @@ static GigForeignStruct *all_structs[] = {
     &toplevel_size_struct,
     &drag_surface_size_struct,
     &buildable_parse_context_struct,
+    &widget_class_struct,
 };
 
 ////////////////////////////////////////////////////////////////
