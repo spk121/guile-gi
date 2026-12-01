@@ -149,6 +149,8 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - An in/out argument with transfer everything or container no longer
+   leaks the box that holds its value for C.
  - The objects in a GArray that C gives Scheme with transfer everything
    are no longer leaked: their wrappers take the array's references.
  - Numeric arrays that C gives Scheme, with transfer everything or

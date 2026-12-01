@@ -530,4 +530,32 @@
     (gclosure-in (gclosure-return))
     #t))
 
+;;; Leaks
+
+;; How many bytes malloc has given out, from glibc's mallinfo2, or #f.
+(define malloc-in-use
+  (let ((mallinfo2 (false-if-exception
+                    (pointer->procedure (make-list 10 size_t) (dynamic-func "mallinfo2" (dynamic-link)) '()))))
+    (and mallinfo2
+         (lambda ()
+           (list-ref (parse-c-struct (mallinfo2) (make-list 10 size_t)) 7)))))
+
+;; Whether calling THUNK 5000 times leaves more than 64 KiB allocated
+;; with malloc.
+(define (mallocs? thunk)
+  (thunk)
+  (gc)
+  (let ((before (malloc-in-use)))
+    (do ((i 0 (1+ i))) ((= i 5000))
+      (thunk))
+    (gc)
+    (> (- (malloc-in-use) before) (* 64 1024))))
+
+(unless malloc-in-use
+  (test-skip 1))
+(test-assert "an in/out argument with transfer everything doesn't leak"
+  ;; C is given a pointer to a box holding the value: the box was freed
+  ;; only with transfer nothing.
+  (not (mallocs? (lambda () (utf8-full-inout! "const ♥ utf8")))))
+
 (test-end "marshall.scm")

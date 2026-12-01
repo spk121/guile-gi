@@ -29,7 +29,7 @@ static void release_unused(GigArgsStore *store);
 static void object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *in_args,
                             slist_t **free_list, GIArgument *out_args);
 static void attach_destroy_notifies(GigArgMap *amap, GIArgument *in_args);
-static void store_argument(int invoke_in, int invoke_out, bool inout, bool inout_free,
+static void store_argument(int invoke_in, int invoke_out, bool inout,
                            GIArgument *arg, GIArgument *in_args, slist_t **free_list,
                            GIArgument *out_args);
 static SCM gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM args,
@@ -268,10 +268,9 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
     GIArgument arg;
     GigArgMapEntry *entry;
     size_t size;
-    int i;
     int c_invoke_in, c_invoke_out, c_child_invoke_in;
     bool is_in, is_out;
-    bool inout, inout_free;
+    bool inout;
 
     entry = gig_amap_get_input_entry_by_s(amap, s);
     gig_argument_scm_to_c(name, s, &entry->meta, obj, free_list, &arg, &size);
@@ -290,14 +289,7 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
     inout = is_in && is_out && !entry->meta.is_caller_allocates;
     if (is_in && is_out && !inout)
         memcpy(&out_args[c_invoke_out], &arg, sizeof(GIArgument));
-    if (inout) {
-        gig_amap_input_s2i(amap, s, &i);
-        inout_free = (amap->pdata[i].meta.transfer == GI_TRANSFER_NOTHING);
-    }
-    else
-        inout_free = false;
-    store_argument(c_invoke_in, c_invoke_out, inout, inout_free, &arg,
-                   in_args, free_list, out_args);
+    store_argument(c_invoke_in, c_invoke_out, inout, &arg, in_args, free_list, out_args);
 
     // If this argument is an array with an associated size, store the
     // array size as well.
@@ -317,26 +309,23 @@ object_to_c_arg(GigArgMap *amap, int s, const char *name, SCM obj, GIArgument *i
             c_child_invoke_out = -1;
 
         inout = is_in && is_out;
-        if (inout)
-            inout_free = (amap->pdata[i_child].meta.transfer == GI_TRANSFER_NOTHING);
-        else
-            inout_free = false;
-        store_argument(c_child_invoke_in, c_child_invoke_out, inout, inout_free, &size_arg,
+        store_argument(c_child_invoke_in, c_child_invoke_out, inout, &size_arg,
                        in_args, free_list, out_args);
     }
 }
 
 static void
-store_argument(int invoke_in, int invoke_out, bool inout, bool inout_free, GIArgument *arg,
+store_argument(int invoke_in, int invoke_out, bool inout, GIArgument *arg,
                GIArgument *in_args, slist_t **free_list, GIArgument *out_args)
 {
     if (invoke_in >= 0) {
         if (inout) {
+            // C is given a pointer to a box holding the value.  The box,
+            // not what it holds, is freed with the store, after the
+            // output has been converted, whatever the transfer.
             void **dup = xmemdup(arg, sizeof(GIArgument));
             in_args[invoke_in].v_pointer = dup;
-
-            if (inout_free)
-                slist_prepend(free_list, dup);
+            slist_prepend(free_list, dup);
 
             out_args[invoke_out].v_pointer = NULL;
         }
