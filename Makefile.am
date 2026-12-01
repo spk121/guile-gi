@@ -317,6 +317,7 @@ nodist_pkgguilesite_DATA = \
 
 dist_pkgguilesite_DATA = \
   module/gi/actions.scm \
+  module/gi/gtk-helpers.scm \
   module/gi/core-generics.scm \
   module/gi/compat.scm \
   module/gi/documentation.scm \
@@ -528,6 +529,7 @@ TESTS = \
   test/identity.scm \
   test/enum-arguments.scm \
   test/variant.scm \
+  test/gtk-helpers.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

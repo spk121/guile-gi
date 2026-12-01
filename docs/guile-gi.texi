@@ -2339,6 +2339,41 @@ state to its parameter, and one whose change-state procedure is
     ("dark-mode" #f #f "false")))
 @end example
 
+@subsection GTK Helpers
+
+@cindex GtkTextBuffer
+@cindex GtkListStore
+A few GTK functions take variable arguments, so they aren't bound.  The
+@code{(gi gtk-helpers)} library stands in for them.  It works with GTK
+3 or 4, whichever the program requires.
+
+@deffn Procedure text-buffer-create-tag buffer name #:property value ...
+Makes a @code{GtkTextTag} named @var{name}, or anonymous if @var{name}
+is @code{#f}, with the given properties, adds it to @var{buffer}'s tag
+table, and returns it, as @code{gtk_text_buffer_create_tag} does.
+@end deffn
+
+@deffn Procedure text-buffer-insert-with-tags buffer iter text tag ...
+Inserts @var{text} at @var{iter} in @var{buffer} and applies the tags
+to it, as @code{gtk_text_buffer_insert_with_tags} does.  A tag is a
+@code{GtkTextTag} or the name of one in @var{buffer}'s tag table.
+@var{iter} is moved to the end of the inserted text.
+@end deffn
+
+@deffn Procedure list-store-set! store iter column value ...
+@deffnx Procedure tree-store-set! store iter column value ...
+Sets columns of the row @var{iter} points at, given as column numbers
+and values, as @code{gtk_list_store_set} and @code{gtk_tree_store_set}
+do.  Each value is converted to its column's type.
+@end deffn
+
+@example
+(use-modules (gi gtk-helpers))
+(text-buffer-create-tag buffer "bold" #:weight 700)
+(text-buffer-insert-with-tags buffer iter "Hello" "bold")
+(list-store-set! store iter 0 "Ann" 1 42)
+@end example
+
 @node Compatibility
 @section Compatibility
 @findex fiddle

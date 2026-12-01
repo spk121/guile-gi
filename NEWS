@@ -139,6 +139,10 @@ New features
  - scheme->variant and variant->scheme, in (gi types), convert
    between Scheme values and GVariants by type string, standing in for
    g_variant_new and g_variant_get.
+ - The new (gi gtk-helpers) module stands in for GTK functions that
+   take variable arguments: text-buffer-create-tag,
+   text-buffer-insert-with-tags, list-store-set! and tree-store-set!.
+   It works with GTK 3 or 4.
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a
