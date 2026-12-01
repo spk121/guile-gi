@@ -1,10 +1,20 @@
 ;;; Enum and flags arguments may be given as symbols.
 
-(use-modules (gi) (gi types) (gi util)
+(use-modules (gi) (gi repository) (gi types) (gi util)
              (oop goops)
              (srfi srfi-64))
 
 (test-begin "enum-arguments")
+
+;; Before the rest of GLib is loaded: the class of GFileTest, which has
+;; no GType, was missing when only the function was loaded, and so
+;; symbols for it failed.
+(require "GLib" "2.0")
+(load-by-name "GLib" "file_test")
+
+(test-equal "a flags argument of a type that isn't loaded, as a symbol"
+  #t
+  (file-test? "/" 'is-dir))
 
 (use-typelibs (("GLib" "2.0") #:renamer (protect* '(test-equal test-assert test-skip format)))
               ("Gio" "2.0"))

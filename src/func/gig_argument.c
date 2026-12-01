@@ -457,10 +457,19 @@ scm_to_c_enum(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GType fundamental_type = G_TYPE_FUNDAMENTAL(meta->gtype);
-    // An enum or flags type without a GType has its typelib entry.
-    SCM type = (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS)
-        ? gig_type_get_scheme_type_with_info(meta->enum_info)
-        : gig_type_get_scheme_type(meta->gtype);
+    // An enum or flags type without a GType has its typelib entry.  Its
+    // class is defined when it is loaded: it may not have been, if only
+    // a function that takes it was.
+    SCM type;
+    if (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS) {
+        type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        if (scm_is_unknown_class(type)) {
+            gig_type_define_with_info(meta->enum_info, SCM_EOL);
+            type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        }
+    }
+    else
+        type = gig_type_get_scheme_type(meta->gtype);
     if (fundamental_type == G_TYPE_ENUM) {
         if (scm_is_symbol(object))
             object = gig_symbol_to_enum(type, object);
