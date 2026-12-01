@@ -367,8 +367,14 @@ gig_callable_return_value(GigArgMap *amap, const char *name, GObject *self, SCM 
         SCM s_return;
         size_t sz = -1;
         if (amap->return_val.meta.has_size) {
-            size_t idx = amap->return_val.child->c_output_pos;
-            sz = out_args[idx].v_size;
+            // Read at the length argument's own width: a gint read as a
+            // gsize is wrong on a big-endian system.
+            GigArgMapEntry *size_entry = amap->return_val.child;
+            GIArgument *size_arg = find_output_arg(size_entry, self ? &in_args[1] : in_args,
+                                                   out_args);
+            SCM s_size;
+            gig_argument_c_to_scm(name, size_entry->i, &size_entry->meta, size_arg, &s_size, -1);
+            sz = scm_is_unsigned_integer(s_size, 0, SIZE_MAX) ? scm_to_size_t(s_size) : 0;
         }
 
         // Convert even a skipped return value: that releases it if we

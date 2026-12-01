@@ -2539,6 +2539,36 @@ c_ghashtable_to_scm(C2S_ARG_DECL)
         g_hash_table_unref(hash);
 }
 
+// Sets ARG to an element of a GList or GSList, DATA: integers are
+// stored in the pointers themselves, as scm_to_c_list stores them, and
+// are read back as integers: reading one through v_pointer as a smaller
+// integer is wrong on a big-endian system.
+static void
+list_data_to_arg(GigTypeMeta *item_meta, void *data, GIArgument *arg)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(item_meta->gtype);
+    memset(arg, 0, sizeof(*arg));
+    if (item_meta->is_ptr)
+        arg->v_pointer = data;
+    else if (fundamental == G_TYPE_INT && item_meta->item_size == 1)
+        arg->v_int8 = (gint8)GPOINTER_TO_INT(data);
+    else if (fundamental == G_TYPE_INT && item_meta->item_size == 2)
+        arg->v_int16 = (gint16)GPOINTER_TO_INT(data);
+    else if (fundamental == G_TYPE_INT && item_meta->item_size == 4)
+        arg->v_int32 = GPOINTER_TO_INT(data);
+    else if (fundamental == G_TYPE_UINT && item_meta->item_size == 1)
+        arg->v_uint8 = (guint8)GPOINTER_TO_UINT(data);
+    else if (fundamental == G_TYPE_UINT && item_meta->item_size == 2)
+        arg->v_uint16 = (guint16)GPOINTER_TO_UINT(data);
+    else if (fundamental == G_TYPE_UINT && item_meta->item_size == 4)
+        arg->v_uint32 = GPOINTER_TO_UINT(data);
+    else if (fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM
+             || fundamental == G_TYPE_FLAGS)
+        arg->v_int = GPOINTER_TO_INT(data);
+    else
+        arg->v_pointer = data;
+}
+
 static void
 c_list_to_scm(C2S_ARG_DECL)
 {
@@ -2552,7 +2582,7 @@ c_list_to_scm(C2S_ARG_DECL)
          slist = g_slist_next(slist), out_iter = scm_cdr(out_iter)) {
         GIArgument _arg;
         SCM _obj;
-        _arg.v_pointer = slist->data;
+        list_data_to_arg(&meta->params[0], slist->data, &_arg);
         gig_argument_c_to_scm(subr, argpos, &meta->params[0], &_arg, &_obj,
                               GIG_ARRAY_SIZE_UNKNOWN);
         scm_set_car_x(out_iter, _obj);

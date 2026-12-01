@@ -413,6 +413,47 @@ keep_results(GigCallback *gcb, slist_t *results, SCM values)
         kept_results_free(old);
 }
 
+// Stores VALUE as the return value of a callback in RET.  libffi wants
+// an integer narrower than ffi_arg widened to an ffi_arg: written at
+// its own width, it would land in the wrong bytes on a big-endian
+// system.  Other values are stored as an output is.
+static void
+store_return_value(GigArgMapEntry *entry, void *ret, GIArgument *value)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(entry->meta.gtype);
+    size_t item_size = entry->meta.item_size;
+    bool is_signed = (fundamental == G_TYPE_INT || fundamental == G_TYPE_CHAR
+                      || fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM);
+    bool is_unsigned = (fundamental == G_TYPE_UINT || fundamental == G_TYPE_UCHAR
+                        || fundamental == G_TYPE_FLAGS);
+    if (entry->meta.gtype != G_TYPE_GTYPE && (is_signed || is_unsigned)) {
+        if (fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM)
+            *(ffi_sarg *)ret = value->v_int;
+        else if (fundamental == G_TYPE_FLAGS)
+            *(ffi_arg *)ret = value->v_uint;
+        else if (fundamental == G_TYPE_CHAR)
+            *(ffi_sarg *)ret = value->v_int8;
+        else if (fundamental == G_TYPE_UCHAR)
+            *(ffi_arg *)ret = value->v_uint8;
+        else if (is_signed && item_size == 1)
+            *(ffi_sarg *)ret = value->v_int8;
+        else if (is_signed && item_size == 2)
+            *(ffi_sarg *)ret = value->v_int16;
+        else if (is_signed && item_size == 4)
+            *(ffi_sarg *)ret = value->v_int32;
+        else if (is_unsigned && item_size == 1)
+            *(ffi_arg *)ret = value->v_uint8;
+        else if (is_unsigned && item_size == 2)
+            *(ffi_arg *)ret = value->v_uint16;
+        else if (is_unsigned && item_size == 4)
+            *(ffi_arg *)ret = value->v_uint32;
+        else
+            store_output(entry, (void ***)&ret, value);
+        return;
+    }
+    store_output(entry, (void ***)&ret, value);
+}
+
 static void *
 callback_binding_inner(struct callback_binding_args *args)
 {
@@ -599,7 +640,7 @@ callback_binding_inner(struct callback_binding_args *args)
                                   &giarg, &size);
             if (amap->return_val.meta.transfer == GI_TRANSFER_NOTHING)
                 borrowed = scm_cons(real_ret, borrowed);
-            store_output(&(amap->return_val), (void ***)&ret, &giarg);
+            store_return_value(&amap->return_val, ret, &giarg);
 
             if (amap->return_val.meta.has_size && amap->return_val.child) {
                 // ffi_args is indexed by position in the callback's
