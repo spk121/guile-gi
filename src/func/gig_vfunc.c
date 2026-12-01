@@ -52,8 +52,10 @@ typedef struct
 // Invokers, by "Namespace.Container.vfunc", so that loading a type in
 // several modules makes one procedure.
 // Typelibs may be loaded in several threads at once, and Guile's hash
-// tables aren't safe for that.
-static GMutex invokers_lock;
+// tables aren't safe for that.  A Guile mutex, released if making an
+// invoker raises an error, is held while one is looked up and made, so
+// that two threads don't make the same one.
+static SCM invokers_mutex = SCM_BOOL_F;
 static SCM invokers;
 
 char *
@@ -160,24 +162,19 @@ gig_vfunc_define(GIVFuncInfo *info, const char *container_name)
     SCM s_key = scm_from_utf8_string(full_key);
     free(full_key);
 
-    g_mutex_lock(&invokers_lock);
+    scm_dynwind_begin(0);
+    scm_dynwind_lock_mutex(invokers_mutex);
     SCM proc = scm_hash_ref(invokers, s_key, SCM_BOOL_F);
-    g_mutex_unlock(&invokers_lock);
     if (scm_is_false(proc)) {
         proc = make_invoker(info, container_gtype, name);
-        if (scm_is_false(proc)) {
-            gig_debug_load("%s - invalid argument map", name);
-            free(name);
-            return SCM_EOL;
-        }
-        // Another thread may have made one meanwhile: keep the first.
-        g_mutex_lock(&invokers_lock);
-        SCM made = scm_hash_ref(invokers, s_key, SCM_BOOL_F);
-        if (scm_is_false(made))
+        if (scm_is_true(proc))
             scm_hash_set_x(invokers, s_key, proc);
-        else
-            proc = made;
-        g_mutex_unlock(&invokers_lock);
+    }
+    scm_dynwind_end();
+    if (scm_is_false(proc)) {
+        gig_debug_load("%s - invalid argument map", name);
+        free(name);
+        return SCM_EOL;
     }
     gig_debug_load("%s - bound to virtual function %s.%s", name,
                    g_base_info_get_name(container), g_base_info_get_name(info));
@@ -355,5 +352,6 @@ void
 gig_init_vfunc(void)
 {
     invokers = scm_permanent_object(scm_c_make_hash_table(64));
+    invokers_mutex = scm_permanent_object(scm_make_recursive_mutex());
     scm_c_define_gsubr("%vfunc-overrides", 3, 0, 0, scm_vfunc_overrides);
 }
