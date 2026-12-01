@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The template of GreeterWindow, which examples/template/main.scm
+     defines.  The template's own object is referred to by its class
+     name, GreeterWindow. -->
+<interface>
+  <template class="GreeterWindow" parent="GtkApplicationWindow">
+    <property name="title">Greeter</property>
+    <property name="default-width">360</property>
+    <property name="default-height">200</property>
+    <property name="titlebar">
+      <object class="GtkHeaderBar">
+        <child type="end">
+          <object class="GtkButton">
+            <property name="icon-name">edit-clear-symbolic</property>
+            <property name="tooltip-text">Start over</property>
+            <!-- An action that GreeterWindow's class installs. -->
+            <property name="action-name">greeter.reset</property>
+          </object>
+        </child>
+      </object>
+    </property>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <property name="margin-top">18</property>
+        <property name="margin-bottom">18</property>
+        <property name="margin-start">18</property>
+        <property name="margin-end">18</property>
+        <child>
+          <object class="GtkEntry" id="name_entry">
+            <property name="placeholder-text">Your name</property>
+            <!-- Handlers get the window, the signal's object, first. -->
+            <signal name="activate" handler="greet" object="GreeterWindow"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton">
+            <property name="label">Greet</property>
+            <signal name="clicked" handler="greet" object="GreeterWindow"/>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="greeting">
+            <property name="label">Hello, nobody yet.</property>
+            <property name="wrap">True</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <style><class name="dim-label"/></style>
+            <!-- Follows the window's own greetings property. -->
+            <binding name="label">
+              <closure type="gchararray" function="describe_count">
+                <lookup name="greetings">GreeterWindow</lookup>
+              </closure>
+            </binding>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

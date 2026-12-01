@@ -130,7 +130,9 @@ New features
    GtkWidgetClass, is bound as a foreign object with its methods, such
    as widget-class:set-template and widget-class:install-action.  A
    GtkBuilderScope implemented in Scheme gives template signal
-   handlers that are Scheme procedures; the manual has an example.
+   handlers that are Scheme procedures; the manual has an example, and
+   examples/template is a GTK 4 application whose window is defined by
+   a template.
  - A function's enum argument may be a symbol, and a flags argument a
    symbol or a list of symbols, as for properties: (box:new 'vertical
    0) needed (symbol->enum <GtkOrientation> 'vertical).
