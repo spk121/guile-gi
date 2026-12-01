@@ -867,6 +867,35 @@
   (let ((objects (object-garray-full-return)))
     (object:ref-count (vector-ref objects 0))))
 
+;; What a callback returned with transfer none, which C borrows, was
+;; converted without being kept: a string leaked on each call, and an
+;; object could be collected while C used it.
+(define malloc-in-use
+  (let ((mallinfo2 (false-if-exception
+                    (pointer->procedure (make-list 10 size_t)
+                                        (dynamic-func "mallinfo2" (dynamic-link)) '()))))
+    (and mallinfo2
+         (lambda ()
+           (list-ref (parse-c-struct (mallinfo2) (make-list 10 size_t)) 7)))))
+
+(unless malloc-in-use (test-skip 1))
+(test-assert "a string a callback returns with transfer none doesn't leak"
+  (begin
+    (call-string-return-callback (lambda () "a borrowed string") 10)
+    (gc)
+    (let ((before (malloc-in-use)))
+      (call-string-return-callback (lambda () "a borrowed string") 5000)
+      (gc)
+      (< (- (malloc-in-use) before) (* 64 1024)))))
+
+(test-assert "an object a callback returns with transfer none is kept"
+  (object-return-callback-survives?
+   (lambda () (make <GObject>))
+   (lambda ()
+     (do ((i 0 (1+ i))) ((= i 5))
+       (gc)
+       (usleep 10000)))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))

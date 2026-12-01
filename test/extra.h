@@ -744,4 +744,28 @@ _GI_TEST_EXTERN
 GArray *
 extra_object_garray_full_return (void);
 
+/**
+ * ExtraStringReturnCallback:
+ *
+ * Returns: (transfer none): a string the callback keeps
+ */
+typedef const gchar *(* ExtraStringReturnCallback) (void);
+
+_GI_TEST_EXTERN
+gsize
+extra_call_string_return_callback (ExtraStringReturnCallback func, gint n_times);
+
+/**
+ * ExtraObjectReturnCallback:
+ *
+ * Returns: (transfer none): an object the callback keeps
+ */
+typedef GObject *(* ExtraObjectReturnCallback) (void);
+
+typedef void (* ExtraVoidCallback) (void);
+
+_GI_TEST_EXTERN
+gboolean
+extra_object_return_callback_survives (ExtraObjectReturnCallback func, ExtraVoidCallback meanwhile);
+
 #endif /* _EXTRA_H_ */

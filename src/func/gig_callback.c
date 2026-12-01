@@ -55,6 +55,12 @@ struct _GigCallback
     void *user_data;
     // Whether S_FUNC is protected from the garbage collector.
     bool is_protected;
+    // What the last call returned with transfer none, which C borrows:
+    // the memory converting it allocated, and the Scheme values,
+    // protected from the collector.  Kept until the next call, or until
+    // the callback is freed.
+    slist_t *last_results;
+    SCM last_values;
 };
 
 // The live callbacks for Scheme procedures, and those C is done with,
@@ -328,6 +334,42 @@ has_returned_outputs(GigArgMap *amap)
     return false;
 }
 
+// Whether converting a value of type META for C allocates only what a
+// free list can hold.  Arrays and hash tables that GLib reference counts
+// are released when the conversion's dynamic extent ends instead, which
+// for a callback's result is before C has it: those are left alone.
+static bool
+result_is_keepable(GigTypeMeta *meta)
+{
+    GType t = meta->gtype;
+    return t != G_TYPE_ARRAY && t != G_TYPE_BYTE_ARRAY && t != G_TYPE_PTR_ARRAY
+        && t != G_TYPE_HASH_TABLE;
+}
+
+static void
+free_results(void *results)
+{
+    slist_free(results, free);
+}
+
+// Keeps what a call of GCB returned with transfer none, RESULTS and
+// VALUES, in place of what the previous call returned, which C is done
+// with.
+static void
+keep_results(GigCallback *gcb, slist_t *results, SCM values)
+{
+    scm_gc_protect_object(values);
+    g_mutex_lock(&callback_lock);
+    slist_t *old_results = gcb->last_results;
+    SCM old_values = gcb->last_values;
+    gcb->last_results = results;
+    gcb->last_values = values;
+    g_mutex_unlock(&callback_lock);
+    slist_free(&old_results, free);
+    if (old_values)
+        scm_gc_unprotect_object(old_values);
+}
+
 static void *
 callback_binding_inner(struct callback_binding_args *args)
 {
@@ -493,6 +535,10 @@ callback_binding_inner(struct callback_binding_args *args)
         GIArgument giarg;
         size_t size;
         int start = 0;
+        // What converting the results for C allocates, freed here only
+        // if a conversion fails.
+        slist_t *results = NULL;
+        scm_dynwind_unwind_handler(free_results, &results, 0);
 
         size_t n_values_ = scm_c_nvalues(s_ret);
         assert(n_values_ < G_MAXINT32);
@@ -502,8 +548,9 @@ callback_binding_inner(struct callback_binding_args *args)
         if (amap->return_val.meta.gtype != G_TYPE_NONE) {
             start = 1;
             SCM real_ret = scm_c_value_ref(s_ret, 0);
-            gig_argument_scm_to_c(callback_name, 0, &amap->return_val.meta, real_ret, NULL, &giarg,
-                                  &size);
+            gig_argument_scm_to_c(callback_name, 0, &amap->return_val.meta, real_ret,
+                                  result_is_keepable(&amap->return_val.meta) ? &results : NULL,
+                                  &giarg, &size);
             store_output(&(amap->return_val), (void ***)&ret, &giarg);
 
             if (amap->return_val.meta.has_size && amap->return_val.child) {
@@ -529,7 +576,8 @@ callback_binding_inner(struct callback_binding_args *args)
             if (s_output_pos + start >= n_values)
                 scm_misc_error(callback_name, "too few return values", SCM_EOL);
             SCM real_value = scm_c_value_ref(s_ret, s_output_pos + start);
-            gig_argument_scm_to_c(callback_name, real_cpos, &entry->meta, real_value, NULL, &giarg,
+            gig_argument_scm_to_c(callback_name, real_cpos, &entry->meta, real_value,
+                                  result_is_keepable(&entry->meta) ? &results : NULL, &giarg,
                                   &size);
             // ffi_args is indexed by position in the callback's
             // signature (real_cpos), not by output position.
@@ -541,6 +589,10 @@ callback_binding_inner(struct callback_binding_args *args)
                 store_output(entry->child, ffi_args[entry->child->i], &tmp);
             }
         }
+        // C borrows what it was given with transfer none: keep it until
+        // the next call.
+        keep_results(gcb, results, s_ret);
+        results = NULL;
     }
     scm_dynwind_end();
     return (void *)1;
@@ -1221,6 +1273,9 @@ callback_free(GigCallback *gcb)
     }
     if (gcb->is_protected)
         scm_gc_unprotect_object(gcb->s_func);
+    slist_free(&gcb->last_results, free);
+    if (gcb->last_values)
+        scm_gc_unprotect_object(gcb->last_values);
 
     free(gcb);
 }

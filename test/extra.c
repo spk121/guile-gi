@@ -1813,3 +1813,39 @@ extra_object_garray_full_return (void)
   g_array_append_val (array, object);
   return array;
 }
+
+/**
+ * extra_call_string_return_callback:
+ * @func: (scope call): a callback
+ * @n_times: how many times to call it
+ *
+ * Returns: the total length of what @func returned
+ */
+gsize
+extra_call_string_return_callback (ExtraStringReturnCallback func, gint n_times)
+{
+  gsize total = 0;
+  for (gint i = 0; i < n_times; i++)
+    total += strlen (func ());
+  return total;
+}
+
+/**
+ * extra_object_return_callback_survives:
+ * @func: (scope call): returns an object with transfer none
+ * @meanwhile: (scope call): called while the object is borrowed
+ *
+ * Returns: whether the object @func returned still exists after
+ *   @meanwhile, which may collect garbage
+ */
+gboolean
+extra_object_return_callback_survives (ExtraObjectReturnCallback func, ExtraVoidCallback meanwhile)
+{
+  GObject *object = func ();
+  g_object_add_weak_pointer (object, (gpointer *) &object);
+  meanwhile ();
+  if (object == NULL)
+    return FALSE;
+  g_object_remove_weak_pointer (object, (gpointer *) &object);
+  return TRUE;
+}
