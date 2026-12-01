@@ -63,7 +63,7 @@
   (register-type
    "ButtonScope" <GObject>
    #:interfaces (list <GtkBuilderScope>)
-   #:vfuncs (list (cons 'create-closure scope-create-closure))))
+   #:vfuncs `((create-closure . ,scope-create-closure))))
 
 ;; GTK calls the window's close-request virtual function when the
 ;; window is asked to close.  Returning #f lets it close; #t would
@@ -86,7 +86,7 @@
   (register-type
    "ButtonWindow" <GtkApplicationWindow>
    #:class-init window-class-init
-   #:vfuncs (list (cons 'close-request window-close-request))))
+   #:vfuncs `((close-request . ,window-close-request))))
 
 ;; Each window builds its children from the class's template when
 ;; widget:init-template is called, after it is made.
