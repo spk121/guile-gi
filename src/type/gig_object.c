@@ -886,6 +886,12 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
                                   scm_length(args)));
 
     values = xcalloc(query_info.n_params + 1, sizeof(GValue));
+    // Released here even if a value can't be converted.
+    scm_dynwind_begin(0);
+    scm_dynwind_unwind_handler(free, values, SCM_F_WIND_EXPLICITLY);
+    GigValueArray value_array = { query_info.n_params + 1, values };
+    // Registered after free, so it runs before.
+    scm_dynwind_unwind_handler(unset_value_array, &value_array, SCM_F_WIND_EXPLICITLY);
     g_value_init(values, G_OBJECT_TYPE(obj));
     gig_value_from_scm_with_error(values, self, "%emit", SCM_ARG1);
     SCM iter = args;
@@ -928,9 +934,7 @@ gig_i_scm_emit(SCM self, SCM signal, SCM s_detail, SCM args)
         scm_array_handle_release(&handle);
         ret = scm_reverse_x(ret, SCM_EOL);
     }
-    for (size_t narg = 0; narg < query_info.n_params + 1; narg++)
-        g_value_unset(values + narg);
-    free(values);
+    scm_dynwind_end();
     // Raised once the values are released.
     gig_callerr_end(callerr);
     if (scm_is_null(ret))

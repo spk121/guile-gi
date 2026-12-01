@@ -901,6 +901,19 @@
       (gc)
       (< (- (malloc-in-use) before) (* 1024 1024)))))
 
+(unless malloc-in-use (test-skip 1))
+(test-assert "emitting a signal with a value that can't be converted doesn't leak"
+  ;; The array of the signal's values wasn't freed.
+  (let ((object (make <GObject>))
+        (notify-signal (make-signal #:name "notify")))
+    (false-if-exception (notify-signal object 5))
+    (gc)
+    (let ((before (malloc-in-use)))
+      (do ((i 0 (1+ i))) ((= i 5000))
+        (false-if-exception (notify-signal object 5)))
+      (gc)
+      (< (- (malloc-in-use) before) (* 64 1024)))))
+
 (test-assert "an object a callback returns with transfer none is kept"
   (object-return-callback-survives?
    (lambda () (make <GObject>))
