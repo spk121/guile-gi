@@ -359,4 +359,23 @@
       (signalPapa instance 2)
       (reverse seen))))
 
+;; Releasing a disconnected handler searched a list of every callback,
+;; so connecting and disconnecting n handlers took time growing as n
+;; squared: eight times the handlers took sixteen times as long.
+(define (connect-and-disconnect n)
+  (let ((object (make <GObject>))
+        (notify-signal (make-signal #:name "notify"))
+        (start (get-internal-real-time)))
+    (for-each (lambda (id) (signal-handler-disconnect object id))
+              (map (lambda (i) (connect object notify-signal (lambda (self pspec) i)))
+                   (iota n)))
+    (- (get-internal-real-time) start)))
+
+(test-assert "connecting and disconnecting handlers takes linear time"
+  (begin
+    (connect-and-disconnect 2000)
+    (let ((small (max 1 (connect-and-disconnect 2000)))
+          (large (connect-and-disconnect 16000)))
+      (< (/ large small) 12))))
+
 (test-end "signals")
