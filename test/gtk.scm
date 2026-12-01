@@ -12,10 +12,10 @@
    (negate null?)
    load-by-name))
 
-(if (false-if-exception (require "Gtk" "3.0"))
+(if (false-if-exception (require "Gtk" "4.0"))
     (test-assert "init"
       (and (load-by-name? "Gtk" "init_check")
-           (init-check!)))
+           (init-check?)))
     (begin
       (test-expect-fail "init")
       (test-assert "init" #f)))
@@ -51,7 +51,7 @@
     (editable:insert-text entry "Lorem ipsum dolor sit amet" 5 0)))
 
 (test-assert "load Box"
-  (every load-by-name? '("Gtk" "Gtk" "Gtk") '("Container" "Box" "Orientation")))
+  (every load-by-name? '("Gtk" "Gtk" "Gtk") '("Widget" "Box" "Orientation")))
 
 (unless (test-passed?)
   (test-skip 2))
@@ -73,11 +73,11 @@
       (test-equal "stuff box"
         (map raw-address entries)
         (begin
-          (for-each
-           (lambda (entry)
-             (pack-start box entry #t #t 0))
-           entries)
-          (map raw-address (container:get-children box)))))
+          (for-each (lambda (entry) (box:append box entry)) entries)
+          (let loop ((child (widget:get-first-child box)) (children '()))
+            (if child
+                (loop (widget:get-next-sibling child) (cons child children))
+                (map raw-address (reverse children)))))))
     (begin
       (test-skip "stuff box")
       (test-assert "stuff box" #f)))
@@ -147,25 +147,36 @@
     (value))))
 
 (test-assert "load DrawingArea"
-  (every load-by-name?
-         '("Gtk" "Gtk" "Gtk" "Gtk" "Gtk")
-         '("Widget" "DrawingArea" "Window" "main" "main_quit")))
+  (and (every load-by-name?
+              '("Gtk" "Gtk" "Gtk")
+              '("Widget" "DrawingArea" "Window"))
+       (begin (require "GLib" "2.0")
+              (every load-by-name? '("GLib" "GLib" "GLib")
+                     '("MainLoop" "idle_add" "PRIORITY_DEFAULT")))))
 
 (test-assert "gc during draw"
-  (let* ((window (make <GtkWindow> #:visible #t))
-         (drawing-area (make <GtkDrawingArea> #:parent window #:visible #t))
+  (let* ((window (make <GtkWindow>))
+         ;; Without a size, it isn't drawn.
+         (drawing-area (make <GtkDrawingArea> #:content-width 100
+                             #:content-height 100))
+         (loop (main-loop:new #f #f))
          ;; number of draw calls to check for double free, >= 2
          (draw-to-run 2))
-    (connect drawing-area draw
-             (lambda (area %ctx)
-               (if (> draw-to-run 0)
-                   (begin
-                     (gc)
-                     (queue-draw area)
-                     (set! draw-to-run (1- draw-to-run)))
-                   (main-quit))
-               #t))
-    (main)
+    (window:set-child window drawing-area)
+    (drawing-area:set-draw-func
+     drawing-area
+     (lambda (area %ctx width height user-data)
+       (if (> draw-to-run 0)
+           (begin
+             (gc)
+             ;; GTK 4 ignores a redraw queued while it draws.
+             (idle-add PRIORITY_DEFAULT
+                       (lambda _ (widget:queue-draw area) #f))
+             (set! draw-to-run (1- draw-to-run)))
+           (main-loop:quit loop))))
+    (window:present window)
+    (main-loop:run loop)
+    (window:destroy window)
     (= draw-to-run 0)))
 
 ; Not possible--because the columns are not properties:
