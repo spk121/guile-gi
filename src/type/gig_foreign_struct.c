@@ -697,7 +697,12 @@ field_ref(GigForeignStruct *fs, const char *name, SCM obj)
         return vec;
     }
     case FIELD_DOUBLE_ARRAY:
-        return scm_take_f64vector(xmemdup(p, f->size), f->count);
+    {
+        // scm_take_f64vector needs memory from the collector.
+        void *copy = scm_gc_malloc_pointerless(f->size, "f64vector");
+        memcpy(copy, p, f->size);
+        return scm_take_f64vector(copy, f->count);
+    }
     }
     assert_not_reached();
     return SCM_BOOL_F;
