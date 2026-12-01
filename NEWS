@@ -149,6 +149,8 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - A list argument with an element that can't be converted no longer
+   leaks.
  - What a callback returns with transfer none, which C borrows, is kept
    until its next call: a string or array it returned leaked on every
    call, and an object could be collected while C used it.

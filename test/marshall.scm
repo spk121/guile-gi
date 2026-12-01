@@ -558,4 +558,11 @@
   ;; only with transfer nothing.
   (not (mallocs? (lambda () (utf8-full-inout! "const ♥ utf8")))))
 
+(unless malloc-in-use
+  (test-skip 1))
+(test-assert "a list whose element can't be converted doesn't leak"
+  ;; The array the elements were gathered in wasn't freed.
+  (not (mallocs? (lambda ()
+                   (false-if-exception (glist-utf8-none-in '("0" "1" 2)))))))
+
 (test-end "marshall.scm")
