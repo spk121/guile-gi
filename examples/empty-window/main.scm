@@ -1,12 +1,10 @@
-(use-modules (gi) (gi repository)
+(use-modules (gi)
              (empty-window empty-app))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (load-by-name "Gio" "Application" LOAD_METHODS))
+(use-typelibs ("Gio" "2.0"))
 
 (define (main)
   (let ((app (empty-app-new)))
-    (run app (command-line))))
+    (application:run app (command-line))))
 
 (main)

@@ -2,18 +2,16 @@
 ;;; gets GTK's cairo context, which (gi compat)'s context->cairo turns
 ;;; into a guile-cairo context.
 
-(use-modules (gi) (gi repository)
+(use-modules (gi) (gi util)
              (gi compat)
              (cairo)
              (srfi srfi-2))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Application" "ApplicationWindow" "Window" "DrawingArea")))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define* (rounded-rec #:key (xpadding 0) (ypadding 0) (radius 1)
                       (red 0.0) (blue 0.0) (green 0.0) (alpha 1.0))
@@ -58,7 +56,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.Cairo" (number->application-flags 0))))
-    (connect app activate show-window)
+    (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
 (main)

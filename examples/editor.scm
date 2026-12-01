@@ -16,17 +16,13 @@
 ;;; A text view with two buttons, and a key controller that prints the
 ;;; keys pressed in it.
 
-(use-modules (gi) (gi repository))
+(use-modules (gi) (gi util))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Application" "ApplicationWindow" "Window" "Widget" "Box" "Button"
-              "TextView" "TextBuffer" "TextIter" "EventController"
-              "EventControllerKey")))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (print-goodbye widget)
   (display "Goodbye World\n"))
@@ -76,7 +72,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.Editor" (number->application-flags 0))))
-    (connect app activate show-window)
+    (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
 (main)

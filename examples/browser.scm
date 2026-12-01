@@ -16,17 +16,14 @@
 ;;; A web browser: a WebKit web view in a GTK 4 application window.
 ;;; WebKit 6.0 is WebKitGTK for GTK 4.
 
-(use-modules (gi) (gi repository))
+(use-modules (gi) (gi util))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  (require "WebKit" "6.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Application" "ApplicationWindow" "Window"))
-  (load-by-name "WebKit" "WebView"))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0")
+ ("WebKit" "6.0"))
 
 (define (show-window app)
   (let ((window (application-window:new app))
@@ -39,7 +36,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.Browser" (number->application-flags 0))))
-    (connect app activate show-window)
+    (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
 (main)

@@ -2,17 +2,13 @@
 ;;; GResource bundle, test.gresource, which is registered and read from.
 ;;; The build makes test.gresource from test.gresource.xml.
 
-(use-modules (gi) (gi repository))
+(use-modules (gi) (gi util))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (load-by-name "Gio" "Resource")
-  (load-by-name "Gio" "resources_register")
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Application" "Builder" "Window" "Widget" "Button")))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (print-hello button)
   (display "Hello World")
@@ -35,7 +31,7 @@
   (resources-register (resource:load (string-append (this-directory)
                                                     "/test.gresource")))
   (let ((app (application:new "org.guile-gi.Resources" (number->application-flags 0))))
-    (connect app activate show-window)
+    (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
 (main)

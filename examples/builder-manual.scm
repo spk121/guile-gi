@@ -1,16 +1,13 @@
 ;;; Widgets made in Scheme and given to a GtkBuilder by name, then found
 ;;; through the builder as if they had come from a UI file.
 
-(use-modules (gi) (gi repository))
+(use-modules (gi) (gi util))
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Application" "ApplicationWindow" "Builder" "Window" "Grid"
-              "Widget" "Button")))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (make-builder app)
   (let* ((builder (make <GtkBuilder>))
@@ -49,7 +46,7 @@
 (define (main)
   (let ((app (application:new "org.guile-gi.BuilderManual"
                               (number->application-flags 0))))
-    (connect app activate show-window)
+    (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
 (main)
