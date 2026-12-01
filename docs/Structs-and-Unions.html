@@ -97,12 +97,12 @@ describe incorrectly, get no field accessors at all.
 </pre></div>
 
 <p>Structs that have no GType usually can&rsquo;t be bound, because Guile-GI
-can&rsquo;t know how to copy or free them.  A few that GTK, GSK and GDK
-need are wrapped specially: <code class="code">GskRoundedRect</code>,
+can&rsquo;t know how to copy or free them.  A few that GTK, GSK, GDK and
+Pango need are wrapped specially: <code class="code">GskRoundedRect</code>,
 <code class="code">GskColorStop</code>, <code class="code">GskShadow</code>, <code class="code">GskParseLocation</code>,
 <code class="code">GtkCssLocation</code>, <code class="code">GdkKeymapKey</code>, <code class="code">GdkTimeCoord</code>,
-<code class="code">GtkPageRange</code>, <code class="code">GtkRequestedSize</code>, <code class="code">GtkRecentData</code>
-and <code class="code">GtkPadActionEntry</code>.  For each, loading its typelib entry
+<code class="code">GtkPageRange</code>, <code class="code">GtkRequestedSize</code>, <code class="code">GtkRecentData</code>,
+<code class="code">GtkPadActionEntry</code> and <code class="code">PangoRectangle</code>.  For each, loading its typelib entry
 defines its class, a constructor that takes the values of its fields
 in order, all optional, and a getter and a setter for each field.  The
 library&rsquo;s functions that take or return these structs work too, as do
@@ -121,6 +121,8 @@ Scheme does not change the library&rsquo;s copy.
 library lends them, for example during a signal.  Signal handlers
 receive them as pointers; <code class="code">pointer-&gt;toplevel-size</code> and the like
 wrap a pointer for the struct&rsquo;s methods.
+<code class="code">GtkWidgetClass</code> is opaque too: a widget class&rsquo;s
+<code class="code">#:class-init</code> procedure receives it (see <a class="pxref" href="Custom-GObjects.html">Defining new GObject classes</a>).
 </p>
 </div>
 <hr>

@@ -29,6 +29,7 @@ Free Documentation License". -->
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
 span:hover a.copiable-link {visibility: visible}
 strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
@@ -79,6 +80,19 @@ GLib Dynamic Type System.
 </p></dd></dl>
 
 <dl class="first-deffn">
+<dt class="deffn" id="index-pointer_002d_003eobject-1"><span class="category-def">Procedure: </span><span><strong class="def-name">pointer-&gt;object</strong> <var class="def-var-arguments">pointer [class]</var><a class="copiable-link" href="#index-pointer_002d_003eobject-1"> &para;</a></span></dt>
+<dd><p>Returns the object that <var class="var">pointer</var>, a foreign pointer that native
+code lent, points to, holding a reference to it, or <code class="code">#f</code> if
+<var class="var">pointer</var> is null.  Without <var class="var">class</var>, <var class="var">pointer</var> must point
+to a type instance, such as a GObject, and the result is of its own
+class.  With <var class="var">class</var>, it must point to an instance of <var class="var">class</var>
+and the result is of its own class, or to a value of the boxed type
+<var class="var">class</var> and the result is a copy of it.  Otherwise it raises a
+<code class="code">wrong-type-arg</code> error.  A pointer to anything else, or to memory
+that has been freed, may crash the program.
+</p></dd></dl>
+
+<dl class="first-deffn">
 <dt class="deffn" id="index-gtype_002dget_002dscheme_002dtype"><span class="category-def">Procedure: </span><span><strong class="def-name">gtype-get-scheme-type</strong> <var class="def-var-arguments">gtype</var><a class="copiable-link" href="#index-gtype_002dget_002dscheme_002dtype"> &para;</a></span></dt>
 <dd><p>Given <var class="var">gtype</var>, a GType integer ID, this procedure will return the
 associated GOOPS class that holds instances of that type, of <code class="code">#f</code>
@@ -104,6 +118,41 @@ specified <var class="var">gtype</var> as GType integers.
 <dd><p>Returns <code class="code">#t</code> of <var class="var">object</var> is an instance of a <var class="var">type</var>.
 </p></dd></dl>
 
+<ul class="mini-toc">
+<li><a href="#GVariants" accesskey="1">GVariants</a></li>
+</ul>
+<div class="subsection-level-extent" id="GVariants">
+<h4 class="subsection"><span>3.3.1 GVariants<a class="copiable-link" href="#GVariants"> &para;</a></span></h4>
+
+<p><code class="code">g_variant_new</code> and <code class="code">g_variant_get</code> take their values as
+variable arguments, so they aren&rsquo;t bound.  These procedures from
+<code class="code">(gi types)</code> convert by a GVariant type string instead.
+</p>
+<dl class="first-deffn">
+<dt class="deffn" id="index-scheme_002d_003evariant"><span class="category-def">Procedure: </span><span><strong class="def-name">scheme-&gt;variant</strong> <var class="def-var-arguments">type value</var><a class="copiable-link" href="#index-scheme_002d_003evariant"> &para;</a></span></dt>
+<dd><p>Returns a <code class="code">&lt;GVariant&gt;</code> of the definite type <var class="var">type</var>, a string
+such as <code class="code">&quot;(si)&quot;</code> or <code class="code">&quot;a{sv}&quot;</code>, holding <var class="var">value</var>.  A
+boolean is <code class="code">#t</code> or <code class="code">#f</code>; the integer types and <code class="code">d</code> take
+numbers; <code class="code">s</code>, <code class="code">o</code> and <code class="code">g</code> take strings; an array is a
+list, except that <code class="code">ay</code> may also be a bytevector; a tuple is a list
+of its items; a dictionary entry is a pair, so a dictionary is an
+association list; a maybe is <code class="code">#f</code> for nothing, or its value; and
+<code class="code">v</code> takes a <code class="code">&lt;GVariant&gt;</code>.  A value that doesn&rsquo;t fit raises
+<code class="code">wrong-type-arg</code>.
+</p>
+<div class="example">
+<pre class="example-preformatted">(scheme-&gt;variant &quot;a{sv}&quot; `((&quot;name&quot; . ,(scheme-&gt;variant &quot;s&quot; &quot;Ann&quot;))))
+</pre></div>
+</dd></dl>
+
+<dl class="first-deffn">
+<dt class="deffn" id="index-variant_002d_003escheme"><span class="category-def">Procedure: </span><span><strong class="def-name">variant-&gt;scheme</strong> <var class="def-var-arguments">variant</var><a class="copiable-link" href="#index-variant_002d_003escheme"> &para;</a></span></dt>
+<dd><p>Returns the value of <var class="var">variant</var> as <code class="code">scheme-&gt;variant</code> takes it,
+except that a <code class="code">v</code> is unpacked to its value, and <code class="code">ay</code> is a
+bytevector.
+</p></dd></dl>
+
+</div>
 </div>
 <hr>
 <div class="nav-panel">

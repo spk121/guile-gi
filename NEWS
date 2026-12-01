@@ -1,4 +1,4 @@
-2026-11-21: version 0.4.0
+2026-12-01: version 0.5.0
 
 Incompatible changes
  - A NULL string that native code returns or outputs is #f, as NULL
@@ -48,17 +48,6 @@ Incompatible changes
    export (dbus-interface-skeleton:export? and
    dbus-object-manager-server:export).  The generated documentation
    lists them under their long names.
- - Return values and out parameters annotated (skip) are no longer
-   returned.  This changes the results of every such function; in
-   GLib, for example, uri:split no longer returns a leading #t.  A
-   function whose only result is a skipped boolean is no longer named
-   as a predicate (no "?").
- - flags-difference is now set difference; it used to return the
-   symmetric difference.
- - flags->list no longer lists zero-valued flags, such as 'none,
-   unless no flag is set.
- - libguile-gi now exports only its module initialization functions
-   (libtool interface 7:0:0).
 
 New features
  - The misc-error raised for a GError carries the error's domain, as a
@@ -66,15 +55,6 @@ New features
    'misc-error thunk (lambda (key subr message args data) ...)) gets
    (DOMAIN CODE) as DATA.  A callback that raises such an error again
    gives C a GError with the same domain and code.
- - New (gi girepository) module: a binding of libgirepository for
-   inspecting typelibs.
- - Builds with Guile 3.0 and current GLib and GObject Introspection
-   releases (tested with GLib 2.72 and 2.80), and on MinGW/UCRT.
- - Generated documentation shows optional arguments after #:optional,
-   lists only the values a procedure actually returns, documents boxed
-   types, and parses gi-docgen Markdown (headings of any level, fenced
-   code).  A new test checks that documented signatures match the
-   generated procedures.
  - Fundamental instance types that libraries introduce, such as Gtk4's
    GtkExpression, can be passed to and returned from functions and
    stored in properties and <GValue>s.
@@ -307,23 +287,6 @@ Bug fixes
    from C, where the typelib doesn't say they may be NULL, are #f;
    they used to become objects holding NULL, or call g_boxed_copy on
    NULL.
- - Fix many crashes, double frees and leaks in argument marshalling:
-   reading objects back out of <GValue>s, in/out GClosure values,
-   transfer-none GPtrArray results, arrays of structs stored by value,
-   transfer-container arrays, and elements of transfer-full lists and
-   arrays.
- - User-defined GObject types now chain up dispose and finalize, and
-   subclasses of user-defined types store their properties correctly.
- - Scheme callbacks now write output arguments to the right place, and
-   one procedure can serve as two callback types.
- - Fix crashes and wrong results throughout (gi girepository).
- - Errors raised by a custom logger no longer escape into the code
-   being logged.
- - typelib->module and typelib work without a version.
- - The main-loop test works with GLib 2.88, which moved
-   unix_fd_add_full to GLibUnix (#144).
- - surface->cairo is now exported by (gi compat).
- - Builds with -DNDEBUG no longer break boxed types.
  - GObjects passed to C with transfer full, including those that
    Scheme callbacks return, get a reference of their own; C used to
    release the Scheme object's reference.
@@ -369,6 +332,51 @@ Bug fixes
    (#36), a new test checks how much of each test library is bound,
    and test/marshall-arrays.scm tests every array and list function of
    GIMarshallingTests and checks itself against the GIR (#54).
+
+2026-11-21: version 0.4.0
+
+Incompatible changes
+ - Return values and out parameters annotated (skip) are no longer
+   returned.  This changes the results of every such function; in
+   GLib, for example, uri:split no longer returns a leading #t.  A
+   function whose only result is a skipped boolean is no longer named
+   as a predicate (no "?").
+ - flags-difference is now set difference; it used to return the
+   symmetric difference.
+ - flags->list no longer lists zero-valued flags, such as 'none,
+   unless no flag is set.
+ - libguile-gi now exports only its module initialization functions
+   (libtool interface 7:0:0).
+
+New features
+ - New (gi girepository) module: a binding of libgirepository for
+   inspecting typelibs.
+ - Builds with Guile 3.0 and current GLib and GObject Introspection
+   releases (tested with GLib 2.72 and 2.80), and on MinGW/UCRT.
+ - Generated documentation shows optional arguments after #:optional,
+   lists only the values a procedure actually returns, documents boxed
+   types, and parses gi-docgen Markdown (headings of any level, fenced
+   code).  A new test checks that documented signatures match the
+   generated procedures.
+
+Bug fixes
+ - Fix many crashes, double frees and leaks in argument marshalling:
+   reading objects back out of <GValue>s, in/out GClosure values,
+   transfer-none GPtrArray results, arrays of structs stored by value,
+   transfer-container arrays, and elements of transfer-full lists and
+   arrays.
+ - User-defined GObject types now chain up dispose and finalize, and
+   subclasses of user-defined types store their properties correctly.
+ - Scheme callbacks now write output arguments to the right place, and
+   one procedure can serve as two callback types.
+ - Fix crashes and wrong results throughout (gi girepository).
+ - Errors raised by a custom logger no longer escape into the code
+   being logged.
+ - typelib->module and typelib work without a version.
+ - The main-loop test works with GLib 2.88, which moved
+   unix_fd_add_full to GLibUnix (#144).
+ - surface->cairo is now exported by (gi compat).
+ - Builds with -DNDEBUG no longer break boxed types.
 
 Thanks to
  - Maxim Cournoyer <apteryks>

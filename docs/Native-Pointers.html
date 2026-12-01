@@ -29,6 +29,7 @@ Free Documentation License". -->
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
 span:hover a.copiable-link {visibility: visible}
 -->
 </style>
@@ -49,6 +50,21 @@ Next: <a href="Arrays.html" accesskey="n" rel="next">Arrays</a>, Previous: <a hr
 <p>Some procedures expect native void pointers.  For these arguments, you
 can pass a Guile foreign pointer or a Guile bytevector.
 </p>
+<a class="index-entry-id" id="index-pointer_002d_003eobject"></a>
+<p>Some callbacks receive their arguments as native void pointers: a
+<code class="code">GCompareDataFunc</code> or a <code class="code">GEqualFunc</code>, used to sort and search
+list models and lists, receives two items as Guile foreign pointers.
+<code class="code">pointer-&gt;object</code> from <code class="code">(gi types)</code> turns one into the object
+it points to:
+</p>
+<div class="example">
+<pre class="example-preformatted">(list-store:sort store
+                 (lambda (a b data)
+                   (let ((a (action:get-name (pointer-&gt;object a)))
+                         (b (action:get-name (pointer-&gt;object b))))
+                     (cond ((string&lt;? a b) -1) ((string=? a b) 0) (else 1)))))
+</pre></div>
+
 </div>
 
 

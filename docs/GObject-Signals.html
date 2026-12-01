@@ -99,7 +99,30 @@ If the <code class="code">return-type</code> is <code class="code">G_TYPE_NONE</
 outputs is the number of bits set in <code class="code">output-mask</code>.  Otherwise,
 an additional (first) value is required for the return value of the signal
 itself.
+</p>
+<p>For a signal that a typelib describes, <var class="var">handler</var> gets and returns
+values the way a callback does (see <a class="pxref" href="Argument-Conversion.html">Argument Conversion</a>): an array
+argument is a vector, without the argument that gives its length, and
+<var class="var">handler</var> returns an output argument, such as the <code class="code">gdouble</code> of
+<code class="code">GtkSpinButton</code>&rsquo;s <code class="code">input</code> signal, as a value after the return
+value.  For example, the handler of <code class="code">GApplication</code>&rsquo;s <code class="code">open</code>
+signal takes the application, a vector of <code class="code">&lt;GFile&gt;</code>s and the hint.
 </p></dd></dl>
+
+<a class="index-entry-id" id="index-reference-cycles"></a>
+<p>A handler is kept until its object is finalized or the handler is
+disconnected, and so is everything the handler refers to.  A handler
+that refers to its own object, or to an object that holds it, keeps
+that object alive for ever, as neither can be collected first.  The
+handler&rsquo;s first argument is the object that emitted the signal: use
+that instead.
+</p>
+<div class="example">
+<pre class="example-preformatted">;; Keeps BUTTON for ever: the handler refers to it.
+(connect button clicked (lambda (b) (button:set-label button &quot;Done&quot;)))
+;; Doesn't.
+(connect button clicked (lambda (b) (button:set-label b &quot;Done&quot;)))
+</pre></div>
 
 <p>Signal objects can also be used to emit signals. Note that you shouldn&rsquo;t
 normally do this when using objects of types that you did not define.
@@ -112,9 +135,10 @@ signal when using explicit notification).
 <dd><p>Emits the <var class="var">signal</var> signal of <var class="var">obj</var> with <var class="var">detail</var> and
 <var class="var">args</var>.  Note, that the interpretation of <var class="var">detail</var> depends on
 whether or not <var class="var">signal</var> is detailed.  If it is, <var class="var">detail</var> needs
-to be a symbol, that will be translated to the detail of the emission.
-If it is not, it is considered the first argument and will be consed
-with <var class="var">args</var> to form an argument list.
+to be a symbol, that will be translated to the detail of the emission;
+it may be left out, in which case the values after <var class="var">obj</var> are just
+the signal&rsquo;s arguments.  If it is not, it is considered the first
+argument and will be consed with <var class="var">args</var> to form an argument list.
 </p></dd></dl>
 
 <p>Signals have several slots, that can be bound on creation time (and

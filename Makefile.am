@@ -297,7 +297,7 @@ libguile_girepository_la_CFLAGS = \
 
 libguile_girepository_la_LDFLAGS = \
  -no-undefined \
- -version-info 1:0:0 \
+ -version-info 1:1:0 \
  $(GUILE_LDFLAGS) \
  $(GOBJECT_INTROSPECTION_LIBS)
 

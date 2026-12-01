@@ -50,8 +50,16 @@ Next: <a href="Native-Pointers.html" accesskey="n" rel="next">Native Pointers</a
 and the GOOPS class wraps a native pointer to the object information.
 When converting from Scheme to native, the pointer is extracted.  When
 converting from native to Scheme, an instance of the GOOPS type is
-created to hold the returned pointer.  Note that more than one Guile
-instance can point to the same pointer.
+created to hold the returned pointer.  More than one Guile instance can
+point to the same struct, but not to the same GObject.
+</p>
+<a class="index-entry-id" id="index-identity-of-GObjects"></a>
+<p>A GObject has one Scheme object, however often it is converted: a
+widget&rsquo;s parent is <code class="code">eq?</code> to the container it was added to, and a
+GObject can be a key of a <code class="code">hashq</code> table or have object properties.
+The Scheme object lives as long as anything holds the GObject, so what
+Scheme keeps on it isn&rsquo;t lost while only native code holds it.  Once
+nothing but Scheme holds the GObject, the collector can free both.
 </p>
 </div>
 

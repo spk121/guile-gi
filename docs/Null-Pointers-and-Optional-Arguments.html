@@ -47,7 +47,10 @@ Next: <a href="Hash-Tables-and-GHashTable-Types.html" accesskey="n" rel="next">H
 <h4 class="subsection" id="Null-Pointers-and-Optional-Arguments-1"><span>2.4.9 Null Pointers and Optional Arguments<a class="copiable-link" href="#Null-Pointers-and-Optional-Arguments-1"> &para;</a></span></h4>
 
 <p>If a native function has a pointer argument that can be NULL, the Guile
-<code class="code">#f</code> can be sent or received to indicate a null pointer.
+<code class="code">#f</code> can be sent or received to indicate a null pointer.  A NULL
+that native code returns or outputs is always <code class="code">#f</code>: a string, an
+object or a boxed value, even where the typelib doesn&rsquo;t say it may be
+NULL.  So a NULL string differs from an empty one.
 </p>
 </div>
 

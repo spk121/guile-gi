@@ -112,6 +112,14 @@ Throws an error, if <var class="var">name</var> could not be found.
 how to handle infos with nested information, such as structs and objects.
 They enable loading of methods, signals, properties and fields respectively.
 By default, all of them are loaded.
+</p>
+<p>Only what <var class="var">info</var> itself defines is loaded.  For a class, that
+leaves out the methods, signals and properties of its parent classes
+and interfaces, which apply to its instances once they are loaded as
+well: after loading <code class="code">GtkApplication</code>, load <code class="code">GApplication</code>,
+<code class="code">GActionMap</code> and <code class="code">GActionGroup</code> to use theirs.  Loading a
+whole typelib with <code class="code">use-typelibs</code> or <code class="code">typelib-&gt;module</code> loads
+everything.
 </p></dd></dl>
 
 <dl class="first-deffn">

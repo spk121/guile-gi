@@ -64,7 +64,7 @@ of the GObject infrastructure, such as signals.
 <p>Defining a new GObject class is rather complicated.
 </p>
 <dl class="first-deffn">
-<dt class="deffn" id="index-register_002dtype-1"><span class="category-def">Procedure: </span><span><strong class="def-name">register-type</strong> <var class="def-var-arguments">type-name parent-type [list-of-properties] [list-of-signals]          [#:vfuncs overrides] [#:interfaces interfaces]</var><a class="copiable-link" href="#index-register_002dtype-1"> &para;</a></span></dt>
+<dt class="deffn" id="index-register_002dtype-1"><span class="category-def">Procedure: </span><span><strong class="def-name">register-type</strong> <var class="def-var-arguments">type-name parent-type [list-of-properties] [list-of-signals]          [#:vfuncs overrides] [#:interfaces interfaces] [#:class-init class-init]</var><a class="copiable-link" href="#index-register_002dtype-1"> &para;</a></span></dt>
 <dd><p>This procedure creates and returns a new <code class="code">&lt;GType&gt;</code> of a GObject
 object.
 </p>
@@ -84,8 +84,11 @@ methods found in the <code class="code">GObject</code> typelib.
 <p><var class="var">overrides</var> is a list of pairs <code class="code">(<var class="var">name</var> . <var class="var">procedure</var>)</code>
 that override virtual functions.  <var class="var">name</var> is a symbol or string,
 such as <code class="code">snapshot</code> or <code class="code">size-allocate</code>, naming a virtual
-function of <var class="var">parent-type</var>, one of its ancestors, or one of
-<var class="var">interfaces</var>.  <var class="var">procedure</var> takes the instance and then the
+function of <var class="var">parent-type</var>, one of its ancestors, one of
+<var class="var">interfaces</var>, or an interface that <var class="var">parent-type</var> implements.
+Overriding a virtual function of such an interface implements the
+interface again, keeping the parent&rsquo;s implementation of the rest of
+it.  <var class="var">procedure</var> takes the instance and then the
 virtual function&rsquo;s arguments, and returns its return value and output
 arguments, as multiple values if there are several.  An output argument
 that the caller allocates, such as the <code class="code">GtkTreeIter</code> of
@@ -101,7 +104,19 @@ overridden.
 </p>
 <p><var class="var">interfaces</var> is a list of interface classes, such as
 <code class="code">&lt;GListModel&gt;</code>, for the new type to implement.  The parent type
-must not already implement them.
+must not already implement them.  The new type has the properties of
+these interfaces, such as the <code class="code">orientation</code> of
+<code class="code">&lt;GtkOrientable&gt;</code>, which are stored like its own unless
+<var class="var">list-of-properties</var> has one of the same name.
+</p>
+<p><var class="var">class-init</var> is a procedure that GLib calls once, with the new
+type&rsquo;s class struct, when it sets the class up, before the first
+instance is made.  For a subclass of <code class="code">&lt;GtkWidget&gt;</code>, the class
+struct is a <code class="code">&lt;GtkWidgetClass&gt;</code>, whose methods set the class&rsquo;s
+template, CSS name, layout manager, accessible role, actions and
+shortcuts.  For other types it is a foreign pointer.  An error that
+<var class="var">class-init</var> raises is reported, and raised again by the call that
+caused the class to be set up, such as a <code class="code">make</code>.
 </p></dd></dl>
 
 <p>To then make instances of your custom GObject type, use <code class="code">make</code>.
@@ -181,6 +196,52 @@ tree widgets, so there they have to be loaded by name with
       (iter-parent . ,(lambda (self iter child) #f)))))
 </pre></div>
 
+<a class="index-entry-id" id="index-templates"></a>
+<a class="index-entry-id" id="index-composite-widgets"></a>
+<p>A widget class can be given a template, a GtkBuilder description of its
+children, in its <var class="var">class-init</var> procedure.  Each instance then
+calls <code class="code">widget:init-template</code> once it is made, and
+<code class="code">widget:get-template-child</code> finds the children that
+<code class="code">widget-class:bind-template-child-full</code> names, with an offset of 0.
+GTK looks up the template&rsquo;s signal handlers in the class&rsquo;s builder
+scope.  A scope written in Scheme, an object that implements
+<code class="code">&lt;GtkBuilderScope&gt;</code>, turns their names into Scheme procedures:
+</p>
+<div class="example">
+<pre class="example-preformatted">(define handlers
+  `((&quot;on_clicked&quot; . ,(lambda (button) (display &quot;clicked\n&quot;)))))
+
+(define &lt;Scope&gt;
+  (register-type &quot;Scope&quot; &lt;GObject&gt;
+    #:interfaces (list &lt;GtkBuilderScope&gt;)
+    #:vfuncs
+    `((create-closure
+       . ,(lambda (self builder name flags object)
+            (procedure-&gt;closure (assoc-ref handlers name)))))))
+
+(define &lt;ButtonBox&gt;
+  (register-type &quot;ButtonBox&quot; &lt;GtkWidget&gt;
+    #:class-init
+    (lambda (class)
+      (widget-class:set-template-from-resource class &quot;/org/example/button-box.ui&quot;)
+      (widget-class:bind-template-child-full class &quot;button&quot; #f 0)
+      (widget-class:set-template-scope class (make &lt;Scope&gt;))
+      (widget-class:set-css-name class &quot;buttonbox&quot;)
+      (widget-class:set-layout-manager-type class (get-gtype &lt;GtkBinLayout&gt;)))))
+
+(define (make-button-box)
+  (let ((box (make &lt;ButtonBox&gt;)))
+    (widget:init-template box)
+    box))
+</pre></div>
+
+<p><samp class="file">examples/template/main.scm</samp> is a complete GTK 4 application whose
+window is a <code class="code">GtkApplicationWindow</code> defined this way, from the
+template in <samp class="file">examples/template/window.ui</samp>.  The window has a
+property that a label in the template follows through an expression
+binding, whose function the scope also finds, and an action that a
+button in the template activates.
+</p>
 </div>
 <hr>
 <div class="nav-panel">
