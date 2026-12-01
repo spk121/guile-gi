@@ -14,9 +14,10 @@
 ;; template.  Usually the template is a file of its own, or a
 ;; resource; here it is a string.  The <template> element names the
 ;; class it is for, ButtonWindow, and the class it derives from.  The
-;; button's `clicked' signal is connected to two handlers by name,
-;; and each is passed the window, which the template refers to by its
-;; class name, rather than the button.
+;; button's `clicked' signal is connected to two handlers, by name:
+;; print_hello and close_window.  The object="ButtonWindow" of
+;; close_window says that its handler needs the window, which the
+;; template calls by its class name.
 (define template "
 <interface>
   <template class=\"ButtonWindow\" parent=\"GtkApplicationWindow\">
@@ -26,58 +27,65 @@
     <child>
       <object class=\"GtkButton\">
         <property name=\"label\">Hello World</property>
-        <signal name=\"clicked\" handler=\"print_hello\" object=\"ButtonWindow\"/>
+        <signal name=\"clicked\" handler=\"print_hello\"/>
         <signal name=\"clicked\" handler=\"close_window\" object=\"ButtonWindow\"/>
       </object>
     </child>
   </template>
 </interface>")
 
-;; The handlers that the template names, as an association list.  A
-;; handler gets the object that its <signal> element names, here the
-;; window, followed by the signal's own arguments, here the button.
-(define handlers
-  `(("print_hello" . ,(lambda (window button) (display "Hello World\n")))
-    ("close_window" . ,(lambda (window button) (window:destroy window)))))
+;; GTK asks the class's builder scope for each handler that the
+;; template names, by calling the scope's create-closure virtual
+;; function with the handler's name.  It returns a closure, which GTK
+;; connects to the signal.  OBJECT is the object that the <signal>
+;; element names, or #f if it names none.
+(define (scope-create-closure self builder name flags object)
+  (cond
+   ((string=? name "print_hello")
+    ;; Called with the button that was clicked.
+    (procedure->closure
+     (lambda (button)
+       (display "Hello World\n"))))
+   ((string=? name "close_window")
+    ;; Called with the button too.  OBJECT is the window.
+    (procedure->closure
+     (lambda (button)
+       (window:destroy object))))
+   (else
+    (error "The template names an unknown handler:" name))))
 
-;; GTK finds a template's handlers in its class's builder scope, an
-;; object that implements the GtkBuilderScope interface.  Its
-;; create-closure virtual function turns a handler's name into a
-;; closure.  This class implements that interface in Scheme:
-;; #:interfaces says which interfaces the class implements, and
-;; #:vfuncs gives the procedures that implement their virtual
-;; functions.
+;; The builder scope's class.  A builder scope is an object that
+;; implements the GtkBuilderScope interface.  #:interfaces says which
+;; interfaces the new class implements, and #:vfuncs gives the
+;; procedures that implement their virtual functions, by name.
 (define <ButtonScope>
   (register-type
    "ButtonScope" <GObject>
    #:interfaces (list <GtkBuilderScope>)
-   #:vfuncs
-   `((create-closure
-      . ,(lambda (self builder name flags object)
-           ;; OBJECT is what the <signal> element names, or #f.
-           (let ((handler (assoc-ref handlers name)))
-             (procedure->closure
-              (lambda args (apply handler object args)))))))))
+   #:vfuncs (list (cons 'create-closure scope-create-closure))))
 
-;; The window itself.  register-type makes a new class, ButtonWindow,
-;; derived from GtkApplicationWindow.  GLib calls the #:class-init
-;; procedure once, with the class, before the first window is made:
-;; it gives the class its template and its builder scope.  #:vfuncs
-;; overrides a virtual function of GtkWindow, close-request, which
-;; GTK calls when the window is asked to close.
+;; GTK calls the window's close-request virtual function when the
+;; window is asked to close.  Returning #f lets it close; #t would
+;; keep it open.
+(define (window-close-request window)
+  (display "Goodbye\n")
+  #f)
+
+;; GLib calls this once, with the window's class, before the first
+;; window is made.  It gives the class its template, and the builder
+;; scope in which the template's handlers are found.
+(define (window-class-init class)
+  (widget-class:set-template class (bytes:new (string->utf8 template)))
+  (widget-class:set-template-scope class (make <ButtonScope>)))
+
+;; The window's class.  register-type makes a new class, ButtonWindow,
+;; derived from GtkApplicationWindow.  #:class-init sets the class up,
+;; and #:vfuncs overrides GtkWindow's close-request.
 (define <ButtonWindow>
   (register-type
    "ButtonWindow" <GtkApplicationWindow>
-   #:class-init
-   (lambda (class)
-     (widget-class:set-template class (bytes:new (string->utf8 template)))
-     (widget-class:set-template-scope class (make <ButtonScope>)))
-   #:vfuncs
-   `((close-request
-      . ,(lambda (window)
-           (display "Goodbye\n")
-           ;; #f lets the window close; #t would keep it open.
-           #f)))))
+   #:class-init window-class-init
+   #:vfuncs (list (cons 'close-request window-close-request))))
 
 ;; Each window builds its children from the class's template when
 ;; widget:init-template is called, after it is made.
