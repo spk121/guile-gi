@@ -1411,13 +1411,19 @@ hash_storage(const GigTypeMeta *meta)
     return GIG_HASH_INVALID;
 }
 
+static SCM
+hash_entry_cons(void *closure, SCM key, SCM value, SCM entries)
+{
+    (void)closure;
+    return scm_cons(scm_cons(key, value), entries);
+}
+
 static void
 scm_to_c_ghashtable(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GHashFunc hash_func;
 
-    // SCM_HASHTABLE_VECTOR below doesn't check its argument.
     if (!scm_is_true(scm_hash_table_p(object)))
         scm_wrong_type_arg_msg(subr, argpos, object, "hash table");
 
@@ -1473,13 +1479,12 @@ scm_to_c_ghashtable(S2C_ARG_DECL)
     GHashTable *hash =
         g_hash_table_new_full(hash_func, equal_func, key_destroy_func, val_destroy_func);
 
-    SCM buckets = SCM_HASHTABLE_VECTOR(object);
-    long n = SCM_SIMPLE_VECTOR_LENGTH(buckets);
-    for (long i = 0; i < n; ++i) {
-        SCM ls, handle;
-
-        for (ls = SCM_SIMPLE_VECTOR_REF(buckets, i); !scm_is_null(ls); ls = SCM_CDR(ls)) {
-            handle = scm_car(ls);
+    // The entries, through Guile's API rather than its buckets, whose
+    // layout is Guile's own.
+    SCM entries = scm_internal_hash_fold(hash_entry_cons, NULL, SCM_EOL, object);
+    {
+        for (SCM ls = entries; !scm_is_null(ls); ls = SCM_CDR(ls)) {
+            SCM handle = scm_car(ls);
             GIArgument _keyval[2];
             SCM keyval[2];
             keyval[0] = scm_car(handle);
