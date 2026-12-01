@@ -105,8 +105,12 @@ gig_callable_prepare_invoke(GigArgsStore *store, GigArgMap *amap, const char *na
     // allocate space for *all* the output arguments, even when not
     // needed.  It is easier than figuring out which output arguments
     // need allocation.
+    // A caller-allocated output that the caller left out, which may be
+    // NULL, stays NULL: C would write the whole struct into the box.
     for (unsigned i = 0; i < amap->c_output_len; i++)
-        if (out_args[i].v_pointer == NULL)
+        if (out_args[i].v_pointer == NULL
+            && gig_amap_get_output_entry_by_c(amap, i)->s_direction
+            != GIG_ARG_DIRECTION_PREALLOCATED_OUTPUT)
             out_args[i].v_pointer = &out_boxes[i];
 }
 
