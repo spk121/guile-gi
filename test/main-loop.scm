@@ -96,7 +96,7 @@
        (unix-fd-add-full PRIORITY_DEFAULT
                          (port->fdes in-port)
                          (list->iocondition '(hup in))
-                         (lambda (fd condition dummy)
+                         (lambda (fd condition)
                            (cond
                             ((flags-set? condition 'in)
                              (let* ((port (dup->inport fd))

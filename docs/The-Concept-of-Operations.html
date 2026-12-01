@@ -52,7 +52,7 @@ being language agnostic, usable with any programming language.
 </p>
 <p>The application program interface (API) for GTK is large, with dozens of
 classes and hundreds of functions.  It consist of several sub-projects:
-GTK+, GDK, Pango, GLib and many others.  These APIs change from version
+GTK, GDK, GSK, Pango, GLib and many others.  These APIs change from version
 to version.  Creating a binding by hand &ndash; wrapping each type and
 function for use with Guile and then keeping it up do date &ndash; would be a
 laborious task.  Knowing this, GTK provides a way to query information
@@ -66,7 +66,7 @@ binding for all of GTK.
 three application program interfaces.
 </p><ol class="enumerate">
 <li> The GLib Dynamic Type System
-</li><li> GObject - the fundamental base class for all object types in GTK+
+</li><li> GObject - the fundamental base class for all object types in GTK
 </li><li> GIRepository - the GObject introspection repository manager
 </li></ol>
 <p>Then, using information queried from these 3 API, a binding for GTK can

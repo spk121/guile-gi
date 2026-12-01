@@ -24,7 +24,7 @@ Free Documentation License". -->
 <link href="The-Index.html" rel="index" title="The Index">
 <link href="index.html#SEC_Contents" rel="contents" title="Table of Contents">
 <link href="Argument-Conversion.html" rel="up" title="Argument Conversion">
-<link href="Booleans.html" rel="next" title="Booleans">
+<link href="Callbacks.html" rel="next" title="Callbacks">
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
@@ -42,7 +42,7 @@ ul.mark-bullet {list-style-type: disc}
 <div class="subsection-level-extent" id="Function-Parameters-Arity-and-Return-Values">
 <div class="nav-panel">
 <p>
-Next: <a href="Booleans.html" accesskey="n" rel="next">Booleans</a>, Up: <a href="Argument-Conversion.html" accesskey="u" rel="up">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Callbacks.html" accesskey="n" rel="next">Callbacks</a>, Up: <a href="Argument-Conversion.html" accesskey="u" rel="up">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
 <h4 class="subsection" id="Function-Parameters_002c-Arity_002c-and-Return-Values"><span>2.4.1 Function Parameters, Arity, and Return Values<a class="copiable-link" href="#Function-Parameters_002c-Arity_002c-and-Return-Values"> &para;</a></span></h4>
@@ -69,6 +69,13 @@ Scheme binding will return a value.
 take an input parameter and return the output value.
 </li><li>If the native function has an out parameter, the Scheme binding will not
 have it as an input parameter but will return it as an output value.
+</li><li>If the native function takes a callback, the callback&rsquo;s user data and
+destroy notify are not parameters of the Scheme binding: a Scheme
+procedure keeps what it needs in its closure.  Guile-GI passes its own,
+and frees the callback when the native code calls the destroy notify.
+For example, <code class="code">gtk_drawing_area_set_draw_func</code> takes a draw
+function, its user data and a destroy notify, and is called as
+<code class="code">(drawing-area:set-draw-func area draw)</code>.
 </li></ul>
 
 <p>By these rules, if the native function returns <code class="code">void</code> and has no
@@ -94,11 +101,34 @@ Guile procedures <code class="code">values</code> and <code class="code">receive
     (unix-mount-at path))
 </pre></div>
 
+<a class="index-entry-id" id="index-errors"></a>
+<a class="index-entry-id" id="index-GError"></a>
+<p>A native function that can fail reports why with a <code class="code">GError</code>, which
+the Scheme binding raises as a <code class="code">misc-error</code>.  Its data, the last
+argument of the error, is a list of the error&rsquo;s domain, as a symbol
+such as <code class="code">g-io-error-quark</code>, and its integer code, which tell the
+kinds of failure apart:
+</p>
+<div class="example">
+<pre class="example-preformatted">(catch 'misc-error
+  (lambda () (file:load-contents (file:new-for-path &quot;/no/such/file&quot;) #f))
+  (lambda (key subr message args data)
+    (if (and (eq? (car data) 'g-io-error-quark)
+             (= (cadr data) (ioerror-enum-&gt;number 'not-found)))
+        &quot;no such file&quot;
+        (throw key subr message args data))))
+</pre></div>
+
+<p>A Scheme error raised by a callback that can fail becomes its
+<code class="code">GError</code>: the same domain and code for an error that came from a
+<code class="code">GError</code>, and otherwise the domain <code class="code">guile-gi-scheme-error</code>
+with code 0.
+</p>
 </div>
 <hr>
 <div class="nav-panel">
 <p>
-Next: <a href="Booleans.html">Booleans</a>, Up: <a href="Argument-Conversion.html">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
+Next: <a href="Callbacks.html">Callbacks</a>, Up: <a href="Argument-Conversion.html">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

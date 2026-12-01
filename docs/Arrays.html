@@ -45,7 +45,7 @@ span:hover a.copiable-link {visibility: visible}
 Next: <a href="Null-Pointers-and-Optional-Arguments.html" accesskey="n" rel="next">Null Pointers and Optional Arguments</a>, Previous: <a href="Native-Pointers.html" accesskey="p" rel="prev">Native Pointers</a>, Up: <a href="Argument-Conversion.html" accesskey="u" rel="up">Argument Conversion</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 <hr>
-<h4 class="subsection" id="Arrays-1"><span>2.4.8 Arrays<a class="copiable-link" href="#Arrays-1"> &para;</a></span></h4>
+<h4 class="subsection" id="Arrays-1"><span>2.4.9 Arrays<a class="copiable-link" href="#Arrays-1"> &para;</a></span></h4>
 
 <p>There are many different types of native arrays, and the Guile types
 expected for GObject procedures that native arrays varies depending on
@@ -72,10 +72,11 @@ bytevectors.
 string can be used.
 </p>
 <p>When a native array of strings is expected, a Guile list or vector of
-strings can be used.
+strings can be used.  An array of booleans can be a list of booleans.
 </p>
-<p>For native arrays of GObject objects, structs, unions, flags, enums, and
-GTypes, a <em class="emph">list</em> is used instead of a bytevector.
+<p>For native arrays of GObject objects, interfaces, structs, unions,
+variants, param specs, flags, enums and GTypes, a vector or a list is
+used instead of a bytevector, and such arrays are returned as vectors.
 </p>
 <p>If the native procedure expects a zero-terminated array, Guile-GI will
 provide that automatically.  There is no need to add you own zero.

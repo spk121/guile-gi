@@ -14,7 +14,8 @@
 (require "GObject" "2.0")
 (require "Gio" "2.0")
 (for-each (lambda (name) (load-by-name "Gio" name))
-          '("InputStream" "MemoryInputStream" "FileType" "ApplicationFlags"))
+          '("InputStream" "MemoryInputStream" "FileType" "ApplicationFlags"
+            "Application"))
 (for-each (lambda (name) (load-by-name "GObject" name))
           '("ParamSpec" "param_spec_int" "ParamFlags" "type_from_name"))
 (test-begin "value")
@@ -240,6 +241,18 @@
   (list (enum->symbol (value-passthrough (get-gtype <GFileType>) 2))
         (sort (flags->list (value-passthrough (get-gtype <GApplicationFlags>) 33))
               (lambda (a b) (string<? (symbol->string a) (symbol->string b))))))
+
+;; A function's flags argument took a single symbol, but GValues, and so
+;; properties, took only lists of symbols.
+(test-equal "getset flags as a symbol"
+  '(non-unique)
+  (flags->list (value-passthrough (get-gtype <GApplicationFlags>) 'non-unique)))
+
+(test-equal "a flags property set to a symbol"
+  '(non-unique)
+  (let ((app (make <GApplication> #:application-id "org.example.Flags")))
+    (set! (application:flags app) 'non-unique)
+    (flags->list (application:flags app))))
 
 (test-error "getset enum with a number that isn't one of its values"
   #t

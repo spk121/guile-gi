@@ -13,71 +13,66 @@
 
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-(use-modules (gi)
-             (gi repository)
-             (gi types)
-             (gi util)
-             (oop goops describe)
-             (ice-9 receive))
+;;; A text view with two buttons, and a key controller that prints the
+;;; keys pressed in it.
 
-(push-duplicate-handler! 'merge-generics)
+(use-modules (gi) (gi util))
+
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
 (use-typelibs
- ;; load GObject first to prevent warnings, even if we don't directly need it
  (("GObject" "2.0") #:select ())
- (("Gio" "2.0") #:renamer (protect* '(application:new receive)))
- ("Gtk" "3.0")
- ("Gdk" "3.0"))
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (print-goodbye widget)
   (display "Goodbye World\n"))
 
-(define (key-press widget event)
-  (receive (ok keyval)
-      (get-keyval event)
-    (format #t "key: ~s\n" keyval)
-    #f))
+(define (print-key controller keyval keycode state)
+  (format #t "key: ~s\n" keyval)
+  ;; Not handled: the text view still gets the key.
+  #f)
 
-(define (activate app)
+(define (show-window app)
   (let ((window (application-window:new app))
-        (grid (grid:new))
+        (box (box:new 'vertical 6))
         (editor (text-view:new))
-        (button-box (button-box:new (symbol->orientation 'horizontal)))
+        (button-box (box:new 'horizontal 6))
         (button (button:new-with-label "Quit"))
         (button2 (button:new-with-label "Hello"))
-        (key-press-mask (list->event-mask '(key-press-mask))))
-    (set-vexpand editor #t)
-    (set-hexpand editor #t)
-    (add-events editor (flags->number key-press-mask))
-    (attach grid editor 0 0 1 1)
+        (keys (event-controller-key:new)))
+    (widget:set-vexpand editor #t)
+    (widget:set-hexpand editor #t)
+    (box:append box editor)
 
-    (set-layout button-box (symbol->button-box-style 'end))
-    (add button-box button2)
-    (add button-box button)
-    (attach grid button-box 0 1 1 1)
+    (widget:set-halign button-box 'end)
+    (box:append button-box button2)
+    (box:append button-box button)
+    (box:append box button-box)
 
-    (add window grid)
-    (set-title window "Window")
-    (set-default-size window 200 200)
+    (window:set-child window box)
+    (window:set-title window "Window")
+    (window:set-default-size window 200 200)
 
-    (connect editor (make <signal> #:name "key-press-event") key-press)
+    (connect keys key-pressed print-key)
+    (widget:add-controller editor keys)
     (connect button clicked print-goodbye)
-    (connect button clicked (lambda x (destroy window)))
+    (connect button clicked (lambda _ (window:destroy window)))
     (connect button2 clicked
-             (lambda x
-               (let ((buffer (get-buffer editor))
-                     (iter1 (make <GtkTextIter>))
-                     (iter2 (make <GtkTextIter>)))
-                 (get-bounds! buffer iter1 iter2)
-                 (write (get-text buffer iter1 iter2 #t))
+             (lambda _
+               (let ((buffer (text-view:get-buffer editor))
+                     (start (make <GtkTextIter>))
+                     (end (make <GtkTextIter>)))
+                 (text-buffer:get-bounds! buffer start end)
+                 (write (text-buffer:get-text buffer start end #t))
                  (newline)
-                 (set-text buffer "Hello, world" 12))))
+                 (text-buffer:set-text buffer "Hello, world" 12))))
 
-    (grab-focus editor)
-    (show-all window)))
+    (widget:grab-focus? editor)
+    (window:present window)))
 
 (define (main)
-  (let ((app (application:new "org.gtk.example" (number->application-flags 0))))
-    (connect app application:activate activate)
-    (run app (command-line))))
+  (let ((app (application:new "org.guile-gi.Editor" (number->application-flags 0))))
+    (connect app application:activate show-window)
+    (exit (application:run app (command-line)))))
 
 (main)

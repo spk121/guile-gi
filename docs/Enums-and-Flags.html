@@ -68,6 +68,11 @@ representation.
 with every other object type. Specifically, enums derive from
 <code class="code">&lt;GEnum&gt;</code> and flags derive from <code class="code">&lt;GFlags&gt;</code>.
 </p>
+<p>The objects are needed less often than this suggests: an enum argument,
+property or <code class="code">&lt;GValue&gt;</code> can be given as one of the enum&rsquo;s symbols,
+and a flags argument, property or <code class="code">&lt;GValue&gt;</code> as a symbol or a list
+of symbols (see <a class="pxref" href="Flags-and-Enums.html">Flags and Enums</a>).
+</p>
 <ul class="mini-toc">
 <li><a href="#Conversions" accesskey="1">Conversions</a></li>
 <li><a href="#Standard-Procedure-overrides" accesskey="2">Standard Procedure overrides</a></li>

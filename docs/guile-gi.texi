@@ -49,14 +49,13 @@ This manual is for Guile-GI @value{VERSION}.
 
 @display
 Guile-GI is a Guile package that hopes to provide access for
-GObject-based libraries such as GTK+, GLib, WebKitGTK+ and many more.
+GObject-based libraries such as GTK 4, GLib, WebKitGTK and many more.
 
-It supports GNU/Linux, and has been tested with Guile-2.2 and
-Guile-3.0. Guile GI is licensed under the GPL3+. This
+It supports GNU/Linux, and is tested with Guile-3.0. Guile GI is licensed under the GPL3+. This
 documentation is licensed under the FDLv1.3+.
 
 If you want to write a Guile application for GNOME or a Guile GUI
-application using GTK+, then Guile-GI (when it is finished) will be
+application using GTK, then Guile-GI (when it is finished) will be
 the way to go.
 @end display
 
@@ -89,7 +88,7 @@ being language agnostic, usable with any programming language.
 
 The application program interface (API) for GTK is large, with dozens of
 classes and hundreds of functions.  It consist of several sub-projects:
-GTK+, GDK, Pango, GLib and many others.  These APIs change from version
+GTK, GDK, GSK, Pango, GLib and many others.  These APIs change from version
 to version.  Creating a binding by hand -- wrapping each type and
 function for use with Guile and then keeping it up do date -- would be a
 laborious task.  Knowing this, GTK provides a way to query information
@@ -105,7 +104,7 @@ three application program interfaces.
 @item
 The GLib Dynamic Type System
 @item
-GObject - the fundamental base class for all object types in GTK+
+GObject - the fundamental base class for all object types in GTK
 @item
 GIRepository - the GObject introspection repository manager
 @end enumerate
@@ -166,7 +165,7 @@ is a subclass of @code{G_TYPE_BOXED}.
 And, most importantly for GTK, there are types that descend from
 @code{G_TYPE_OBJECT}. As we'll discuss in the next section, GObject is
 the fundamental type providing the common attributes and methods for all
-object types in GTK+, Pango, and other libraries based on GObject.
+object types in GTK, Pango, and other libraries based on GObject.
 
 @node The GObject Class
 @subsection The GObject Class
@@ -296,7 +295,7 @@ The easiest way of doing so is @code{use-typelibs}, as shown below.
 
 @example
 (use-modules (gi))
-(use-typelibs ("GLib" "2.0") ("Gtk" "3.0"))
+(use-typelibs ("GLib" "2.0") ("Gtk" "4.0"))
 @end example
 
 @code{use-typelibs} works quite similar to @code{use-modules} and is in
@@ -308,7 +307,7 @@ second being the version.
 Semantically, however, the difference to @code{use-modules} is bigger.
 Internally, Guile-GI creates modules for the typelibs as needed -- in
 this example these modules would be @code{(%gi GLib-2.0)} and @code{(%gi
-Gtk-3.0)} -- and loads the entire typelib into them.
+Gtk-4.0)} -- and loads the entire typelib into them.
 
 What a library has deprecated is left out, unless the typelib is
 followed by @code{#:deprecated? #t}.  GTK 4, for example, deprecates
@@ -368,7 +367,7 @@ As a convenience @code{(gi repository)} also contains @code{typelib->module}.
 This procedure loads a typelib into the current module and also adds all
 functionality loaded in the process to the public inferface.
 @example
-@include gtk-3.scm
+@include gtk-4.scm
 
 ;; additional code you might want to add and export
 @end example
@@ -474,8 +473,8 @@ Enums are similar, except not accessed as lists.
 @end example
 
 A function's enum argument can also be given as one of the enum's
-symbols, and a flags argument as a symbol or a list of symbols, as for
-properties.  The explicit forms above work too.
+symbols, and a flags argument as a symbol or a list of symbols, as can
+a property or a @code{<GValue>}.  The explicit forms above work too.
 @example
 (box:new 'vertical 0)
 (application:new "org.example.App" '(handles-open non-unique))
@@ -627,6 +626,7 @@ but, the conversion from Scheme to native types has some mismatch.
 
 @menu
 * Function Parameters Arity and Return Values::
+* Callbacks::
 * Booleans::
 * Characters::
 * Numbers::
@@ -723,6 +723,81 @@ A Scheme error raised by a callback that can fail becomes its
 @code{GError}, and otherwise the domain @code{guile-gi-scheme-error}
 with code 0.
 
+@node Callbacks
+@subsection Callbacks
+@cindex callbacks
+
+Where a native function takes a callback, such as the draw function of
+@code{drawing-area:set-draw-func} or the comparison of
+@code{list-store:sort}, a Scheme procedure is passed.  The rules of the
+previous section apply to the procedure the other way round: native
+code calls it with the callback's @emph{in} and @emph{in/out}
+arguments, and returns the callback's return value, if it isn't
+@code{void}, followed by its @emph{in/out} and @emph{out} arguments, as
+multiple values if there are several.
+
+@itemize @bullet
+@item
+Arguments are converted as values returned by native functions are: an
+array with a separate length is one array argument of that length.  The
+callback's user data is not an argument, as it isn't one of the
+function the callback is passed to.  So a @code{GtkDrawingAreaDrawFunc}
+is called with the area, the cairo context, the width and the height.
+
+@item
+An output struct that the caller allocates, such as the
+@code{GtkTreeIter} that a tree model fills in, is not returned: it is
+an argument, which the procedure fills in.  What the procedure does to
+the fields of a struct argument is seen by the caller.
+
+@item
+A boolean result may be any value: every value but @code{#f} is true,
+except the unspecified value, which is false.  A procedure whose only
+results are its outputs may return @code{#f} for its one output, to
+leave it unset.
+
+@item
+A value the procedure returns that native code only borrows (with
+transfer none), such as a string or an array, is kept until the
+callback's next call in the same thread.  One that native code takes
+over (with transfer full) is given to it: an object gets a reference of
+its own, and a boxed value is copied.
+
+@item
+The procedure, and the native closure made for it, are kept as long as
+native code may call it, as the callback's scope says: until the call
+that it was passed to returns (call), until its one call (async), until
+native code calls its destroy notify (notified), or for good (forever).
+@end itemize
+
+@cindex errors in callbacks
+An error that a callback raises does not unwind through the native code
+that called it.  That code gets a zero result and carries on, the error
+is reported on the current error port with a backtrace, and it is
+raised again when the call into native code returns.  An error raised
+in a handler that @code{application:run} calls, for example, is raised
+when the application has finished.  The same error raised again and
+again is reported once, with a count.  If the callback can fail with a
+@code{GError}, the error becomes that @code{GError} instead
+(@pxref{Function Parameters Arity and Return Values}).
+
+Signal handlers (@pxref{GObject Signals}), virtual function overrides
+(@pxref{Custom GObjects}) and signal accumulators follow the same rules.
+
+@findex procedure->closure
+@deffn Procedure procedure->closure procedure [inout-mask]
+Returns a @code{<GClosure>} that calls @var{procedure}, for the
+arguments and properties that take a @code{GClosure}, such as what a
+@code{GtkBuilderScope}'s @code{create-closure} returns.
+@var{inout-mask}, a bitvector, says which of the closure's arguments
+are @emph{in/out}: @var{procedure} returns a new value for each of them
+after its return value.
+@end deffn
+
+A native function pointer that Scheme receives, such as the callback
+that a virtual function override is passed, is a procedure, which calls
+it with Scheme arguments.  It is freed once it is collected.
+
 @node Booleans
 @subsection Booleans
 
@@ -809,7 +884,7 @@ it points to:
 
 @example
 (list-store:sort store
-                 (lambda (a b data)
+                 (lambda (a b)
                    (let ((a (action:get-name (pointer->object a)))
                          (b (action:get-name (pointer->object b))))
                      (cond ((string<? a b) -1) ((string=? a b) 0) (else 1)))))
@@ -843,10 +918,11 @@ When a native array of @code{gunichar} values is expected, a Guile
 string can be used.
 
 When a native array of strings is expected, a Guile list or vector of
-strings can be used.
+strings can be used.  An array of booleans can be a list of booleans.
 
-For native arrays of GObject objects, structs, unions, flags, enums, and
-GTypes, a @emph{list} is used instead of a bytevector.
+For native arrays of GObject objects, interfaces, structs, unions,
+variants, param specs, flags, enums and GTypes, a vector or a list is
+used instead of a bytevector, and such arrays are returned as vectors.
 
 If the native procedure expects a zero-terminated array, Guile-GI will
 provide that automatically.  There is no need to add you own zero.
@@ -1306,7 +1382,8 @@ which fills it in.  Likewise, what @var{procedure} does to the fields of
 a struct argument, such as the iter that @code{iter-next} advances, is
 seen by the caller.  If the virtual
 function can fail with a @code{GError}, a Scheme error raised by
-@var{procedure} becomes that error.  GObject's @code{finalize},
+@var{procedure} becomes that error.  Otherwise its arguments, results
+and errors are handled as a callback's (@pxref{Callbacks}).  GObject's @code{finalize},
 @code{constructor}, @code{set_property} and @code{get_property} can't be
 overridden.
 
@@ -2011,6 +2088,62 @@ except that a @code{v} is unpacked to its value, and @code{ay} is a
 bytevector.
 @end deffn
 
+@c ----------------------------------------------------------------
+@subsection GValues
+@cindex GValue
+
+A @code{<GValue>} holds a value of any GType.  Functions that take or
+return a @code{GValue}, such as @code{tree-model:get-value!}, use one,
+and it is how property values and the arguments of signals and
+closures are converted.  A @code{<GValue>} is a procedure with a
+setter: @code{(value)} returns its contents, @code{(set! (value type
+contents))} gives it a type and contents, and @code{(set! (value)
+contents)} changes the contents of a value that has a type.
+
+@example
+(define value (make <GValue>))
+(set! (value G_TYPE_INT) 42)
+(value)                                 ; @result{} 42
+((transform value G_TYPE_STRING))       ; @result{} "42"
+@end example
+
+@deffn Method transform (value <GValue>) gtype
+Returns a new @code{<GValue>} of type @var{gtype} holding the contents
+of @var{value} transformed by GLib, as @code{g_value_transform} does,
+or raises an error if GLib can't transform between the two types.
+@end deffn
+
+The contents are converted by the value's type:
+
+@itemize @bullet
+@item
+Booleans and numbers are as for arguments; floats accept
+@code{+inf.0}, @code{-inf.0} and @code{+nan.0}.  A @code{gchar} or
+@code{guchar} also accepts a character, and is read back as an integer.
+@item
+A string and a @code{GString} are Guile strings.  A NULL
+string is @code{#f}.  A string array (@code{G_TYPE_STRV}) is set from a
+list or a vector of strings and read back as a vector.
+@item
+An enum is set from a symbol, a number or an enum object, and flags
+from a symbol, a list of symbols, a number or a flags object.  Both are read back
+as enum and flags objects.
+@item
+A GType is an integer or a class.
+@item
+An object, an interface, a boxed value, a variant, a param spec and a
+fundamental instance such as @code{GtkExpression} are their Scheme
+objects, including values of an abstract type such as
+@code{GtkWidget}.  NULL is @code{#f}.
+@item
+A @code{GValue} holding a @code{GValue}, as @code{GtkDropTarget}'s
+@code{value} property does, holds a copy of the @code{<GValue>} it is
+set to, or is set to @code{#f}.  An empty one is read as @code{#f}.
+@end itemize
+
+A value that doesn't fit the type raises @code{wrong-type-arg} or
+@code{out-of-range}.
+
 @node Enums and Flags
 @section Enums and Flags
 While GObject is an OOP framework and as such mainly focuses on objects,
@@ -2035,6 +2168,11 @@ representation.
 In Guile-GI, we bind enumerations and flags to GOOPS objects as we do
 with every other object type. Specifically, enums derive from
 @code{<GEnum>} and flags derive from @code{<GFlags>}.
+
+The objects are needed less often than this suggests: an enum argument,
+property or @code{<GValue>} can be given as one of the enum's symbols,
+and a flags argument, property or @code{<GValue>} as a symbol or a list
+of symbols (@pxref{Flags and Enums}).
 
 @subsection Conversions
 @deffn Procedure number->enum (class <class>) (number <number>)
@@ -2270,7 +2408,7 @@ GObject procedures which match R6RS syntax or R5RS procedures.
 @lisp
 (use-modules (gi)
              (gi util))
-(use-typelibs (("Gtk" "3.0")
+(use-typelibs (("Gtk" "4.0")
                #:renamer (protect*
                            (append %rnrs-syntax %safe-r5rs)
                            'gtk::)))

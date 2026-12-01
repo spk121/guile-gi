@@ -34,13 +34,13 @@
   ;; It unwound through g_list_store_sort, which lost 49 of the items.
   '(misc-error 50)
   (let ((store (make-store 50)))
-    (list (error-key (list-store:sort store (lambda (a b data) (error "comparison failed"))))
+    (list (error-key (list-store:sort store (lambda (a b) (error "comparison failed"))))
           (length (names store)))))
 
 (test-equal "C finishes what the callback was called for"
   (map number->string (iota 20))
   (let ((store (make-store 20)))
-    (error-key (list-store:sort store (lambda (a b data) (error "comparison failed"))))
+    (error-key (list-store:sort store (lambda (a b) (error "comparison failed"))))
     (sort (names store) (lambda (a b) (< (string->number a) (string->number b))))))
 
 (define <FailingModel>
@@ -60,7 +60,7 @@
   '(misc-error 1)
   (let* ((calls 0)
          (context (main-context:default)))
-    (idle-add 0 (lambda (data) (set! calls (1+ calls)) (error "idle failed")))
+    (idle-add 0 (lambda () (set! calls (1+ calls)) (error "idle failed")))
     (list (error-key (main-context:iteration? context #f))
           ;; The source was removed, as for a callback that returned #f:
           ;; it doesn't run again.
@@ -134,7 +134,7 @@
          (report
           (with-error-to-string
            (lambda ()
-             (error-key (list-store:sort store (lambda (a b data) (error "comparison failed"))))))))
+             (error-key (list-store:sort store (lambda (a b) (error "comparison failed"))))))))
     (list (count-matches report "guile-gi: error in")
           (and (string-contains report "more times") #t))))
 

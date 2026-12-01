@@ -49,7 +49,7 @@ const char presence_strings[GIG_ARG_PRESENCE_COUNT][9] = {
 static GigArgMap *arg_map_allocate(size_t n);
 static void arg_map_apply_function_info(GigArgMap *amap, GIFunctionInfo *func_info);
 static void arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info,
-                                                bool hide_data);
+                                                bool hide_data, bool data_supplied);
 static void arg_map_compute_c_invoke_positions(GigArgMap *amap);
 static void arg_map_compute_s_call_positions(GigArgMap *amap);
 static void arg_map_entry_init(GigArgMapEntry *map);
@@ -61,7 +61,8 @@ arg_map_entry_init(GigArgMapEntry *entry)
     entry->name = xstrdup("(uninitialized)");
 }
 
-static GigArgMap *amap_new(const char *name, GICallableInfo *function_info, bool from_scheme);
+static GigArgMap *amap_new(const char *name, GICallableInfo *function_info, bool from_scheme,
+                           bool data_supplied);
 static void arg_map_pass_structs_by_reference(GigArgMap *amap, GICallableInfo *info);
 
 // Gather information on how to map Scheme arguments to C arguments,
@@ -71,19 +72,22 @@ static void arg_map_pass_structs_by_reference(GigArgMap *amap, GICallableInfo *i
 GigArgMap *
 gig_amap_new(const char *name, GICallableInfo *function_info)
 {
-    return amap_new(name, function_info, true);
+    return amap_new(name, function_info, true, false);
 }
 
-// For a Scheme procedure that C calls, which gets every argument: it
-// needs the user data of a C callback it is given, to call it.
+// For a Scheme procedure that C calls, which gets every argument but
+// its own user data: it needs the user data of a C callback it is
+// given, to call it.  DATA_SUPPLIED says that guile-gi supplied the
+// user data that C passes back to the procedure, which then needn't
+// be marked as such.
 GigArgMap *
-gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info)
+gig_amap_new_for_procedure(const char *name, GICallableInfo *function_info, bool data_supplied)
 {
-    return amap_new(name, function_info, false);
+    return amap_new(name, function_info, false, data_supplied);
 }
 
 static GigArgMap *
-amap_new(const char *name, GICallableInfo *function_info, bool from_scheme)
+amap_new(const char *name, GICallableInfo *function_info, bool from_scheme, bool data_supplied)
 {
     GigArgMap *amap;
     size_t n;
@@ -99,7 +103,7 @@ amap_new(const char *name, GICallableInfo *function_info, bool from_scheme)
     }
     if (from_scheme)
         arg_map_pass_structs_by_reference(amap, function_info);
-    arg_map_determine_argument_presence(amap, function_info, from_scheme);
+    arg_map_determine_argument_presence(amap, function_info, from_scheme, data_supplied);
     arg_map_compute_c_invoke_positions(amap);
     arg_map_compute_s_call_positions(amap);
     gig_amap_dump(name, amap);
@@ -230,8 +234,36 @@ arg_map_hide_callback_data(GigArgMap *amap)
     }
 }
 
+// The user data that C passes back to a callback isn't an argument of
+// the Scheme procedure that implements it, as it isn't an argument of
+// the function that takes the callback.  The typelib usually marks it
+// as its own closure.  Where it doesn't, as for GAsyncReadyCallback,
+// it is the last argument, an untyped pointer, if guile-gi supplied
+// it, DATA_SUPPLIED.
 static void
-arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info, bool hide_data)
+arg_map_hide_own_user_data(GigArgMap *amap, GICallableInfo *info, bool data_supplied)
+{
+    if (g_base_info_get_type(info) != GI_INFO_TYPE_CALLBACK || amap->len == 0)
+        return;
+    GigArgMapEntry *data = NULL;
+    for (int i = 0; i < amap->len; i++)
+        if (amap->pdata[i].meta.closure == i)
+            data = &amap->pdata[i];
+    if (data == NULL && data_supplied) {
+        GigArgMapEntry *last = &amap->pdata[amap->len - 1];
+        if (last->meta.gtype == G_TYPE_POINTER && last->meta.pointer_type == GIG_DATA_VOID
+            && last->meta.is_ptr)
+            data = last;
+    }
+    if (data != NULL && data->meta.is_in && !data->meta.is_out) {
+        data->tuple = GIG_ARG_TUPLE_CALLBACK_DATA;
+        data->presence = GIG_ARG_PRESENCE_IMPLICIT;
+    }
+}
+
+static void
+arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info, bool hide_data,
+                                    bool data_supplied)
 {
     GigArgMapEntry *entry;
     bool opt_flag = true;
@@ -243,6 +275,8 @@ arg_map_determine_argument_presence(GigArgMap *amap, GIFunctionInfo *info, bool 
         amap->pdata[i].tuple = GIG_ARG_TUPLE_SINGLETON;
     if (hide_data)
         arg_map_hide_callback_data(amap);
+    else
+        arg_map_hide_own_user_data(amap, info, data_supplied);
 
     // may-be-null parameters at the end of the C call can be made
     // optional parameters in the gsubr call.

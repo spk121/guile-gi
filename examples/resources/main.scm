@@ -1,70 +1,37 @@
-(use-modules (ice-9 rdelim)
-             (ice-9 ftw)
-             (gi)
-             (gi repository))
+;;; As examples/builder, but the UI description is compiled into a
+;;; GResource bundle, test.gresource, which is registered and read from.
+;;; The build makes test.gresource from test.gresource.xml.
 
-(eval-when (compile load eval)
-  (require "Gio" "2.0")
-  (require "Gtk" "3.0")
+(use-modules (gi) (gi util))
 
-  (load-by-name "Gio" "Resource")
-  (load-by-name "Gio" "resources_register")
-
-  (map (lambda (n) (load-by-name "Gtk" n))
-       '("Builder" "Widget" "Button"))
-
-  ;; avoid name conflicts and confusion by loading functions in another module
-  (save-module-excursion
-   (lambda ()
-     (let ((previous-module (set-current-module (make-module))))
-       (load-by-name "Gtk" "init")
-       (load-by-name "Gtk" "main")
-       (load-by-name "Gtk" "main_quit")
-       (module-for-each (lambda (sym var)
-                          (module-define! previous-module
-                                          (symbol-append 'gtk:: sym)
-                                          (variable-ref var)))
-                        (current-module))))))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (print-hello button)
   (display "Hello World")
   (newline))
 
-(define find-resource
-  (compose resource:load
-           (lambda (filename)
-             (let ((location
-                    (ftw (getcwd)
-                         (lambda (pathname statinfo flag)
-                           (if (string-suffix? filename pathname)
-                               pathname
-                               #t)))))
-               (unless (string? location)
-                 (error "Can't find file:" filename))
-               location))
-           (lambda (resource)
-             (string-append resource ".gresource"))))
+(define (this-directory)
+  (dirname (or (current-filename) (car (command-line)))))
+
+(define (show-window app)
+  (let* ((builder (builder:new-from-resource "/test/builder.ui"))
+         (window (builder:get-object builder "window")))
+    (window:set-application window app)
+    (connect (builder:get-object builder "button1") clicked print-hello)
+    (connect (builder:get-object builder "button2") clicked print-hello)
+    (connect (builder:get-object builder "quit") clicked
+             (lambda (button) (window:destroy window)))
+    (window:present window)))
 
 (define (main)
-  (gtk::init!)
-
-  (resources-register (find-resource "test"))
-
-  (let* ((builder (builder:new-from-resource "/test/builder.ui"))
-         (window (get-object builder "window"))
-         (button1 (get-object builder "button1"))
-         (button2 (get-object builder "button2"))
-         (button3 (get-object builder "quit")))
-    (connect window destroy
-             (lambda (object)
-               (gtk::main-quit)))
-    (connect button1 clicked print-hello)
-    (connect button2 clicked print-hello)
-    (connect button3 clicked
-             (lambda (button)
-               (gtk::main-quit))))
-
-  (gtk::main)
-  *unspecified*)
+  (resources-register (resource:load (string-append (this-directory)
+                                                    "/test.gresource")))
+  (let ((app (application:new "org.guile-gi.Resources" (number->application-flags 0))))
+    (connect app application:activate show-window)
+    (exit (application:run app (command-line)))))
 
 (main)

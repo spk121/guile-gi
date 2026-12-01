@@ -49,7 +49,7 @@ Next: <a href="Abstract.html" accesskey="n" rel="next">Abstract</a> &nbsp; [<a h
 <hr>
 <h1 class="top" id="Guile_002dGI"><span>Guile-GI<a class="copiable-link" href="#Guile_002dGI"> &para;</a></span></h1>
 
-<p>This manual is for Guile-GI 0.4.0.
+<p>This manual is for Guile-GI 0.5.0.
 </p>
 
 <div class="element-contents" id="SEC_Contents">
@@ -89,15 +89,16 @@ Next: <a href="Abstract.html" accesskey="n" rel="next">Abstract</a> &nbsp; [<a h
     <li><a id="toc-Argument-Conversion-1" href="Argument-Conversion.html">2.4 Argument Conversion</a>
     <ul class="toc-numbered-mark">
       <li><a id="toc-Function-Parameters_002c-Arity_002c-and-Return-Values" href="Function-Parameters-Arity-and-Return-Values.html">2.4.1 Function Parameters, Arity, and Return Values</a></li>
-      <li><a id="toc-Booleans-1" href="Booleans.html">2.4.2 Booleans</a></li>
-      <li><a id="toc-Characters-1" href="Characters.html">2.4.3 Characters</a></li>
-      <li><a id="toc-Numbers-1" href="Numbers.html">2.4.4 Numbers</a></li>
-      <li><a id="toc-Strings-1" href="Strings.html">2.4.5 Strings</a></li>
-      <li><a id="toc-Structs_002c-Unions_002c-and-Objects" href="Structs-Unions-and-Objects.html">2.4.6 Structs, Unions, and Objects</a></li>
-      <li><a id="toc-Native-Pointers-1" href="Native-Pointers.html">2.4.7 Native Pointers</a></li>
-      <li><a id="toc-Arrays-1" href="Arrays.html">2.4.8 Arrays</a></li>
-      <li><a id="toc-Null-Pointers-and-Optional-Arguments-1" href="Null-Pointers-and-Optional-Arguments.html">2.4.9 Null Pointers and Optional Arguments</a></li>
-      <li><a id="toc-Hash-Tables-and-GHashTable-Types-1" href="Hash-Tables-and-GHashTable-Types.html">2.4.10 Hash Tables and GHashTable Types</a></li>
+      <li><a id="toc-Callbacks-1" href="Callbacks.html">2.4.2 Callbacks</a></li>
+      <li><a id="toc-Booleans-1" href="Booleans.html">2.4.3 Booleans</a></li>
+      <li><a id="toc-Characters-1" href="Characters.html">2.4.4 Characters</a></li>
+      <li><a id="toc-Numbers-1" href="Numbers.html">2.4.5 Numbers</a></li>
+      <li><a id="toc-Strings-1" href="Strings.html">2.4.6 Strings</a></li>
+      <li><a id="toc-Structs_002c-Unions_002c-and-Objects" href="Structs-Unions-and-Objects.html">2.4.7 Structs, Unions, and Objects</a></li>
+      <li><a id="toc-Native-Pointers-1" href="Native-Pointers.html">2.4.8 Native Pointers</a></li>
+      <li><a id="toc-Arrays-1" href="Arrays.html">2.4.9 Arrays</a></li>
+      <li><a id="toc-Null-Pointers-and-Optional-Arguments-1" href="Null-Pointers-and-Optional-Arguments.html">2.4.10 Null Pointers and Optional Arguments</a></li>
+      <li><a id="toc-Hash-Tables-and-GHashTable-Types-1" href="Hash-Tables-and-GHashTable-Types.html">2.4.11 Hash Tables and GHashTable Types</a></li>
     </ul></li>
     <li><a id="toc-Working-with-GObjects-1" href="Working-with-GObjects.html">2.5 Working with GObjects</a>
     <ul class="toc-numbered-mark">
@@ -132,7 +133,11 @@ Next: <a href="Abstract.html" accesskey="n" rel="next">Abstract</a> &nbsp; [<a h
   <ul class="toc-numbered-mark">
     <li><a id="toc-Typelib-Introspection-1" href="Typelib-Introspection.html">3.1 Typelib Introspection</a></li>
     <li><a id="toc-Typelib-Documentation-1" href="Typelib-Documentation.html">3.2 Typelib Documentation</a></li>
-    <li><a id="toc-GType-Constants-and-Operations-1" href="GType-Constants-and-Operations.html">3.3 GType Constants and Operations</a></li>
+    <li><a id="toc-GType-Constants-and-Operations-1" href="GType-Constants-and-Operations.html">3.3 GType Constants and Operations</a>
+    <ul class="toc-numbered-mark">
+      <li><a id="toc-GVariants" href="GType-Constants-and-Operations.html#GVariants">3.3.1 GVariants</a></li>
+      <li><a id="toc-GValues" href="GType-Constants-and-Operations.html#GValues">3.3.2 GValues</a></li>
+    </ul></li>
     <li><a id="toc-Enums-and-Flags-1" href="Enums-and-Flags.html">3.4 Enums and Flags</a>
     <ul class="toc-numbered-mark">
       <li><a id="toc-Conversions" href="Enums-and-Flags.html#Conversions">3.4.1 Conversions</a></li>
@@ -143,6 +148,8 @@ Next: <a href="Abstract.html" accesskey="n" rel="next">Abstract</a> &nbsp; [<a h
     <ul class="toc-numbered-mark">
       <li><a id="toc-Utilities-for-Guile-Modules" href="Utilities.html#Utilities-for-Guile-Modules">3.5.1 Utilities for Guile Modules</a></li>
       <li><a id="toc-Utilities-for-Vectors" href="Utilities.html#Utilities-for-Vectors">3.5.2 Utilities for Vectors</a></li>
+      <li><a id="toc-Actions" href="Utilities.html#Actions">3.5.3 Actions</a></li>
+      <li><a id="toc-GTK-Helpers" href="Utilities.html#GTK-Helpers">3.5.4 GTK Helpers</a></li>
     </ul></li>
     <li><a id="toc-Compatibility-1" href="Compatibility.html">3.6 Compatibility</a></li>
     <li><a id="toc-More-Stuff-1" href="More-Stuff.html">3.7 More Stuff</a>

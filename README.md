@@ -12,8 +12,8 @@ binding for GNU Guile is [GNU G-Golf](https://www.gnu.org/software/g-golf).
 For serious work, use that one, which is actually maintained.**
 
 GNU Guile is an implementation of Scheme, which is a Lisp-like language.
-This library allows Guile to use GObject-based libraries -- such as GTK+3,
-GLib, and WebKit2 -- by generating a Scheme API from the GObject Introspection
+This library allows Guile to use GObject-based libraries -- such as GTK 4,
+GLib, and WebKitGTK -- by generating a Scheme API from the GObject Introspection
 information provided by those libraries.
 
 This is beta code.  It is only partially documented.  The API is
@@ -38,8 +38,9 @@ On Debian-based systems, this translates to
 
     build-essential libgirepository1.0-dev guile-3.0-dev
 
-It is also possible to build Guile-GI for Guile 2.2, in which
-`guile-3.0-dev` is to be replaced by `guile-2.2-dev`.
+Guile 3.0 is the version that is tested.  `configure` also accepts
+Guile 2.2, in which case `guile-3.0-dev` is to be replaced by
+`guile-2.2-dev`, but that build is no longer tested.
 
 When building from a git clone rather than a release tarball, the
 GNU autotools and Texinfo are required as well, in order to run
@@ -56,7 +57,13 @@ Users of GNU Guix can set up development environments through the provided `guix
 To run one of the examples or your own code with Guile-GI built directly from source,
 use `tools/uninstalled-env`.  For example
 
-    $ tools/uninstalled-env tools/run-guile examples/browser.scm
+    $ tools/uninstalled-env tools/run-guile examples/template/main.scm
+
+The examples are installed with the documentation, in
+`$(datadir)/doc/guile-gi`.  `examples/template` is a GTK 4
+application whose window is defined by a GtkBuilder template, and
+`examples/tree-model.scm` implements a GtkTreeModel in Scheme.  The
+examples use GTK 4, and `examples/browser.scm` uses WebKitGTK 6.0.
 
 ## Testing
 
@@ -65,8 +72,9 @@ Some tests further rely on the GObject Introspection files of certain libraries.
 To run the full suite, you need
 - GLib, GObject, Gio
 - Marshall, Everything (should come with gobject-instrospection)
-- Gtk
-- Grl (grilo)
+- Gtk 4, for the GTK tests, most of which also need a display
+  (`xvfb-run` will do)
+- Grl (grilo), optionally
 
 Users of GNU Guix will have to pass the `--with-gir-hacks` option to `./configure`;
 it will cause Guile-GI to build typelibs for the versions of its dependencies, that are

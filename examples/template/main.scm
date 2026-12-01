@@ -18,21 +18,18 @@
 ;;;
 ;;;   tools/uninstalled-env guile examples/template/main.scm
 
-(use-modules (gi) (gi repository) (gi util)
+(use-modules (gi) (gi util)
              (ice-9 binary-ports)
              (ice-9 format)
              (oop goops))
 
-(eval-when (compile load eval)
-  (use-typelibs (("GLib" "2.0") #:select (bytes:new))
-                (("GObject" "2.0") #:renamer (protect register-type)))
-  (require "Gio" "2.0")
-  (require "Gtk" "4.0")
-  ;; Before GtkApplication, whose application:new replaces GApplication's.
-  (load-by-name "Gio" "Application")
-  (for-each (lambda (name) (load-by-name "Gtk" name))
-            '("Application" "ApplicationWindow" "Window" "Widget" "WidgetClass"
-              "BuilderScope" "BuilderClosureFlags" "Editable" "Entry" "Label")))
+;; GLib's GBytes, for the template; GObject's register-type would hide
+;; guile-gi's; and GTK and Gio each have an application:new, of which
+;; Gio's becomes %application:new.
+(use-typelibs (("GLib" "2.0") #:select (bytes:new))
+              (("GObject" "2.0") #:renamer (protect 'register-type))
+              (("Gio" "2.0") #:renamer (protect* '(application:new)))
+              ("Gtk" "4.0"))
 
 (define (this-directory)
   (dirname (or (current-filename) (car (command-line)))))
@@ -122,7 +119,7 @@
 (define (main)
   (let ((app (application:new "org.guile-gi.TemplateExample"
                               (number->application-flags 0))))
-    (connect app activate
+    (connect app application:activate
              (lambda (app) (window:present (make-greeter-window app))))
     (exit (application:run app (command-line)))))
 

@@ -365,17 +365,23 @@
 (define (connect-and-disconnect n)
   (let ((object (make <GObject>))
         (notify-signal (make-signal #:name "notify"))
-        (start (get-internal-real-time)))
+        ;; CPU time, which other processes running at once don't add to.
+        (start (get-internal-run-time)))
     (for-each (lambda (id) (signal-handler-disconnect object id))
               (map (lambda (i) (connect object notify-signal (lambda (self pspec) i)))
                    (iota n)))
-    (- (get-internal-real-time) start)))
+    (- (get-internal-run-time) start)))
+
+;; The best of three runs: the others may have been slowed by a
+;; collection.
+(define (best-time n)
+  (apply min (map (lambda _ (connect-and-disconnect n)) (iota 3))))
 
 (test-assert "connecting and disconnecting handlers takes linear time"
   (begin
     (connect-and-disconnect 2000)
-    (let ((small (max 1 (connect-and-disconnect 2000)))
-          (large (connect-and-disconnect 16000)))
+    (let ((small (max 1 (best-time 2000)))
+          (large (best-time 16000)))
       (< (/ large small) 12))))
 
 (test-end "signals")

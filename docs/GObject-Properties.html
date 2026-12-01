@@ -30,6 +30,7 @@ Free Documentation License". -->
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 span:hover a.copiable-link {visibility: visible}
+strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="document-1.0.1.css">
@@ -70,6 +71,27 @@ of a different type. Other than that, they behave no different from
 <code class="code">&lt;GParam&gt;</code>s &ndash; in fact, they work by constructing a <code class="code">&lt;GParam&gt;</code>
 and using their getters and setters.
 </p>
+<dl class="first-deffn">
+<dt class="deffn" id="index-set_002dproperties_0021"><span class="category-def">Procedure: </span><span><strong class="def-name">set-properties!</strong> <var class="def-var-arguments">object #:name value ...</var><a class="copiable-link" href="#index-set_002dproperties_0021"> &para;</a></span></dt>
+<dd><p>Sets several properties of <var class="var">object</var> at once, as <code class="code">g_object_set</code>
+does: <code class="code">(set-properties! label #:label &quot;Hi&quot; #:selectable #t)</code>.
+Every value is checked first, so an error sets none of them, and the
+<code class="code">notify</code> signals are emitted once they are all set.
+</p></dd></dl>
+
+<p>Getting a property that isn&rsquo;t readable, or setting one that isn&rsquo;t
+writable, is an error, and so is setting a construct-only property
+after the object is made: those can only be given to <code class="code">make</code>, as
+keyword arguments such as <code class="code">#:name</code>.  Setting a property, with
+<code class="code">set!</code> or <code class="code">make</code>, to a value its parameter specification
+doesn&rsquo;t allow, such as an integer outside its range, is an error too,
+and leaves the property as it was.  A unichar property is a character.
+</p>
+</div>
+<hr>
+<div class="nav-panel">
+<p>
+Next: <a href="Custom-GObjects.html">Defining new GObject classes</a>, Previous: <a href="GObject-Signals.html">GObject Signals</a>, Up: <a href="Working-with-GObjects.html">Working with GObjects</a> &nbsp; [<a href="index.html#SEC_Contents" title="Table of contents" rel="contents">Contents</a>][<a href="The-Index.html" title="Index" rel="index">Index</a>]</p>
 </div>
 
 

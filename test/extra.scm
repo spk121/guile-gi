@@ -461,18 +461,17 @@
       (list result (is-registered-callback? proc)))))
 
 (test-equal "a callback with notified scope is freed by its destroy notify"
-  '(#t 10 #f #f)
-  (let* ((data 'unset)
-         (proc (lambda (x d) (set! data d) (* 5 x))))
+  '(#t 10 #f)
+  (let ((proc (lambda (x) (* 5 x))))
     (store-notified-callback proc)
     (let* ((before (is-registered-callback? proc))
            (result (run-notified-callback 2)))
       (release-notified-callback)
-      (list before result data (is-registered-callback? proc)))))
+      (list before result (is-registered-callback? proc)))))
 
 (test-equal "a callback with notified scope and no user data arguments"
   '(4 #f)
-  (let ((proc (lambda (x d) x)))
+  (let ((proc (lambda (x) x)))
     (store-notified-callback proc)
     (let ((result (run-notified-callback 4)))
       (release-notified-callback)
@@ -480,12 +479,12 @@
 
 (test-error "a callback's user data and destroy notify aren't arguments"
   #t
-  (store-notified-callback (lambda (x d) x) #f #f))
+  (store-notified-callback (lambda (x) x) #f #f))
 
 (test-equal "callbacks that share a destroy notify that may not be NULL"
   '(#t #t 3 4 #f #f)
-  (let ((first (lambda (x d) (+ x 1)))
-        (second (lambda (x d) (+ x 2))))
+  (let ((first (lambda (x) (+ x 1)))
+        (second (lambda (x) (+ x 2))))
     (store-two-notified-callbacks first second)
     (let* ((registered (list (is-registered-callback? first) (is-registered-callback? second)))
            (results (call-with-values (lambda () (run-two-notified-callbacks 2)) list)))

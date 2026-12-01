@@ -583,7 +583,10 @@ scm_to_c_pointer(S2C_ARG_DECL)
             // freed when C calls it, whatever its annotated scope.
             if (must_free != NULL && meta->destroy >= 0)
                 scope = GI_SCOPE_TYPE_NOTIFIED;
-            arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object, scope);
+            // The function's user data for it, which guile-gi
+            // supplies, is passed back to it.
+            arg->v_pointer = gig_callback_to_c(subr, meta->callable_info, object, scope,
+                                               meta->closure >= 0);
             if (scope == GI_SCOPE_TYPE_CALL)
                 scm_dynwind_unwind_handler(gig_callback_release, arg->v_pointer,
                                            SCM_F_WIND_EXPLICITLY);

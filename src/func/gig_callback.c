@@ -48,6 +48,8 @@ struct _GigCallback
     // When C is done with it.  A callback with forever scope is
     // never freed.
     GIScopeType scope;
+    // Whether guile-gi supplied the user data that C passes back.
+    bool data_supplied;
     // Invocations in progress.
     gint active;
     // The user data that guile-gi gave C with this callback, which
@@ -812,7 +814,8 @@ c_callback_binding(ffi_cif *cif, void *ret, void **ffi_args, void *user_data)
 // This procedure uses CALLBACK_INFO to create a dynamic FFI C closure
 // to use as an entry point to the scheme procedure S_FUNC.
 static GigCallback *
-gig_callback_new(const char *name, GICallbackInfo *callback_info, SCM s_func)
+gig_callback_new(const char *name, GICallbackInfo *callback_info, SCM s_func,
+                 bool data_supplied)
 {
     assert(scm_is_procedure(s_func));
 
@@ -838,7 +841,8 @@ gig_callback_new(const char *name, GICallbackInfo *callback_info, SCM s_func)
 
     gcb->s_func = s_func;
     gcb->callback_info = g_base_info_ref(callback_info);
-    gcb->amap = gig_amap_new_for_procedure(gcb->name, gcb->callback_info);
+    gcb->data_supplied = data_supplied;
+    gcb->amap = gig_amap_new_for_procedure(gcb->name, gcb->callback_info, data_supplied);
     if (gcb->amap == NULL)
         gig_error("%s: callback type %s cannot be represented", name,
                   g_base_info_get_name(callback_info));
@@ -1058,7 +1062,8 @@ gig_callback_take_destroy_notify(void **callback_ptrs, size_t n, void **user_dat
 }
 
 void *
-gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScopeType scope)
+gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScopeType scope,
+                  bool data_supplied)
 {
     assert(cb_info != NULL);
     assert(scm_is_procedure(s_func));
@@ -1075,7 +1080,7 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
         g_mutex_lock(&callback_lock);
         for (slist_t *x = forever_callbacks; x != NULL; x = x->next) {
             GigCallback *gcb = x->data;
-            if (scm_is_eq(gcb->s_func, s_func)
+            if (scm_is_eq(gcb->s_func, s_func) && gcb->data_supplied == data_supplied
                 && g_base_info_equal(gcb->callback_info, cb_info)) {
                 ptr = gcb->callback_ptr;
                 break;
@@ -1086,7 +1091,7 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
             return ptr;
     }
 
-    GigCallback *gcb = gig_callback_new(name, cb_info, s_func);
+    GigCallback *gcb = gig_callback_new(name, cb_info, s_func, data_supplied);
     gcb->scope = scope;
     scm_gc_protect_object(s_func);
     gcb->is_protected = true;
@@ -1259,7 +1264,7 @@ make_signal_closure(const GSignalQuery *query, SCM handler)
     }
     gig_amap_free(amap);
 
-    void *ptr = gig_callback_to_c(query->signal_name, info, handler, GI_SCOPE_TYPE_NOTIFIED);
+    void *ptr = gig_callback_to_c(query->signal_name, info, handler, GI_SCOPE_TYPE_NOTIFIED, false);
     g_base_info_unref(info);
     GClosure *closure = g_cclosure_new(G_CALLBACK(ptr), ptr, signal_closure_destroy);
     g_closure_set_marshal(closure, g_cclosure_marshal_generic);

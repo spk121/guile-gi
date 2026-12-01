@@ -1,57 +1,40 @@
-(use-modules (ice-9 rdelim)
-             (ice-9 ftw)
-             (gi)
-             (gi repository))
+;;; A window described in builder.ui, loaded with GtkBuilder, whose
+;;; buttons are then connected to Scheme procedures.
 
-(eval-when (compile load eval)
-  (require "Gtk" "3.0")
+(use-modules (gi) (gi util))
 
-  (for-each (lambda (n) (load-by-name "Gtk" n))
-            '("Builder" "Widget" "Button" "init" "main_quit" "main")))
+;; GTK and Gio each have an application:new; Gio's becomes %application:new.
+(use-typelibs
+ (("GObject" "2.0") #:select ())
+ (("Gio" "2.0") #:renamer (protect* '(application:new)))
+ ("Gtk" "4.0"))
 
 (define (print-hello button)
   (display "Hello World")
   (newline))
 
-(define (find-file filename)
-  "Search for a file in the current directory."
-  (let ((location
-         (ftw (getcwd)
-              (lambda (pathname statinfo flag)
-                (if (string-suffix? filename pathname)
-                    pathname
-                    #t)))))
-    (unless (string? location)
-      (error "Can't find file:" filename))
-    location))
+(define (this-directory)
+  (dirname (or (current-filename) (car (command-line)))))
 
-(define (go)
-  ;; Initialize GTK
-  (init!)
-
+(define (show-window app)
   ;; Construct a GtkBuilder instance and load our UI description.
-  (let ((builder (builder:new-from-file (find-file "builder.ui"))))
-
+  (let* ((builder (builder:new-from-file (string-append (this-directory)
+                                                        "/builder.ui")))
+         (window (builder:get-object builder "window")))
+    (window:set-application window app)
     ;; Connect the widgets to their signals and callbacks.
-    (let ((window (get-object builder "window"))
-          (button1 (get-object builder "button1"))
-          (button2 (get-object builder "button2"))
-          (button3 (get-object builder "quit")))
-      (connect window destroy
-               (lambda (object)
-                 (main-quit)))
-      (connect button1 clicked print-hello)
-      (connect button2 clicked print-hello)
-      (connect button3 clicked
-               (lambda (button)
-                 (main-quit)))))
+    (connect (builder:get-object builder "button1") clicked print-hello)
+    (connect (builder:get-object builder "button2") clicked print-hello)
+    (connect (builder:get-object builder "quit") clicked
+             (lambda (button) (window:destroy window)))
+    ;; Let's demonstrate that the signals and callbacks survive
+    ;; garbage collection.
+    (gc) (gc) (gc)
+    (window:present window)))
 
-  ;; Let's demonstrate that the signals and callback survive
-  ;; garbage collection.
-  (gc) (gc) (gc)
+(define (main)
+  (let ((app (application:new "org.guile-gi.Builder" (number->application-flags 0))))
+    (connect app application:activate show-window)
+    (exit (application:run app (command-line)))))
 
-  ;; Run the main loop
-  (main)
-  #t)
-
-(go)
+(main)

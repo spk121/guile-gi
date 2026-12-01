@@ -35,7 +35,7 @@
   #x1234
   (let ((T (task:new)))
     (idle-add PRIORITY_DEFAULT
-              (lambda (data)
+              (lambda ()
                 (return-pointer T (make-pointer #x1234))
                 (quit loop)
                 #f))
@@ -49,10 +49,10 @@
          (T (task:new
              #f
              #f
-             (lambda (source task data)
+             (lambda (source task)
                (set! return-value (pointer-address (propagate-pointer task)))))))
     (idle-add PRIORITY_DEFAULT
-              (lambda (data)
+              (lambda ()
                 (when (zero? iter)
                   (return-pointer T (make-pointer #x1234)))
                 (set! iter (1+ iter))
@@ -73,7 +73,7 @@
          (in-thread #f)
          (result #f)
          (T (task:new (make <GObject>) #f
-                      (lambda (source task data)
+                      (lambda (source task)
                         (set! result (list (eq? (current-thread) main)
                                            in-thread
                                            (propagate-int task)))))))
@@ -81,7 +81,7 @@
                        (set! in-thread (eq? (current-thread) main))
                        (return-int task 42)))
     (idle-add PRIORITY_DEFAULT
-              (lambda (data)
+              (lambda ()
                 (if result
                     (begin (quit loop) #f)
                     #t)))
@@ -92,7 +92,7 @@
   (let* ((kancel (cancellable:new))
          (T (task:new #f kancel)))
     (idle-add PRIORITY_DEFAULT
-              (lambda (data)
+              (lambda ()
                 (cancel kancel)
                 (quit loop)
                 #f))
@@ -103,7 +103,7 @@
   (let* ((kancel (cancellable:new))
          (T (task:new #f kancel)))
     (idle-add PRIORITY_DEFAULT
-              (lambda (data)
+              (lambda ()
                 (cancel kancel)
                 (quit loop)
                 #f))

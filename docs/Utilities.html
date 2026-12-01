@@ -32,6 +32,7 @@ a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
 div.example {margin-left: 3.2em}
 span:hover a.copiable-link {visibility: visible}
 strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="document-1.0.1.css">
@@ -54,6 +55,8 @@ Next: <a href="Compatibility.html" accesskey="n" rel="next">Compatibility</a>, P
 <ul class="mini-toc">
 <li><a href="#Utilities-for-Guile-Modules" accesskey="1">Utilities for Guile Modules</a></li>
 <li><a href="#Utilities-for-Vectors" accesskey="2">Utilities for Vectors</a></li>
+<li><a href="#Actions" accesskey="3">Actions</a></li>
+<li><a href="#GTK-Helpers" accesskey="4">GTK Helpers</a></li>
 </ul>
 <div class="subsection-level-extent" id="Utilities-for-Guile-Modules">
 <h4 class="subsection"><span>3.5.1 Utilities for Guile Modules<a class="copiable-link" href="#Utilities-for-Guile-Modules"> &para;</a></span></h4>
@@ -127,7 +130,7 @@ GObject procedures which match R6RS syntax or R5RS procedures.
 </p><div class="example lisp">
 <pre class="lisp-preformatted">(use-modules (gi)
              (gi util))
-(use-typelibs ((&quot;Gtk&quot; &quot;3.0&quot;)
+(use-typelibs ((&quot;Gtk&quot; &quot;4.0&quot;)
                #:renamer (protect*
                            (append %rnrs-syntax %safe-r5rs)
                            'gtk::)))
@@ -163,6 +166,87 @@ integer list.
 <dd><p>Converts a list of integers into an SRFI-4 uniform numeric vector of
 signed integers.
 </p></dd></dl>
+
+</div>
+<div class="subsection-level-extent" id="Actions">
+<h4 class="subsection"><span>3.5.3 Actions<a class="copiable-link" href="#Actions"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-add_002daction_002dentries"></a>
+<a class="index-entry-id" id="index-actions"></a>
+<a class="index-entry-id" id="index-GActionEntry"></a>
+<p>A <code class="code">GActionEntry</code> describes an action with native function
+pointers, so <code class="code">action-map:add-action-entries</code> isn&rsquo;t bound.  The
+<code class="code">(gi actions)</code> library does the same from a list.
+</p>
+<dl class="first-deffn">
+<dt class="deffn" id="index-add_002daction_002dentries-1"><span class="category-def">Procedure: </span><span><strong class="def-name">add-action-entries</strong> <var class="def-var-arguments">action-map entries</var><a class="copiable-link" href="#index-add_002daction_002dentries-1"> &para;</a></span></dt>
+<dd><p>Adds an action to <var class="var">action-map</var>, such as a <code class="code">GtkApplication</code> or
+a <code class="code">GSimpleActionGroup</code>, for each of <var class="var">entries</var>, and returns
+the actions.  An entry is a list of the action&rsquo;s name and, optionally,
+these, any of which may be <code class="code">#f</code>:
+</p><ul class="itemize mark-bullet">
+<li>a procedure called when the action is activated, with the action and
+its parameter, or <code class="code">#f</code>;
+</li><li>the type of its parameter, as a GVariant type string such as
+<code class="code">&quot;s&quot;</code>;
+</li><li>its initial state, in GVariant text form, such as <code class="code">&quot;false&quot;</code>;
+</li><li>a procedure called when a change to its state is requested, with the
+action and the requested state, which it may set with
+<code class="code">simple-action:set-state</code>.
+</li></ul>
+<p>An entry may also be just the name.  As for
+<code class="code">g_action_map_add_action_entries</code>, a stateful action whose
+activate procedure is <code class="code">#f</code> toggles a boolean state, or sets its
+state to its parameter, and one whose change-state procedure is
+<code class="code">#f</code> takes any state requested.
+</p></dd></dl>
+
+<div class="example">
+<pre class="example-preformatted">(use-modules (gi actions))
+(add-action-entries app
+  `((&quot;quit&quot; ,(lambda (action parameter) (application:quit app)))
+    (&quot;dark-mode&quot; #f #f &quot;false&quot;)))
+</pre></div>
+
+</div>
+<div class="subsection-level-extent" id="GTK-Helpers">
+<h4 class="subsection"><span>3.5.4 GTK Helpers<a class="copiable-link" href="#GTK-Helpers"> &para;</a></span></h4>
+
+<a class="index-entry-id" id="index-GtkTextBuffer"></a>
+<a class="index-entry-id" id="index-GtkListStore"></a>
+<p>A few GTK functions take variable arguments, so they aren&rsquo;t bound.  The
+<code class="code">(gi gtk-helpers)</code> library stands in for them.  It works with GTK
+3 or 4, whichever the program requires.
+</p>
+<dl class="first-deffn">
+<dt class="deffn" id="index-text_002dbuffer_002dcreate_002dtag"><span class="category-def">Procedure: </span><span><strong class="def-name">text-buffer-create-tag</strong> <var class="def-var-arguments">buffer name #:property value ...</var><a class="copiable-link" href="#index-text_002dbuffer_002dcreate_002dtag"> &para;</a></span></dt>
+<dd><p>Makes a <code class="code">GtkTextTag</code> named <var class="var">name</var>, or anonymous if <var class="var">name</var>
+is <code class="code">#f</code>, with the given properties, adds it to <var class="var">buffer</var>&rsquo;s tag
+table, and returns it, as <code class="code">gtk_text_buffer_create_tag</code> does.
+</p></dd></dl>
+
+<dl class="first-deffn">
+<dt class="deffn" id="index-text_002dbuffer_002dinsert_002dwith_002dtags"><span class="category-def">Procedure: </span><span><strong class="def-name">text-buffer-insert-with-tags</strong> <var class="def-var-arguments">buffer iter text tag ...</var><a class="copiable-link" href="#index-text_002dbuffer_002dinsert_002dwith_002dtags"> &para;</a></span></dt>
+<dd><p>Inserts <var class="var">text</var> at <var class="var">iter</var> in <var class="var">buffer</var> and applies the tags
+to it, as <code class="code">gtk_text_buffer_insert_with_tags</code> does.  A tag is a
+<code class="code">GtkTextTag</code> or the name of one in <var class="var">buffer</var>&rsquo;s tag table.
+<var class="var">iter</var> is moved to the end of the inserted text.
+</p></dd></dl>
+
+<dl class="first-deffn">
+<dt class="deffn" id="index-list_002dstore_002dset_0021"><span class="category-def">Procedure: </span><span><strong class="def-name">list-store-set!</strong> <var class="def-var-arguments">store iter column value ...</var><a class="copiable-link" href="#index-list_002dstore_002dset_0021"> &para;</a></span></dt>
+<dt class="deffnx def-cmd-deffn" id="index-tree_002dstore_002dset_0021"><span class="category-def">Procedure: </span><span><strong class="def-name">tree-store-set!</strong> <var class="def-var-arguments">store iter column value ...</var><a class="copiable-link" href="#index-tree_002dstore_002dset_0021"> &para;</a></span></dt>
+<dd><p>Sets columns of the row <var class="var">iter</var> points at, given as column numbers
+and values, as <code class="code">gtk_list_store_set</code> and <code class="code">gtk_tree_store_set</code>
+do.  Each value is converted to its column&rsquo;s type.
+</p></dd></dl>
+
+<div class="example">
+<pre class="example-preformatted">(use-modules (gi gtk-helpers))
+(text-buffer-create-tag buffer &quot;bold&quot; #:weight 700)
+(text-buffer-insert-with-tags buffer iter &quot;Hello&quot; &quot;bold&quot;)
+(list-store-set! store iter 0 &quot;Ann&quot; 1 42)
+</pre></div>
 
 </div>
 </div>

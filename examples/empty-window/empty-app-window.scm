@@ -1,11 +1,8 @@
 (define-module (empty-window empty-app-window)
   #:use-module (gi)
-  #:use-module (gi repository)
   #:export (empty-app-window-new))
 
-(eval-when (compile load eval)
- (require "Gtk" "3.0")
- (load-by-name "Gtk" "ApplicationWindow" LOAD_INFO_ONLY))
+(use-typelibs ("Gtk" "4.0"))
 
 (define <EmptyAppWindow>
   (register-type
