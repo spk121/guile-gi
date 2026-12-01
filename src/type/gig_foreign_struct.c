@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Plain structs without a GType that GTK, GSK and GDK need.
+// Plain structs without a GType that GTK, GSK, GDK and Pango need.
 //
 // guile-gi doesn't link against those libraries, so each struct's
 // layout is mirrored here and checked against the typelib before the
@@ -190,6 +190,11 @@ typedef struct
     char *action_name;
 } MirrorPadActionEntry;         // GtkPadActionEntry
 
+typedef struct
+{
+    int x, y, width, height;
+} MirrorPangoRectangle;         // PangoRectangle
+
 ////////////////////////////////////////////////////////////////
 // The structs
 ////////////////////////////////////////////////////////////////
@@ -318,6 +323,14 @@ DEFINE_STRUCT(recent_data, "Gtk", "RecentData", "GtkRecentData",
 DEFINE_STRUCT(pad_action_entry, "Gtk", "PadActionEntry", "GtkPadActionEntry",
               MirrorPadActionEntry, PAD_ACTION_ENTRY_FIELDS)
 
+#define PANGO_RECTANGLE_FIELDS(X)                                       \
+    X(pango_rectangle, MirrorPangoRectangle, x, INT, 1, NULL, NULL)     \
+    X(pango_rectangle, MirrorPangoRectangle, y, INT, 1, NULL, NULL)     \
+    X(pango_rectangle, MirrorPangoRectangle, width, INT, 1, NULL, NULL) \
+    X(pango_rectangle, MirrorPangoRectangle, height, INT, 1, NULL, NULL)
+DEFINE_STRUCT(pango_rectangle, "Pango", "Rectangle", "PangoRectangle",
+              MirrorPangoRectangle, PANGO_RECTANGLE_FIELDS)
+
 DEFINE_OPAQUE(toplevel_size, "Gdk", "ToplevelSize", "GdkToplevelSize")
 DEFINE_OPAQUE(drag_surface_size, "Gdk", "DragSurfaceSize", "GdkDragSurfaceSize")
 DEFINE_OPAQUE(buildable_parse_context, "Gtk", "BuildableParseContext",
@@ -335,6 +348,7 @@ static GigForeignStruct *all_structs[] = {
     &requested_size_struct,
     &recent_data_struct,
     &pad_action_entry_struct,
+    &pango_rectangle_struct,
     &toplevel_size_struct,
     &drag_surface_size_struct,
     &buildable_parse_context_struct,

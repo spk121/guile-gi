@@ -313,10 +313,7 @@ make_type_with_gtype(GType gtype, SCM extra_supers)
         repository = g_irepository_get_default();
         info = g_irepository_find_by_gtype(repository, gtype);
         if (info != NULL) {
-            if (GI_IS_STRUCT_INFO(info))
-                size = g_struct_info_get_size((GIStructInfo *) info);
-            if (GI_IS_UNION_INFO(info))
-                size = g_union_info_get_size((GIUnionInfo *) info);
+            size = gig_type_struct_info_size(info);
             g_base_info_unref(info);
         }
 
@@ -630,6 +627,28 @@ gig_type_get_scheme_type_with_info(GIRegisteredTypeInfo *info)
     return value;
 }
 
+// The size of the struct or union INFO describes, or 0.  The typelib
+// gives 0 for a few structs that aren't opaque; their sizes are known
+// here.
+size_t
+gig_type_struct_info_size(GIBaseInfo *info)
+{
+    if (GI_IS_UNION_INFO(info))
+        return g_union_info_get_size(info);
+    if (!GI_IS_STRUCT_INFO(info))
+        return 0;
+    size_t size = g_struct_info_get_size(info);
+    if (size == 0) {
+        const char *ns = g_base_info_get_namespace(info);
+        const char *name = g_base_info_get_name(info);
+        // An anonymous union of its fields, 8 pointers and a
+        // graphene_vec4_t, which the scanner can't size.
+        if (strcmp(ns, "Gsk") == 0 && strcmp(name, "PathPoint") == 0)
+            size = 8 * sizeof(void *);
+    }
+    return size;
+}
+
 SCM
 gig_type_transfer_object(GType type, void *ptr, GITransfer transfer)
 {
@@ -819,6 +838,42 @@ scm_type_get_gtype(SCM x)
         return scm_from_size_t(type);
     else
         return SCM_BOOL_F;
+}
+
+// Wraps the C instance or boxed value S_POINTER points to, which C
+// lends, as a Scheme object, the way a C argument with transfer none
+// is: the object holds a reference, or a copy.  For callbacks whose
+// arguments are untyped pointers, such as a GCompareDataFunc.  Without
+// S_CLASS, S_POINTER must point to a type instance, such as a GObject;
+// its own class is used.  With S_CLASS, it must point to an instance of
+// that class, or to a value of that boxed type.  #f for NULL.
+static SCM
+scm_pointer_to_object(SCM s_pointer, SCM s_class)
+{
+    const char *subr = "pointer->object";
+    SCM_ASSERT_TYPE(SCM_POINTER_P(s_pointer), s_pointer, SCM_ARG1, subr, "pointer");
+    void *ptr = scm_to_pointer(s_pointer);
+    if (ptr == NULL)
+        return SCM_BOOL_F;
+
+    if (SCM_UNBNDP(s_class)) {
+        if (!G_TYPE_CHECK_INSTANCE(ptr)
+            || !G_TYPE_IS_CLASSED(G_TYPE_FROM_INSTANCE(ptr)))
+            scm_wrong_type_arg_msg(subr, SCM_ARG1, s_pointer, "pointer to a type instance");
+        return gig_type_transfer_object(G_TYPE_FROM_INSTANCE(ptr), ptr, GI_TRANSFER_NOTHING);
+    }
+
+    GType type = scm_is_class(s_class) ? gig_type_get_gtype_from_obj(s_class) : G_TYPE_INVALID;
+    if (type == G_TYPE_INVALID)
+        scm_wrong_type_arg_msg(subr, SCM_ARG2, s_class, "class with a GType");
+    if (G_TYPE_IS_INSTANTIATABLE(type) || G_TYPE_IS_INTERFACE(type)) {
+        if (!G_TYPE_CHECK_INSTANCE_TYPE(ptr, type))
+            scm_wrong_type_arg_msg(subr, SCM_ARG1, s_pointer, g_type_name(type));
+        return gig_type_transfer_object(G_TYPE_FROM_INSTANCE(ptr), ptr, GI_TRANSFER_NOTHING);
+    }
+    if (G_TYPE_IS_BOXED(type))
+        return gig_type_transfer_object(type, g_boxed_copy(type, ptr), GI_TRANSFER_EVERYTHING);
+    scm_wrong_type_arg_msg(subr, SCM_ARG2, s_class, "class of an instance or boxed type");
 }
 
 // Given an integer that is a GType, this returns an associated Guile
@@ -1272,6 +1327,7 @@ gig_init_types_once(void)
     scm_c_define_gsubr("$make-type-with-gtype", 2, 0, 0, scm_make_type_with_gtype_unsafe);
 
     scm_c_define_gsubr("get-gtype", 1, 0, 0, scm_type_get_gtype);
+    scm_c_define_gsubr("pointer->object", 1, 1, 0, scm_pointer_to_object);
     scm_c_define_gsubr("gtype-get-scheme-type", 1, 0, 0, scm_type_gtype_get_scheme_type);
     scm_c_define_gsubr("gtype-get-name", 1, 0, 0, scm_type_gtype_get_name);
     scm_c_define_gsubr("gtype-get-parent", 1, 0, 0, scm_type_gtype_get_parent);

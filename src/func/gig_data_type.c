@@ -262,10 +262,8 @@ gig_type_meta_init_from_type_info(GigTypeMeta *meta, GITypeInfo *type_info)
         case GI_INFO_TYPE_OBJECT:
         case GI_INFO_TYPE_INTERFACE:
             meta->gtype = g_registered_type_info_get_g_type(referenced_base_info);
-            if (itype == GI_INFO_TYPE_STRUCT)
-                meta->item_size = g_struct_info_get_size(referenced_base_info);
-            else if (itype == GI_INFO_TYPE_UNION)
-                meta->item_size = g_union_info_get_size(referenced_base_info);
+            if (itype == GI_INFO_TYPE_STRUCT || itype == GI_INFO_TYPE_UNION)
+                meta->item_size = gig_type_struct_info_size(referenced_base_info);
 
             if (meta->gtype == G_TYPE_NONE) {
                 // A few plain structs without a GType are foreign objects.

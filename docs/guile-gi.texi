@@ -514,12 +514,12 @@ describe incorrectly, get no field accessors at all.
 @end example
 
 Structs that have no GType usually can't be bound, because Guile-GI
-can't know how to copy or free them.  A few that GTK, GSK and GDK
-need are wrapped specially: @code{GskRoundedRect},
+can't know how to copy or free them.  A few that GTK, GSK, GDK and
+Pango need are wrapped specially: @code{GskRoundedRect},
 @code{GskColorStop}, @code{GskShadow}, @code{GskParseLocation},
 @code{GtkCssLocation}, @code{GdkKeymapKey}, @code{GdkTimeCoord},
-@code{GtkPageRange}, @code{GtkRequestedSize}, @code{GtkRecentData}
-and @code{GtkPadActionEntry}.  For each, loading its typelib entry
+@code{GtkPageRange}, @code{GtkRequestedSize}, @code{GtkRecentData},
+@code{GtkPadActionEntry} and @code{PangoRectangle}.  For each, loading its typelib entry
 defines its class, a constructor that takes the values of its fields
 in order, all optional, and a getter and a setter for each field.  The
 library's functions that take or return these structs work too, as do
@@ -781,6 +781,21 @@ instance can point to the same pointer.
 
 Some procedures expect native void pointers.  For these arguments, you
 can pass a Guile foreign pointer or a Guile bytevector.
+
+@findex pointer->object
+Some callbacks receive their arguments as native void pointers: a
+@code{GCompareDataFunc} or a @code{GEqualFunc}, used to sort and search
+list models and lists, receives two items as Guile foreign pointers.
+@code{pointer->object} from @code{(gi types)} turns one into the object
+it points to:
+
+@example
+(list-store:sort store
+                 (lambda (a b data)
+                   (let ((a (action:get-name (pointer->object a)))
+                         (b (action:get-name (pointer->object b))))
+                     (cond ((string<? a b) -1) ((string=? a b) 0) (else 1)))))
+@end example
 
 @node Arrays
 @subsection Arrays
@@ -1835,6 +1850,18 @@ returns @code{#f} if the object does not have a type registered in The
 GLib Dynamic Type System.
 @end deffn
 
+@deffn Procedure pointer->object pointer [class]
+Returns the object that @var{pointer}, a foreign pointer that native
+code lent, points to, holding a reference to it, or @code{#f} if
+@var{pointer} is null.  Without @var{class}, @var{pointer} must point
+to a type instance, such as a GObject, and the result is of its own
+class.  With @var{class}, it must point to an instance of @var{class}
+and the result is of its own class, or to a value of the boxed type
+@var{class} and the result is a copy of it.  Otherwise it raises a
+@code{wrong-type-arg} error.  A pointer to anything else, or to memory
+that has been freed, may crash the program.
+@end deffn
+
 @deffn Procedure gtype-get-scheme-type gtype
 Given @var{gtype}, a GType integer ID, this procedure will return the
 associated GOOPS class that holds instances of that type, of @code{#f}
@@ -2151,6 +2178,48 @@ signed integers.
 @end deffn
 
 @c ----------------------------------------------------------------
+@subsection Actions
+
+@findex add-action-entries
+@cindex actions
+@cindex GActionEntry
+A @code{GActionEntry} describes an action with native function
+pointers, so @code{action-map:add-action-entries} isn't bound.  The
+@code{(gi actions)} library does the same from a list.
+
+@deffn Procedure add-action-entries action-map entries
+Adds an action to @var{action-map}, such as a @code{GtkApplication} or
+a @code{GSimpleActionGroup}, for each of @var{entries}, and returns
+the actions.  An entry is a list of the action's name and, optionally,
+these, any of which may be @code{#f}:
+@itemize
+@item
+a procedure called when the action is activated, with the action and
+its parameter, or @code{#f};
+@item
+the type of its parameter, as a GVariant type string such as
+@code{"s"};
+@item
+its initial state, in GVariant text form, such as @code{"false"};
+@item
+a procedure called when a change to its state is requested, with the
+action and the requested state, which it may set with
+@code{simple-action:set-state}.
+@end itemize
+An entry may also be just the name.  As for
+@code{g_action_map_add_action_entries}, a stateful action whose
+activate procedure is @code{#f} toggles a boolean state, or sets its
+state to its parameter, and one whose change-state procedure is
+@code{#f} takes any state requested.
+@end deffn
+
+@example
+(use-modules (gi actions))
+(add-action-entries app
+  `(("quit" ,(lambda (action parameter) (application:quit app)))
+    ("dark-mode" #f #f "false")))
+@end example
+
 @node Compatibility
 @section Compatibility
 @findex fiddle

@@ -105,8 +105,28 @@ New features
    opaque GdkToplevelSize, GdkDragSurfaceSize and
    GtkBuildableParseContext.  The functions that use them, such as
    GSK's rounded clips, gradients and shadows, are now bound.
+ - PangoRectangle is bound as a foreign object, so that the functions
+   that measure text are bound: layout:get-extents!,
+   layout:get-pixel-extents!, layout:get-cursor-pos!, the extents of
+   layout lines, iterators, fonts and glyph strings, and
+   extents-to-pixels.
+ - add-action-entries, in the new (gi actions) module, adds actions to
+   an action map from a list, as g_action_map_add_action_entries does
+   from an array of GActionEntry structs, which hold C function
+   pointers and can't be bound.
+ - pointer->object, in (gi types), turns a pointer that a callback
+   receives into the object it points to: the items a GCompareDataFunc
+   or GEqualFunc compares, when sorting or searching a GListStore or a
+   GtkCustomSorter's list, for example.
 
 Bug fixes
+ - (make <GskPathPoint>) makes a path point, so that the functions
+   that find points on a GskPath, such as path:get-start-point! and
+   path:get-closest-point!, can be called.  The typelib gives its size
+   as 0, and making one raised "Value out of range: 0".
+ - A struct that a function reads and changes, an in/out argument such
+   as the rectangle of matrix:transform-pixel-rectangle!, is changed in
+   place.  It was an error, "passing struct by value is not supported".
  - Every GObject a program drops is released.  The collector releases
    objects both in its own thread and in the thread that calls gc;
    when both did at once, the objects one queued were released only by

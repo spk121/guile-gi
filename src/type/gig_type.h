@@ -38,6 +38,7 @@ void *gig_type_peek_object(SCM obj);
 void *gig_type_ref_object(SCM obj);
 bool gig_type_check_typed_object(SCM obj, SCM expected_type);
 SCM gig_type_transfer_object(GType gtype, void *obj, GITransfer transfer);
+size_t gig_type_struct_info_size(GIBaseInfo *info);
 SCM scm_from_gtype(GType x);
 GType scm_to_gtype(SCM x);
 GType scm_to_gtype_full(SCM x, const char *subr, int argpos);

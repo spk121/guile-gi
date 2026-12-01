@@ -58,6 +58,7 @@
             G_TYPE_FLOAT
             G_TYPE_DOUBLE
             get-gtype
+            pointer->object
             gtype-get-scheme-type
             gtype-get-name
             gtype-get-parent

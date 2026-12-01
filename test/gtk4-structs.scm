@@ -30,6 +30,14 @@
               ("Gtk" "CssLocation") ("Gtk" "CssSection")
               ("Gtk" "RecentData") ("GLib" "Bytes"))))
 
+;; New in GTK 4.14.
+(define have-gsk-path?
+  (and have-gtk4?
+       (false-if-exception
+        (begin
+          (load-all '(("Gsk" "PathBuilder") ("Gsk" "Path") ("Gsk" "PathPoint")))
+          #t))))
+
 (define (rect x y w h)
   (let ((r (rect:alloc)))
     (rect:init r x y w h)
@@ -176,5 +184,42 @@
 
 (test-assert "opaque struct from a pointer"
   (is-a? (pointer->toplevel-size (make-pointer 1)) <GdkToplevelSize>))
+
+;;; GskPathPoint has a GType, but the typelib gives its size as 0.
+
+(unless have-gsk-path?
+  (test-skip 3))
+
+(define (line-path)
+  (let ((builder (path-builder:new)))
+    (path-builder:move-to builder 1.0 2.0)
+    (path-builder:line-to builder 5.0 2.0)
+    (path-builder:to-path builder)))
+
+(define (path-point-position path-point path)
+  (let ((position (point 0.0 0.0)))
+    (path-point:get-position! path-point path position)
+    (list (point:x position) (point:y position))))
+
+(test-assert "make a GskPathPoint"
+  (is-a? (make <GskPathPoint>) <GskPathPoint>))
+
+(test-equal "the start and end points of a path"
+  '((1.0 2.0) (5.0 2.0))
+  (let ((path (line-path))
+        (start (make <GskPathPoint>))
+        (end (make <GskPathPoint>)))
+    (path:get-start-point! path start)
+    (path:get-end-point! path end)
+    (list (path-point-position start path) (path-point-position end path))))
+
+(test-equal "compare GskPathPoints"
+  -1
+  (let ((path (line-path))
+        (start (make <GskPathPoint>))
+        (end (make <GskPathPoint>)))
+    (path:get-start-point! path start)
+    (path:get-end-point! path end)
+    (path-point:compare start end)))
 
 (test-end "gtk4-structs")

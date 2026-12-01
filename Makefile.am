@@ -316,6 +316,7 @@ nodist_pkgguilesite_DATA = \
   module/gi/config.scm
 
 dist_pkgguilesite_DATA = \
+  module/gi/actions.scm \
   module/gi/core-generics.scm \
   module/gi/compat.scm \
   module/gi/documentation.scm \
@@ -520,6 +521,9 @@ TESTS = \
   test/type.scm \
   test/signals.scm \
   test/callback-errors.scm \
+  test/pointer-object.scm \
+  test/pango-structs.scm \
+  test/actions.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \
