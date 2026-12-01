@@ -62,7 +62,7 @@
 (define <ButtonScope>
   (register-type
    "ButtonScope" <GObject>
-   #:interfaces (list <GtkBuilderScope>)
+   #:interfaces `(,<GtkBuilderScope>)
    #:vfuncs `((create-closure . ,scope-create-closure))))
 
 ;; GTK calls the window's close-request virtual function when the
