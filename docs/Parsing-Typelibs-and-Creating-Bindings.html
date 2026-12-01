@@ -66,7 +66,7 @@ form or another.  You can choose one of three basic strategies.
 </p>
 <div class="example">
 <pre class="example-preformatted">(use-modules (gi))
-(use-typelibs (&quot;GLib&quot; &quot;2.0&quot;) (&quot;Gtk&quot; &quot;3.0&quot;))
+(use-typelibs (&quot;GLib&quot; &quot;2.0&quot;) (&quot;Gtk&quot; &quot;4.0&quot;))
 </pre></div>
 
 <p><code class="code">use-typelibs</code> works quite similar to <code class="code">use-modules</code> and is in
@@ -78,7 +78,7 @@ second being the version.
 <p>Semantically, however, the difference to <code class="code">use-modules</code> is bigger.
 Internally, Guile-GI creates modules for the typelibs as needed &ndash; in
 this example these modules would be <code class="code">(%gi GLib-2.0)</code> and <code class="code">(%gi
-Gtk-3.0)</code> &ndash; and loads the entire typelib into them.
+Gtk-4.0)</code> &ndash; and loads the entire typelib into them.
 </p>
 <p>What a library has deprecated is left out, unless the typelib is
 followed by <code class="code">#:deprecated? #t</code>.  GTK 4, for example, deprecates
@@ -150,11 +150,11 @@ don&rsquo;t care about granularity is tedious and error-prone.
 This procedure loads a typelib into the current module and also adds all
 functionality loaded in the process to the public inferface.
 </p><div class="example">
-<pre class="example-preformatted">(define-module (gi gtk-3)
+<pre class="example-preformatted">(define-module (gi gtk-4)
   #:use-module (gi)
   #:use-module (gi repository))
 
-(typelib-&gt;module (current-module) &quot;Gtk&quot; &quot;3.0&quot;)
+(typelib-&gt;module (current-module) &quot;Gtk&quot; &quot;4.0&quot;)
 
 ;; additional code you might want to add and export
 </pre></div>

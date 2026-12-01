@@ -49,14 +49,13 @@ This manual is for Guile-GI @value{VERSION}.
 
 @display
 Guile-GI is a Guile package that hopes to provide access for
-GObject-based libraries such as GTK+, GLib, WebKitGTK+ and many more.
+GObject-based libraries such as GTK 4, GLib, WebKitGTK and many more.
 
-It supports GNU/Linux, and has been tested with Guile-2.2 and
-Guile-3.0. Guile GI is licensed under the GPL3+. This
+It supports GNU/Linux, and is tested with Guile-3.0. Guile GI is licensed under the GPL3+. This
 documentation is licensed under the FDLv1.3+.
 
 If you want to write a Guile application for GNOME or a Guile GUI
-application using GTK+, then Guile-GI (when it is finished) will be
+application using GTK, then Guile-GI (when it is finished) will be
 the way to go.
 @end display
 
@@ -89,7 +88,7 @@ being language agnostic, usable with any programming language.
 
 The application program interface (API) for GTK is large, with dozens of
 classes and hundreds of functions.  It consist of several sub-projects:
-GTK+, GDK, Pango, GLib and many others.  These APIs change from version
+GTK, GDK, GSK, Pango, GLib and many others.  These APIs change from version
 to version.  Creating a binding by hand -- wrapping each type and
 function for use with Guile and then keeping it up do date -- would be a
 laborious task.  Knowing this, GTK provides a way to query information
@@ -105,7 +104,7 @@ three application program interfaces.
 @item
 The GLib Dynamic Type System
 @item
-GObject - the fundamental base class for all object types in GTK+
+GObject - the fundamental base class for all object types in GTK
 @item
 GIRepository - the GObject introspection repository manager
 @end enumerate
@@ -166,7 +165,7 @@ is a subclass of @code{G_TYPE_BOXED}.
 And, most importantly for GTK, there are types that descend from
 @code{G_TYPE_OBJECT}. As we'll discuss in the next section, GObject is
 the fundamental type providing the common attributes and methods for all
-object types in GTK+, Pango, and other libraries based on GObject.
+object types in GTK, Pango, and other libraries based on GObject.
 
 @node The GObject Class
 @subsection The GObject Class
@@ -296,7 +295,7 @@ The easiest way of doing so is @code{use-typelibs}, as shown below.
 
 @example
 (use-modules (gi))
-(use-typelibs ("GLib" "2.0") ("Gtk" "3.0"))
+(use-typelibs ("GLib" "2.0") ("Gtk" "4.0"))
 @end example
 
 @code{use-typelibs} works quite similar to @code{use-modules} and is in
@@ -308,7 +307,7 @@ second being the version.
 Semantically, however, the difference to @code{use-modules} is bigger.
 Internally, Guile-GI creates modules for the typelibs as needed -- in
 this example these modules would be @code{(%gi GLib-2.0)} and @code{(%gi
-Gtk-3.0)} -- and loads the entire typelib into them.
+Gtk-4.0)} -- and loads the entire typelib into them.
 
 What a library has deprecated is left out, unless the typelib is
 followed by @code{#:deprecated? #t}.  GTK 4, for example, deprecates
@@ -368,7 +367,7 @@ As a convenience @code{(gi repository)} also contains @code{typelib->module}.
 This procedure loads a typelib into the current module and also adds all
 functionality loaded in the process to the public inferface.
 @example
-@include gtk-3.scm
+@include gtk-4.scm
 
 ;; additional code you might want to add and export
 @end example
@@ -2270,7 +2269,7 @@ GObject procedures which match R6RS syntax or R5RS procedures.
 @lisp
 (use-modules (gi)
              (gi util))
-(use-typelibs (("Gtk" "3.0")
+(use-typelibs (("Gtk" "4.0")
                #:renamer (protect*
                            (append %rnrs-syntax %safe-r5rs)
                            'gtk::)))

@@ -1,5 +1,5 @@
-(define-module (gi gtk-3)
+(define-module (gi gtk-4)
   #:use-module (gi)
   #:use-module (gi repository))
 
-(typelib->module (current-module) "Gtk" "3.0")
+(typelib->module (current-module) "Gtk" "4.0")

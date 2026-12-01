@@ -71,7 +71,7 @@ html_manual_includes = \
   $(srcdir)/docs/ex-gapplication.scm \
   $(srcdir)/docs/ex-load-by-name.scm \
   $(srcdir)/docs/example-1.scm \
-  $(srcdir)/docs/gtk-3.scm
+  $(srcdir)/docs/gtk-4.scm
 
 $(srcdir)/docs/index.html: $(srcdir)/docs/guile-gi.texi $(html_manual_includes)
 	makeinfo $(srcdir)/docs/guile-gi.texi --css-ref=document-1.0.1.css --html --output=$(srcdir)/docs
@@ -588,7 +588,7 @@ EXTRA_DIST = \
   src/core/README \
   src/type/README \
   src/func/README \
-  docs/example-1.scm docs/gtk-3.scm docs/fdl-1.3.texi \
+  docs/example-1.scm docs/gtk-4.scm docs/fdl-1.3.texi \
   docs/ex-date.scm docs/ex-gapplication.scm docs/ex-load-by-name.scm \
   docs/ex-button.scm \
   docs/document-1.0.1.css \

@@ -67,7 +67,7 @@ and we largely stick to using methods.
 ;; same argument types, so their GOOPS generics are easy to
 ;; confuse. We rename Gio's application:new for safety.
 (use-typelibs ((&quot;Gio&quot; &quot;2.0&quot;) #:renamer (protect 'application:new))
-              (&quot;Gtk&quot; &quot;3.0&quot;))
+              (&quot;Gtk&quot; &quot;4.0&quot;))
 
 ;; This is a callback we install to print a console message on the
 ;; receipt of the `clicked' signal.
@@ -81,26 +81,25 @@ and we largely stick to using methods.
   ;; Create a &lt;GtkApplicationWindow&gt; for this
   ;; &lt;GtkApplication&gt;, plus a button.
   (let* ((window (application-window:new app))
-         (button-box (button-box:new
-                      (symbol-&gt;orientation 'vertical)))
+         (box (box:new 'vertical 0))
          (button (button:new-with-label &quot;Hello World&quot;)))
 
     ;; Connect and decorate the window and button.
     (set-title window &quot;Window&quot;)
     (set-default-size window 200 200)
-    (add window button-box)
-    (add button-box button)
+    (set-child window box)
+    (box:append box button)
 
     ;; Register a procedure as a signal handler to the
     ;; &lt;GtkButton&gt;'s `clicked' signal.
-    (connect button print-hello)
+    (connect button clicked print-hello)
 
     ;; Register a lambda as the signal handler of the
     ;; &lt;GtkButton&gt;'s `clicked' signal.
-    (connect button clicked (lambda args (destroy window)))
+    (connect button clicked (lambda args (window:destroy window)))
 
-    ;; Make everything visible.
-    (show-all window))
+    ;; Show the window.
+    (present window))
 
   ;; Note that the `activate' signal callback requires no
   ;; return value.
@@ -111,8 +110,8 @@ and we largely stick to using methods.
   ;; &lt;GtkApplication&gt;
   (let ((app (application:new
               &quot;org.gtk.example&quot;
-              ;; Pick a flag from the set of GApplicationFlags
-              (list-&gt;application-flags '(flags-none)))))
+              ;; No flags from the set of GApplicationFlags
+              (number-&gt;application-flags 0))))
     ;; Register the procedure `activate-callback' as the
     ;; signal handler for the `activate' signal that the
     ;; &lt;GtkApplication&gt; handles.
@@ -136,14 +135,13 @@ methods one-by-one.
 <pre class="example-preformatted">(use-modules (gi) (gi repository))
 
 (require &quot;Gio&quot; &quot;2.0&quot;)
-(require &quot;Gtk&quot; &quot;3.0&quot;)
+(require &quot;Gtk&quot; &quot;4.0&quot;)
 
 (load-by-name &quot;Gio&quot; &quot;Application&quot;) ;; activate, run
 (load-by-name &quot;Gtk&quot; &quot;Application&quot;)
 (load-by-name &quot;Gtk&quot; &quot;ApplicationWindow&quot;)
+(load-by-name &quot;Gtk&quot; &quot;Window&quot;) ;; present, destroy
 (load-by-name &quot;Gtk&quot; &quot;Button&quot;)
-(load-by-name &quot;Gtk&quot; &quot;ButtonBox&quot;)
-(load-by-name &quot;Gtk&quot; &quot;Widget&quot;) ;; show-all
 
 (define (print-hello widget)
   (display &quot;Hello World\n&quot;))
@@ -154,13 +152,11 @@ methods one-by-one.
                    #:default-height 200
                    #:default-width 200
                    #:title &quot;Window&quot;))
-         (button-box (make &lt;GtkButtonBox&gt; #:parent window))
-         (button (make &lt;GtkButton&gt;
-                   #:parent button-box
-                   #:label &quot;Hello world&quot;)))
+         (button (make &lt;GtkButton&gt; #:label &quot;Hello world&quot;)))
+    (set-child window button)
     (connect button clicked print-hello)
-    (connect button clicked (lambda _ (destroy window)))
-    (show-all window)))
+    (connect button clicked (lambda _ (window:destroy window)))
+    (present window)))
 
 (define (main)
   (let ((app (make &lt;GtkApplication&gt; #:application-id &quot;org.gtk.example&quot;)))
