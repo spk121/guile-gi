@@ -85,10 +85,10 @@
 
 (define (type-register-self gtype stype)
   (let ((parent ($type-parent gtype))
-        (old-stype (hashq-ref %gtype-hash gtype)))
+        (old-stype (hashv-ref %gtype-hash gtype)))
     (when (or (not old-stype) (not (eq? stype old-stype)))
       (when (or (not old-stype) (and (eq? old-stype <unknown>) (not (eq? stype <unknown>))))
-        (hashq-set! %gtype-hash gtype stype)
+        (hashv-set! %gtype-hash gtype stype)
         (if old-stype
             (if (zero? parent)
                 (format +debug-port+
@@ -129,10 +129,10 @@ scheme class only maps to a single GType."
   (type-register gtype stype)
   (set-object-property! stype 'sort-key
                         (hash-count (const #t) %gtype-hash))
-  (hashq-set! %reverse-hash stype gtype))
+  (hashv-set! %reverse-hash stype gtype))
 
 (define (type-is-registered? gtype)
-  (not (not (hashq-ref %gtype-hash gtype))))
+  (not (not (hashv-ref %gtype-hash gtype))))
 
 (define (type-class-name-from-gtype gtype)
   (string-append "<"
@@ -145,7 +145,7 @@ scheme class only maps to a single GType."
         (format +debug-port+
                 "not redefining fundamental type ~S"
                 ($type-name gtype))
-        (hashq-ref %gtype-hash gtype))
+        (hashv-ref %gtype-hash gtype))
       ;; else
       (%make-fundamental-class
        (string->symbol (type-class-name-from-gtype gtype))

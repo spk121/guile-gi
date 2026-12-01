@@ -345,7 +345,9 @@ gig_data_type_free(GigTypeMeta *meta)
 }
 
 #define STRLEN 128
-char gig_data_type_describe_buf[STRLEN];
+// One for each thread: arguments are described in any thread that
+// calls into C or is called back.
+static _Thread_local char gig_data_type_describe_buf[STRLEN];
 
 const char *
 gig_type_meta_describe(const GigTypeMeta *meta)

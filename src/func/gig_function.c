@@ -37,6 +37,10 @@ typedef struct _GigFunction
 
 // Never freed: other threads, such as Guile's finalizer thread, can
 // call these functions until the process ends.
+// Typelibs may be loaded in several threads at once.  A Guile mutex,
+// released if making a function raises an error, is held while one is
+// looked up and made, so that two threads don't make the same one.
+static SCM function_cache_mutex = SCM_BOOL_F;
 static keyval_t *function_cache = NULL;
 
 SCM top_type;
@@ -166,10 +170,13 @@ static SCM
 proc4function(GIFunctionInfo *info, const char *name, SCM self_type,
               int *req, int *opt, SCM *formals, SCM *specializers)
 {
+    scm_dynwind_begin(0);
+    scm_dynwind_lock_mutex(function_cache_mutex);
     GigGsubr *func_gsubr = check_gsubr_cache(info, self_type, req, opt,
                                              formals, specializers);
     if (!func_gsubr)
         func_gsubr = create_gsubr(info, name, self_type, req, opt, formals, specializers);
+    scm_dynwind_end();
 
     if (!func_gsubr) {
         gig_debug_load("%s - could not create a gsubr", name);
@@ -593,6 +600,7 @@ void
 gig_init_function(void)
 {
     function_cache = keyval_new();
+    function_cache_mutex = scm_permanent_object(scm_make_recursive_mutex());
 
     top_type = scm_get_top_class();
     char_type = scm_get_char_class();

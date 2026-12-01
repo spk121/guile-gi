@@ -86,7 +86,12 @@ kept_results_free(void *data)
 // callback in another thread, or while it runs, so the memory is freed
 // later, when the next callback is made.
 static GMutex callback_lock;
-static slist_t *callback_list = NULL;
+// The live callbacks that Scheme procedures were made into, by their C
+// entry point, so that releasing one, which C does for each handler it
+// disconnects, takes constant time.  Those with forever scope, which
+// can be shared, are also listed.
+static GHashTable *callbacks = NULL;
+static slist_t *forever_callbacks = NULL;
 static slist_t *released_list = NULL;
 
 #if HAVE_SCM_HOOKS
@@ -408,6 +413,47 @@ keep_results(GigCallback *gcb, slist_t *results, SCM values)
         kept_results_free(old);
 }
 
+// Stores VALUE as the return value of a callback in RET.  libffi wants
+// an integer narrower than ffi_arg widened to an ffi_arg: written at
+// its own width, it would land in the wrong bytes on a big-endian
+// system.  Other values are stored as an output is.
+static void
+store_return_value(GigArgMapEntry *entry, void *ret, GIArgument *value)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(entry->meta.gtype);
+    size_t item_size = entry->meta.item_size;
+    bool is_signed = (fundamental == G_TYPE_INT || fundamental == G_TYPE_CHAR
+                      || fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM);
+    bool is_unsigned = (fundamental == G_TYPE_UINT || fundamental == G_TYPE_UCHAR
+                        || fundamental == G_TYPE_FLAGS);
+    if (entry->meta.gtype != G_TYPE_GTYPE && (is_signed || is_unsigned)) {
+        if (fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_ENUM)
+            *(ffi_sarg *)ret = value->v_int;
+        else if (fundamental == G_TYPE_FLAGS)
+            *(ffi_arg *)ret = value->v_uint;
+        else if (fundamental == G_TYPE_CHAR)
+            *(ffi_sarg *)ret = value->v_int8;
+        else if (fundamental == G_TYPE_UCHAR)
+            *(ffi_arg *)ret = value->v_uint8;
+        else if (is_signed && item_size == 1)
+            *(ffi_sarg *)ret = value->v_int8;
+        else if (is_signed && item_size == 2)
+            *(ffi_sarg *)ret = value->v_int16;
+        else if (is_signed && item_size == 4)
+            *(ffi_sarg *)ret = value->v_int32;
+        else if (is_unsigned && item_size == 1)
+            *(ffi_arg *)ret = value->v_uint8;
+        else if (is_unsigned && item_size == 2)
+            *(ffi_arg *)ret = value->v_uint16;
+        else if (is_unsigned && item_size == 4)
+            *(ffi_arg *)ret = value->v_uint32;
+        else
+            store_output(entry, (void ***)&ret, value);
+        return;
+    }
+    store_output(entry, (void ***)&ret, value);
+}
+
 static void *
 callback_binding_inner(struct callback_binding_args *args)
 {
@@ -594,7 +640,7 @@ callback_binding_inner(struct callback_binding_args *args)
                                   &giarg, &size);
             if (amap->return_val.meta.transfer == GI_TRANSFER_NOTHING)
                 borrowed = scm_cons(real_ret, borrowed);
-            store_output(&(amap->return_val), (void ***)&ret, &giarg);
+            store_return_value(&amap->return_val, ret, &giarg);
 
             if (amap->return_val.meta.has_size && amap->return_val.child) {
                 // ffi_args is indexed by position in the callback's
@@ -886,19 +932,6 @@ gig_callback_new_for_callback(GICallbackInfo *info, void *c_func)
     return gcb;
 }
 
-static bool
-list_remove(slist_t **lst, void *data)
-{
-    for (slist_t **p = lst; *p != NULL; p = &(*p)->next)
-        if ((*p)->data == data) {
-            slist_t *x = *p;
-            *p = x->next;
-            free(x);
-            return true;
-        }
-    return false;
-}
-
 // Frees the released callbacks that nothing is invoking.
 static void
 free_released(void)
@@ -940,7 +973,7 @@ unprotect_body(void *func)
 static bool
 release_locked(GigCallback *gcb, SCM *func)
 {
-    if (!list_remove(&callback_list, gcb))
+    if (!g_hash_table_remove(callbacks, gcb->callback_ptr))
         return false;
     slist_prepend(&released_list, gcb);
     bool unprotect = gcb->is_protected;
@@ -976,11 +1009,9 @@ gig_callback_release(void *callback_ptr)
     SCM func = SCM_BOOL_F;
     bool unprotect = false;
     g_mutex_lock(&callback_lock);
-    for (slist_t *x = callback_list; x != NULL; x = x->next)
-        if (((GigCallback *)x->data)->callback_ptr == callback_ptr) {
-            unprotect = release_locked(x->data, &func);
-            break;
-        }
+    GigCallback *gcb = g_hash_table_lookup(callbacks, callback_ptr);
+    if (gcb != NULL)
+        unprotect = release_locked(gcb, &func);
     g_mutex_unlock(&callback_lock);
     if (unprotect)
         unprotect_procedure(func);
@@ -1009,16 +1040,13 @@ gig_callback_take_destroy_notify(void **callback_ptrs, size_t n, void **user_dat
 {
     CallbackBundle *bundle = xcalloc(1, sizeof(CallbackBundle) + n * sizeof(GigCallback *));
     g_mutex_lock(&callback_lock);
-    for (size_t i = 0; i < n; i++)
-        for (slist_t *x = callback_list; x != NULL; x = x->next) {
-            GigCallback *gcb = x->data;
-            if (gcb->callback_ptr == callback_ptrs[i] && gcb->scope == GI_SCOPE_TYPE_NOTIFIED
-                && gcb->user_data == NULL) {
-                gcb->user_data = bundle;
-                bundle->gcbs[bundle->n++] = gcb;
-                break;
-            }
+    for (size_t i = 0; i < n; i++) {
+        GigCallback *gcb = g_hash_table_lookup(callbacks, callback_ptrs[i]);
+        if (gcb != NULL && gcb->scope == GI_SCOPE_TYPE_NOTIFIED && gcb->user_data == NULL) {
+            gcb->user_data = bundle;
+            bundle->gcbs[bundle->n++] = gcb;
         }
+    }
     g_mutex_unlock(&callback_lock);
     if (bundle->n == 0) {
         free(bundle);
@@ -1045,9 +1073,9 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
     if (scope == GI_SCOPE_TYPE_FOREVER) {
         void *ptr = NULL;
         g_mutex_lock(&callback_lock);
-        for (slist_t *x = callback_list; x != NULL; x = x->next) {
+        for (slist_t *x = forever_callbacks; x != NULL; x = x->next) {
             GigCallback *gcb = x->data;
-            if (gcb->scope == GI_SCOPE_TYPE_FOREVER && scm_is_eq(gcb->s_func, s_func)
+            if (scm_is_eq(gcb->s_func, s_func)
                 && g_base_info_equal(gcb->callback_info, cb_info)) {
                 ptr = gcb->callback_ptr;
                 break;
@@ -1063,7 +1091,9 @@ gig_callback_to_c(const char *name, GICallbackInfo *cb_info, SCM s_func, GIScope
     scm_gc_protect_object(s_func);
     gcb->is_protected = true;
     g_mutex_lock(&callback_lock);
-    slist_prepend(&callback_list, gcb);
+    g_hash_table_insert(callbacks, gcb->callback_ptr, gcb);
+    if (scope == GI_SCOPE_TYPE_FOREVER)
+        slist_prepend(&forever_callbacks, gcb);
     g_mutex_unlock(&callback_lock);
     return gcb->callback_ptr;
 }
@@ -1244,8 +1274,11 @@ scm_is_registered_callback_p(SCM s_proc)
 
     SCM ret = SCM_BOOL_F;
     g_mutex_lock(&callback_lock);
-    for (slist_t *x = callback_list; x != NULL; x = x->next)
-        if (scm_is_eq(((GigCallback *)x->data)->s_func, s_proc)) {
+    GHashTableIter iter;
+    void *value;
+    g_hash_table_iter_init(&iter, callbacks);
+    while (g_hash_table_iter_next(&iter, NULL, &value))
+        if (scm_is_eq(((GigCallback *)value)->s_func, s_proc)) {
             ret = SCM_BOOL_T;
             break;
         }
@@ -1263,9 +1296,12 @@ scm_get_registered_callback_closure_pointer(SCM s_proc)
     // you're just going to get one closure pointer.
     void *ptr = NULL;
     g_mutex_lock(&callback_lock);
-    for (slist_t *x = callback_list; x != NULL; x = x->next)
-        if (scm_is_eq(((GigCallback *)x->data)->s_func, s_proc)) {
-            ptr = ((GigCallback *)x->data)->callback_ptr;
+    GHashTableIter iter;
+    void *value;
+    g_hash_table_iter_init(&iter, callbacks);
+    while (g_hash_table_iter_next(&iter, NULL, &value))
+        if (scm_is_eq(((GigCallback *)value)->s_func, s_proc)) {
+            ptr = ((GigCallback *)value)->callback_ptr;
             break;
         }
     g_mutex_unlock(&callback_lock);
@@ -1283,6 +1319,7 @@ gig_init_callback(void)
     scm_c_define("%before-callback-hook", gig_before_callback_hook);
 #endif
 
+    callbacks = g_hash_table_new(g_direct_hash, g_direct_equal);
     gig_callback_thread_fluid = scm_permanent_object(scm_make_thread_local_fluid(SCM_BOOL_F));
     scm_fluid_set_x(gig_callback_thread_fluid, SCM_BOOL_T);
 

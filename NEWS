@@ -149,6 +149,8 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Connecting and disconnecting many signal handlers takes time in
+   proportion to their number; it grew as its square.
  - Calls into C are about 40 times faster: each entered Guile mode
    again with scm_init_guile, which reads /proc/self/maps for the main
    thread, taking some 140 microseconds a call.
