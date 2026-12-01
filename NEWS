@@ -133,6 +133,10 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - With GLib older than 2.76, a boxed struct made in Scheme, such as
+   (make <GdkRGBA>), is allocated by its own type, so that its free
+   function matches: it was allocated with g_malloc and freed with
+   g_slice_free.
  - Emitting a signal defined with register-type, or disconnecting its
    handler, in a thread that GLib created no longer crashes.
  - Leaving out an optional output struct that the caller allocates,

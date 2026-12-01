@@ -1200,7 +1200,22 @@ scm_allocate_boxed(SCM type)
     if (size == 0)
         scm_out_of_range("%allocate-boxed", s_size);
 
-    void *boxed = g_malloc0(size);
+    // The block is freed with the type's own free function, which must
+    // match how it was allocated.  Since GLib 2.76, GSlice uses malloc,
+    // as g_malloc does.  Before, many types are freed with
+    // g_slice_free, and some with other allocators, so the type makes a
+    // zeroed copy itself.  A GValue is freed with g_free, and can't be
+    // copied uninitialized.
+    GType gtype = gig_type_get_gtype_from_obj(type);
+    void *boxed;
+    if (glib_check_version(2, 76, 0) != NULL && G_TYPE_IS_BOXED(gtype)
+        && gtype != G_TYPE_VALUE) {
+        void *zeroed = g_malloc0(size);
+        boxed = g_boxed_copy(gtype, zeroed);
+        g_free(zeroed);
+    }
+    else
+        boxed = g_malloc0(size);
     GigTypeUnrefFunction unref;
     unref = (GigTypeUnrefFunction)scm_to_pointer(scm_get_class_unref_slot(type));
     SCM pointer = scm_from_pointer(boxed, unref);
