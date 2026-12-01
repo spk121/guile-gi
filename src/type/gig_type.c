@@ -313,10 +313,7 @@ make_type_with_gtype(GType gtype, SCM extra_supers)
         repository = g_irepository_get_default();
         info = g_irepository_find_by_gtype(repository, gtype);
         if (info != NULL) {
-            if (GI_IS_STRUCT_INFO(info))
-                size = g_struct_info_get_size((GIStructInfo *) info);
-            if (GI_IS_UNION_INFO(info))
-                size = g_union_info_get_size((GIUnionInfo *) info);
+            size = gig_type_struct_info_size(info);
             g_base_info_unref(info);
         }
 
@@ -628,6 +625,28 @@ gig_type_get_scheme_type_with_info(GIRegisteredTypeInfo *info)
     if (scm_is_false(value))
         return scm_get_unknown_class();
     return value;
+}
+
+// The size of the struct or union INFO describes, or 0.  The typelib
+// gives 0 for a few structs that aren't opaque; their sizes are known
+// here.
+size_t
+gig_type_struct_info_size(GIBaseInfo *info)
+{
+    if (GI_IS_UNION_INFO(info))
+        return g_union_info_get_size(info);
+    if (!GI_IS_STRUCT_INFO(info))
+        return 0;
+    size_t size = g_struct_info_get_size(info);
+    if (size == 0) {
+        const char *ns = g_base_info_get_namespace(info);
+        const char *name = g_base_info_get_name(info);
+        // An anonymous union of its fields, 8 pointers and a
+        // graphene_vec4_t, which the scanner can't size.
+        if (strcmp(ns, "Gsk") == 0 && strcmp(name, "PathPoint") == 0)
+            size = 8 * sizeof(void *);
+    }
+    return size;
 }
 
 SCM

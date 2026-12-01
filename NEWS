@@ -116,6 +116,10 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - (make <GskPathPoint>) makes a path point, so that the functions
+   that find points on a GskPath, such as path:get-start-point! and
+   path:get-closest-point!, can be called.  The typelib gives its size
+   as 0, and making one raised "Value out of range: 0".
  - A struct that a function reads and changes, an in/out argument such
    as the rectangle of matrix:transform-pixel-rectangle!, is changed in
    place.  It was an error, "passing struct by value is not supported".
