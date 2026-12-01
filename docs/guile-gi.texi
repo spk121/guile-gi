@@ -2178,6 +2178,48 @@ signed integers.
 @end deffn
 
 @c ----------------------------------------------------------------
+@subsection Actions
+
+@findex add-action-entries
+@cindex actions
+@cindex GActionEntry
+A @code{GActionEntry} describes an action with native function
+pointers, so @code{action-map:add-action-entries} isn't bound.  The
+@code{(gi actions)} library does the same from a list.
+
+@deffn Procedure add-action-entries action-map entries
+Adds an action to @var{action-map}, such as a @code{GtkApplication} or
+a @code{GSimpleActionGroup}, for each of @var{entries}, and returns
+the actions.  An entry is a list of the action's name and, optionally,
+these, any of which may be @code{#f}:
+@itemize
+@item
+a procedure called when the action is activated, with the action and
+its parameter, or @code{#f};
+@item
+the type of its parameter, as a GVariant type string such as
+@code{"s"};
+@item
+its initial state, in GVariant text form, such as @code{"false"};
+@item
+a procedure called when a change to its state is requested, with the
+action and the requested state, which it may set with
+@code{simple-action:set-state}.
+@end itemize
+An entry may also be just the name.  As for
+@code{g_action_map_add_action_entries}, a stateful action whose
+activate procedure is @code{#f} toggles a boolean state, or sets its
+state to its parameter, and one whose change-state procedure is
+@code{#f} takes any state requested.
+@end deffn
+
+@example
+(use-modules (gi actions))
+(add-action-entries app
+  `(("quit" ,(lambda (action parameter) (application:quit app)))
+    ("dark-mode" #f #f "false")))
+@end example
+
 @node Compatibility
 @section Compatibility
 @findex fiddle

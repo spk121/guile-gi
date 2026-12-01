@@ -110,6 +110,10 @@ New features
    layout:get-pixel-extents!, layout:get-cursor-pos!, the extents of
    layout lines, iterators, fonts and glyph strings, and
    extents-to-pixels.
+ - add-action-entries, in the new (gi actions) module, adds actions to
+   an action map from a list, as g_action_map_add_action_entries does
+   from an array of GActionEntry structs, which hold C function
+   pointers and can't be bound.
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a
