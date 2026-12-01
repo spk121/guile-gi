@@ -825,6 +825,40 @@
   #f
   (unmarked-null-string-return))
 
+;; Memory that C gives Scheme and that Scheme doesn't free shows as
+;; growth of the process: each call leaks 16 KiB, so 2000 calls leak
+;; 32 MiB.
+(define (resident-size)
+  (call-with-input-file "/proc/self/statm"
+    (lambda (port) (read port) (* 4096 (read port)))))
+
+(define (leaks? thunk)
+  (thunk)
+  (gc)
+  (let ((before (resident-size)))
+    (do ((i 0 (1+ i))) ((= i 2000))
+      (thunk)
+      (when (zero? (modulo i 200)) (gc)))
+    (gc)
+    (> (- (resident-size) before) (* 16 1024 1024))))
+
+(define have-statm? (file-exists? "/proc/self/statm"))
+
+(unless have-statm? (test-skip 4))
+(test-assert "a numeric array with transfer everything is freed"
+  ;; It was taken as the vector's memory, which only memory from the
+  ;; collector can be.
+  (not (leaks? int-array-full-return)))
+
+(test-assert "a numeric array with transfer container is freed"
+  (not (leaks? int-array-container-return)))
+
+(test-assert "a boolean array with transfer container is freed"
+  (not (leaks? boolean-array-container-return)))
+
+(test-assert "an empty array with transfer everything is freed"
+  (not (leaks? empty-int-array-full-return)))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))

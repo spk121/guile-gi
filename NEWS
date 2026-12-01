@@ -149,6 +149,11 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - Numeric arrays that C gives Scheme, with transfer everything or
+   container, are freed: they were taken as the vectors' memory, which
+   Guile never frees unless it allocated it.  Empty arrays with
+   transfer everything, and boolean and character arrays with transfer
+   container, are freed too.
  - A method that takes its instance with transfer full, such as
    bytes:unref-to-array, is given a reference of its own: it consumed
    the wrapper's, which was then released twice.

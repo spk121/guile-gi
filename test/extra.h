@@ -724,4 +724,20 @@ _GI_TEST_EXTERN
 const gchar *
 extra_unmarked_null_string_return (void);
 
+_GI_TEST_EXTERN
+gint *
+extra_int_array_container_return (gint *length);
+
+_GI_TEST_EXTERN
+gboolean *
+extra_boolean_array_container_return (gint *length);
+
+_GI_TEST_EXTERN
+gint *
+extra_empty_int_array_full_return (gint *length);
+
+_GI_TEST_EXTERN
+gint *
+extra_int_array_full_return (gint *length);
+
 #endif /* _EXTRA_H_ */

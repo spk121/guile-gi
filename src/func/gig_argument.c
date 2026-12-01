@@ -2111,12 +2111,21 @@ c_native_array_to_scm(C2S_ARG_DECL)
         size_t sz;                                                       \
         if (!g_size_checked_mul(&sz, length, gig_meta_real_item_size(&meta->params[0])) || sz == G_MAXSIZE) \
             scm_misc_error(subr, "array size overflow", SCM_EOL);       \
+        /* scm_take_*vector needs memory from the collector: memory   */ \
+        /* from malloc would never be freed.  So the elements are     */ \
+        /* copied, and the array freed if it is the receiver's, with  */ \
+        /* transfer container as with everything.                     */ \
         if (sz == 0)                                                    \
             *object = scm_make_ ## _short_type ## vector (scm_from_int(0), scm_from_int(0)); \
-        else if (meta->transfer == GI_TRANSFER_EVERYTHING)              \
-            *object = scm_take_ ## _short_type ## vector((_type *)(arg->v_pointer), length); \
-        else                                                            \
-            *object = scm_take_ ## _short_type ## vector((_type *)xmemdup(arg->v_pointer, sz), length); \
+        else {                                                          \
+            void *copy = scm_gc_malloc_pointerless(sz, "array");        \
+            memcpy(copy, arg->v_pointer, sz);                           \
+            *object = scm_take_ ## _short_type ## vector((_type *)copy, length); \
+        }                                                               \
+        if (meta->transfer != GI_TRANSFER_NOTHING) {                    \
+            free(arg->v_pointer);                                       \
+            arg->v_pointer = NULL;                                      \
+        }                                                               \
     } while(0)
 
     GType item_type = meta->params[0].gtype;
@@ -2234,7 +2243,7 @@ c_native_array_to_scm(C2S_ARG_DECL)
             *object = scm_c_make_string(length, SCM_MAKE_CHAR(0));
             for (size_t k = 0; k < length; k++)
                 scm_c_string_set_x(*object, k, SCM_MAKE_CHAR(((gunichar *)(arg->v_pointer))[k]));
-            if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+            if (meta->transfer != GI_TRANSFER_NOTHING) {
                 free(arg->v_pointer);
                 arg->v_pointer = 0;
             }
@@ -2273,7 +2282,7 @@ c_native_array_to_scm(C2S_ARG_DECL)
         for (size_t k = 0; k < len; k++, elt += inc)
             *elt = ((gboolean *)(arg->v_pointer))[k] ? SCM_BOOL_T : SCM_BOOL_F;
         scm_array_handle_release(&handle);
-        if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+        if (meta->transfer != GI_TRANSFER_NOTHING) {
             free(arg->v_pointer);
             arg->v_pointer = 0;
         }

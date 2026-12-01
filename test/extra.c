@@ -1743,3 +1743,58 @@ extra_unmarked_null_string_return (void)
 {
   return NULL;
 }
+
+#define EXTRA_BIG_ARRAY 4096
+
+/**
+ * extra_int_array_container_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer container): a large array of zeros
+ */
+gint *
+extra_int_array_container_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_boolean_array_container_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer container): a large array of FALSE
+ */
+gboolean *
+extra_boolean_array_container_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gboolean, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_empty_int_array_full_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer full): an empty array, in a
+ *   large allocation
+ */
+gint *
+extra_empty_int_array_full_return (gint *length)
+{
+  *length = 0;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
+
+/**
+ * extra_int_array_full_return:
+ * @length: (out):
+ *
+ * Returns: (array length=length) (transfer full): a large array of zeros
+ */
+gint *
+extra_int_array_full_return (gint *length)
+{
+  *length = EXTRA_BIG_ARRAY;
+  return g_new0 (gint, EXTRA_BIG_ARRAY);
+}
