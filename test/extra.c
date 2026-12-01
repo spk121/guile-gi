@@ -1798,3 +1798,18 @@ extra_int_array_full_return (gint *length)
   *length = EXTRA_BIG_ARRAY;
   return g_new0 (gint, EXTRA_BIG_ARRAY);
 }
+
+/**
+ * extra_object_garray_full_return:
+ *
+ * Returns: (element-type GObject) (transfer full): an array of one new
+ *   object, whose only reference the array gives
+ */
+GArray *
+extra_object_garray_full_return (void)
+{
+  GArray *array = g_array_new (FALSE, FALSE, sizeof (GObject *));
+  GObject *object = g_object_new (G_TYPE_OBJECT, NULL);
+  g_array_append_val (array, object);
+  return array;
+}

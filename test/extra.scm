@@ -859,6 +859,14 @@
 (test-assert "an empty array with transfer everything is freed"
   (not (leaks? empty-int-array-full-return)))
 
+;; The objects in a GArray with transfer everything were converted as
+;; borrowed, taking references of their own, and the array's were never
+;; released.
+(test-equal "a GArray of objects with transfer everything"
+  1
+  (let ((objects (object-garray-full-return)))
+    (object:ref-count (vector-ref objects 0))))
+
 (test-assert "#f for a variant that may be NULL"
   ;; It used to be passed, with a critical warning: make those fatal.
   (let ((old (log-set-always-fatal (list->log-level-flags '(level-critical)))))

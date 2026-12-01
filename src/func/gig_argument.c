@@ -2416,8 +2416,15 @@ c_garray_to_scm(C2S_ARG_DECL)
     _arg.v_pointer = array ? array->data : NULL;
     _meta.gtype = G_TYPE_PRIV_C_ARRAY;
     _meta.length = array ? array->len : 0;
-    // The GArray retains ownership of the conents.
-    _meta.transfer = GI_TRANSFER_NOTHING;
+    // Objects and other instances are stored as pointers: with transfer
+    // everything, their wrappers take the array's references, and the
+    // conversion frees the elements' memory.
+    GType item_fundamental = G_TYPE_FUNDAMENTAL(meta->params[0].gtype);
+    bool take_instances = (meta->transfer == GI_TRANSFER_EVERYTHING && array != NULL
+                           && (G_TYPE_IS_INSTANTIATABLE(item_fundamental)
+                               || item_fundamental == G_TYPE_INTERFACE));
+    // Otherwise the GArray retains ownership of the contents.
+    _meta.transfer = take_instances ? GI_TRANSFER_EVERYTHING : GI_TRANSFER_NOTHING;
 
     size = _meta.length;
 
@@ -2427,7 +2434,9 @@ c_garray_to_scm(C2S_ARG_DECL)
 
     // Since the GArray retained ownership of the contents, we free as
     // necessary here.
-    if (meta->transfer == GI_TRANSFER_EVERYTHING) {
+    if (take_instances)
+        g_array_free(array, FALSE);
+    else if (meta->transfer == GI_TRANSFER_EVERYTHING) {
         if (meta->params[0].gtype == G_TYPE_STRING)
             g_array_set_clear_func(array, deep_free);
         g_array_free(array, TRUE);

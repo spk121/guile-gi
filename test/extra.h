@@ -740,4 +740,8 @@ _GI_TEST_EXTERN
 gint *
 extra_int_array_full_return (gint *length);
 
+_GI_TEST_EXTERN
+GArray *
+extra_object_garray_full_return (void);
+
 #endif /* _EXTRA_H_ */
