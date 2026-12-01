@@ -288,6 +288,18 @@
   (make (register-type "OopClassInitError" <GObject>
                        #:class-init (lambda (class) (error "class-init failed")))))
 
+(test-equal "an error in class-init is raised by a make with properties"
+  'misc-error
+  (let ((type (register-type
+               "OopClassInitErrorProperty" <GObject>
+               (list (param-spec-int "count" "count" "A count" 0 10 0
+                                     (list->param-flags '(readwrite))))
+               #:class-init (lambda (class) (error "class-init failed")))))
+    ;; test-error doesn't check the kind of error in every Guile.
+    (catch #t
+      (lambda () (make type #:count 3) 'no-error)
+      (lambda (key . args) key))))
+
 (test-error "class-init must be a procedure"
   'wrong-type-arg
   (register-type "OopClassInitNotProcedure" <GObject> #:class-init 'oops))

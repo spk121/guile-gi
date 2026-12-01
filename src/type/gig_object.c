@@ -142,8 +142,12 @@ gig_i_scm_make_gobject(SCM s_gtype, SCM s_prop_keylist)
     scm_dynwind_begin(0);
 
     if (scm_is_list(s_prop_keylist) && (scm_c_length(s_prop_keylist) != 0)) {
+        // This may set the class up, calling its class-init procedure:
+        // raise any error in it, once the class is released on unwinding.
+        SCM class_callerr = gig_callerr_begin();
         _class = g_type_class_ref(type);
         scm_dynwind_unwind_handler(g_type_class_unref, _class, SCM_F_WIND_EXPLICITLY);
+        gig_callerr_end(class_callerr);
 
         n_prop = scm_c_length(s_prop_keylist) / 2;
         keys = scm_dynfree(calloc(n_prop, sizeof(char *)));
