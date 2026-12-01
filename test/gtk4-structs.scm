@@ -189,9 +189,13 @@
 
 ;; Reading an array field made a vector of memory from malloc, which
 ;; Guile never frees: each read leaked 96 bytes.
+;; statm counts pages, whose size isn't 4 KiB everywhere.
+(define page-size
+  ((pointer->procedure (@ (system foreign) int) (dynamic-func "getpagesize" (dynamic-link)) '())))
+
 (define (resident-size)
   (call-with-input-file "/proc/self/statm"
-    (lambda (port) (read port) (* 4096 (read port)))))
+    (lambda (port) (read port) (* page-size (read port)))))
 
 (unless (file-exists? "/proc/self/statm")
   (test-skip 1))

@@ -828,9 +828,13 @@
 ;; Memory that C gives Scheme and that Scheme doesn't free shows as
 ;; growth of the process: each call leaks 16 KiB, so 2000 calls leak
 ;; 32 MiB.
+;; statm counts pages, whose size isn't 4 KiB everywhere.
+(define page-size
+  ((pointer->procedure (@ (system foreign) int) (dynamic-func "getpagesize" (dynamic-link)) '())))
+
 (define (resident-size)
   (call-with-input-file "/proc/self/statm"
-    (lambda (port) (read port) (* 4096 (read port)))))
+    (lambda (port) (read port) (* page-size (read port)))))
 
 (define (leaks? thunk)
   (thunk)
