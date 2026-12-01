@@ -121,7 +121,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.TemplateExample"
-                              (list->application-flags '(default-flags)))))
+                              (number->application-flags 0))))
     (connect app activate
              (lambda (app) (window:present (make-greeter-window app))))
     (exit (application:run app (command-line)))))
