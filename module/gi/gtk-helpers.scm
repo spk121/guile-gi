@@ -81,25 +81,26 @@
               tags)))
 
 ;; Sets the columns of the row ITER points at in MODEL, given as column
-;; numbers and values, with SET-VALUE, converting each value to its
-;; column's type.
-(define (set-columns! set-value model iter columns-and-values)
-  (let loop ((rest columns-and-values))
+;; numbers and values, with SET, which takes a vector of the columns
+;; and one of their values, converted to the columns' types first.  As
+;; with the native setters, the row changes once, with every column.
+(define (set-columns! set model iter columns-and-values)
+  (let loop ((rest columns-and-values) (columns '()) (values '()))
     (cond
-     ((null? rest) *unspecified*)
+     ((null? rest)
+      (set model iter (list->vector (reverse columns)) (list->vector (reverse values))))
      ((null? (cdr rest)) (error "guile-gi: a column without a value:" (car rest)))
      (else
       (let ((column (car rest))
             (value (make <GValue>)))
         (set! (value ((gtk 'tree-model:get-column-type) model column)) (cadr rest))
-        (set-value model iter column value)
-        (loop (cddr rest)))))))
+        (loop (cddr rest) (cons column columns) (cons value values)))))))
 
 ;; Sets columns of the row ITER points at in STORE, as gtk_list_store_set
 ;; does: (list-store-set! store iter 0 "name" 1 42).
 (define (list-store-set! store iter . columns-and-values)
-  (set-columns! (gtk 'list-store:set-value) store iter columns-and-values))
+  (set-columns! (gtk 'list-store:set) store iter columns-and-values))
 
 ;; Likewise for a GtkTreeStore, as gtk_tree_store_set does.
 (define (tree-store-set! store iter . columns-and-values)
-  (set-columns! (gtk 'tree-store:set-value) store iter columns-and-values))
+  (set-columns! (gtk 'tree-store:set) store iter columns-and-values))

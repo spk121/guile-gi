@@ -76,6 +76,20 @@
     (tree-store-set! store iter 0 #t 1 "leaf")
     (list (column store iter 0) (column store iter 1))))
 
+;; The row changed once for each column, showing it half set.
+(test-equal "a row changes once, with every column set"
+  '(("name" 42))
+  (let* ((store (list-store:new (vector G_TYPE_STRING G_TYPE_INT)))
+         (iter (make <GtkTreeIter>))
+         (seen '()))
+    (list-store:append! store iter)
+    (connect store row-changed
+             (lambda (model path changed)
+               (set! seen (cons (list (column model changed 0) (column model changed 1))
+                                seen))))
+    (list-store-set! store iter 0 "name" 1 42)
+    seen))
+
 (test-equal "a value of the wrong type for its column"
   'wrong-type-arg
   (let* ((store (list-store:new (vector G_TYPE_INT)))
