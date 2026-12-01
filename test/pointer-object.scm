@@ -81,4 +81,12 @@
   (let ((date (date-time:new-utc 2000 1 1 0 0 0.0)))
     (pointer->object (slot-ref date 'value) <GVariant>)))
 
+;; test-error doesn't check the kind of error in every Guile.
+(test-equal "a class that isn't of an instance or a boxed type"
+  'wrong-type-arg
+  (let ((date (date-time:new-utc 2000 1 1 0 0 0.0)))
+    (catch #t
+      (lambda () (pointer->object (slot-ref date 'value) <GIOErrorEnum>) 'no-error)
+      (lambda (key . args) key))))
+
 (test-end "pointer-object")

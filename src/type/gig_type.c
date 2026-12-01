@@ -873,7 +873,7 @@ scm_pointer_to_object(SCM s_pointer, SCM s_class)
     }
     if (G_TYPE_IS_BOXED(type))
         return gig_type_transfer_object(type, g_boxed_copy(type, ptr), GI_TRANSFER_EVERYTHING);
-    scm_misc_error(subr, "can't make an instance of ~A from a pointer", scm_list_1(s_class));
+    scm_wrong_type_arg_msg(subr, SCM_ARG2, s_class, "class of an instance or boxed type");
 }
 
 // Given an integer that is a GType, this returns an associated Guile
