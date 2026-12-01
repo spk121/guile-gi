@@ -76,7 +76,8 @@
     ("guintptr" (apply same (unsigned-samples (bits-of uintptr_t))))
     ;; Their sizes vary between platforms; these fit everywhere.
     ((or "off_t" "time_t") (same 0 1 (1- (expt 2 31))))
-    ("gfloat" (same 0.0 1.5 -0.25))
+    ;; Infinities are floats too, and were rejected as out of range.
+    ("gfloat" (same 0.0 1.5 -0.25 +inf.0 -inf.0))
     ("gdouble" (same 0.0 1.5 -0.25 1e300))
     ("gboolean" (same #t #f))
     ("gunichar" (same #\A #\あ))

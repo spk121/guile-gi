@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+#include <math.h>
 #include <assert.h>
 #include <string.h>
 #include <stdbool.h>
@@ -471,7 +472,8 @@ scm_to_c_real(S2C_ARG_DECL)
         if (!scm_is_real(object))
             scm_wrong_type_arg_msg(subr, argpos, object, "float32");
         gdouble dtmp = scm_to_double(object);
-        if (dtmp > FLT_MAX || dtmp < -FLT_MAX)
+        // Infinities and NaN are floats; finite values beyond them aren't.
+        if (isfinite(dtmp) && (dtmp > FLT_MAX || dtmp < -FLT_MAX))
             scm_out_of_range(subr, object);
         arg->v_float = (float)dtmp;
     }

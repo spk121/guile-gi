@@ -141,6 +141,14 @@
   #t
   (value-passthrough G_TYPE_FLOAT 1.0e40))
 
+(test-equal "getset float infinities"
+  '(+inf.0 -inf.0)
+  (list (value-passthrough G_TYPE_FLOAT +inf.0)
+        (value-passthrough G_TYPE_FLOAT -inf.0)))
+
+(test-assert "getset float NaN"
+  (nan? (value-passthrough G_TYPE_FLOAT +nan.0)))
+
 (test-approximate "getset double"
   1234.5678
   (value-passthrough G_TYPE_DOUBLE 1234.5678)
