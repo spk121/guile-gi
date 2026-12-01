@@ -133,6 +133,10 @@ New features
    GtkCustomSorter's list, for example.
 
 Bug fixes
+ - A type whose parent or one of whose interfaces is private, without
+   introspection data, is loaded: GskGLRenderer, GskNglRenderer and
+   GskVulkanRenderer, for example, had no class.  The private parent or
+   interface gets a class of its own, without methods.
  - With GLib older than 2.76, a boxed struct made in Scheme, such as
    (make <GdkRGBA>), is allocated by its own type, so that its free
    function matches: it was allocated with g_malloc and freed with

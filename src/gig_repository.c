@@ -243,7 +243,6 @@ load_info(GIBaseInfo *info, LoadFlags flags)
             break;
         }
         GType par_gtype = g_type_parent(gtype);
-        bool parent_ok = true;
         if (par_gtype && !gig_type_is_registered(par_gtype)) {
             GIBaseInfo *typeinfo;
             typeinfo = g_irepository_find_by_gtype(NULL, par_gtype);
@@ -253,48 +252,39 @@ load_info(GIBaseInfo *info, LoadFlags flags)
                 defs = scm_append2(defs, load_info(typeinfo, LOAD_INFO_ONLY));
                 g_base_info_unref(typeinfo);
             }
-            else {
-                gig_debug_load
-                    ("%s - not loading %s type because its parent %s has no introspection information",
-                     g_base_info_get_name(info), g_info_type_to_string(t), g_type_name(par_gtype));
-                parent_ok = false;
-                break;
-            }
+            else
+                // A private parent, such as GskGLRenderer's
+                // GskGpuRenderer, gets a class of its own, without
+                // methods, so that the public type can be loaded.
+                gig_debug_load("%s - its parent %s has no introspection information",
+                               g_base_info_get_name(info), g_type_name(par_gtype));
         }
-        if (parent_ok) {
-            GType *interfaces = NULL;
-            unsigned n_interfaces = 0;
-            bool interface_ok = true;
+        GType *interfaces = NULL;
+        unsigned n_interfaces = 0;
+        if (t == GI_INFO_TYPE_OBJECT)
+            interfaces = g_type_interfaces(gtype, &n_interfaces);
+        else if (t == GI_INFO_TYPE_INTERFACE)
+            interfaces = g_type_interface_prerequisites(gtype, &n_interfaces);
 
-            if (t == GI_INFO_TYPE_OBJECT)
-                interfaces = g_type_interfaces(gtype, &n_interfaces);
-            else if (t == GI_INFO_TYPE_INTERFACE)
-                interfaces = g_type_interface_prerequisites(gtype, &n_interfaces);
-
-            for (unsigned n = 0; n < n_interfaces; n++) {
-                if (interfaces[n] && !gig_type_is_registered(interfaces[n])) {
-                    GIBaseInfo *typeinfo;
-                    typeinfo = g_irepository_find_by_gtype(NULL, interfaces[n]);
-                    if (typeinfo) {
-                        gig_debug_load("%s - loading prerequisite interface type %s",
-                                       g_base_info_get_name(info), g_type_name(interfaces[n]));
-                        defs = scm_append2(defs, load_info(typeinfo, LOAD_INFO_ONLY));
-                        g_base_info_unref(typeinfo);
-                    }
-                    else {
-                        gig_debug_load
-                            ("%s - not loading %s type because its interface %s has no introspection information",
-                             g_base_info_get_name(info), g_info_type_to_string(t),
-                             g_type_name(interfaces[n]));
-                        interface_ok = false;
-                        break;
-                    }
+        for (unsigned n = 0; n < n_interfaces; n++) {
+            if (interfaces[n] && !gig_type_is_registered(interfaces[n])) {
+                GIBaseInfo *typeinfo;
+                typeinfo = g_irepository_find_by_gtype(NULL, interfaces[n]);
+                if (typeinfo) {
+                    gig_debug_load("%s - loading prerequisite interface type %s",
+                                   g_base_info_get_name(info), g_type_name(interfaces[n]));
+                    defs = scm_append2(defs, load_info(typeinfo, LOAD_INFO_ONLY));
+                    g_base_info_unref(typeinfo);
                 }
+                else
+                    // Likewise a private interface, such as
+                    // GdkDmabufDownloader.
+                    gig_debug_load("%s - its interface %s has no introspection information",
+                                   g_base_info_get_name(info), g_type_name(interfaces[n]));
             }
-            g_free(interfaces);
-            if (interface_ok)
-                defs = scm_append2(defs, gig_type_define(gtype));
         }
+        g_free(interfaces);
+        defs = scm_append2(defs, gig_type_define(gtype));
         goto recursion;
     }
     case GI_INFO_TYPE_ENUM:
