@@ -521,6 +521,7 @@ TESTS = \
   test/signals.scm \
   test/callback-errors.scm \
   test/pointer-object.scm \
+  test/pango-structs.scm \
   test/vfunc.scm \
   test/field.scm \
   test/logging.scm \

@@ -514,12 +514,12 @@ describe incorrectly, get no field accessors at all.
 @end example
 
 Structs that have no GType usually can't be bound, because Guile-GI
-can't know how to copy or free them.  A few that GTK, GSK and GDK
-need are wrapped specially: @code{GskRoundedRect},
+can't know how to copy or free them.  A few that GTK, GSK, GDK and
+Pango need are wrapped specially: @code{GskRoundedRect},
 @code{GskColorStop}, @code{GskShadow}, @code{GskParseLocation},
 @code{GtkCssLocation}, @code{GdkKeymapKey}, @code{GdkTimeCoord},
-@code{GtkPageRange}, @code{GtkRequestedSize}, @code{GtkRecentData}
-and @code{GtkPadActionEntry}.  For each, loading its typelib entry
+@code{GtkPageRange}, @code{GtkRequestedSize}, @code{GtkRecentData},
+@code{GtkPadActionEntry} and @code{PangoRectangle}.  For each, loading its typelib entry
 defines its class, a constructor that takes the values of its fields
 in order, all optional, and a getter and a setter for each field.  The
 library's functions that take or return these structs work too, as do

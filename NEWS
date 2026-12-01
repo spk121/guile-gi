@@ -105,6 +105,11 @@ New features
    opaque GdkToplevelSize, GdkDragSurfaceSize and
    GtkBuildableParseContext.  The functions that use them, such as
    GSK's rounded clips, gradients and shadows, are now bound.
+ - PangoRectangle is bound as a foreign object, so that the functions
+   that measure text are bound: layout:get-extents!,
+   layout:get-pixel-extents!, layout:get-cursor-pos!, the extents of
+   layout lines, iterators, fonts and glyph strings, and
+   extents-to-pixels.
  - pointer->object, in (gi types), turns a pointer that a callback
    receives into the object it points to: the items a GCompareDataFunc
    or GEqualFunc compares, when sorting or searching a GListStore or a
