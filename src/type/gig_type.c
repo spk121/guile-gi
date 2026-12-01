@@ -1205,14 +1205,16 @@ scm_allocate_boxed(SCM type)
     // as g_malloc does.  Before, many types are freed with
     // g_slice_free, and some with other allocators, so the type makes a
     // zeroed copy itself.  A GValue is freed with g_free, and can't be
-    // copied uninitialized.
+    // copied uninitialized.  A type whose copy takes a reference, such
+    // as GIOChannel, returns the zeroed block itself, which is kept.
     GType gtype = gig_type_get_gtype_from_obj(type);
     void *boxed;
     if (glib_check_version(2, 76, 0) != NULL && G_TYPE_IS_BOXED(gtype)
         && gtype != G_TYPE_VALUE) {
         void *zeroed = g_malloc0(size);
         boxed = g_boxed_copy(gtype, zeroed);
-        g_free(zeroed);
+        if (boxed != zeroed)
+            g_free(zeroed);
     }
     else
         boxed = g_malloc0(size);
