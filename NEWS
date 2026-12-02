@@ -130,6 +130,8 @@ New features
  - scheme->variant and variant->scheme, in (gi types), convert
    between Scheme values and GVariants by type string, standing in for
    g_variant_new and g_variant_get.
+ - string->bytes, in (gi types), makes a GBytes of a string's UTF-8
+   encoding, for functions such as widget-class:set-template.
  - The new (gi gtk-helpers) module stands in for GTK functions that
    take variable arguments: text-buffer-create-tag,
    text-buffer-insert-with-tags, list-store-set! and tree-store-set!.

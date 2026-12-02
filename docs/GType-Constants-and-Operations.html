@@ -121,7 +121,8 @@ specified <var class="var">gtype</var> as GType integers.
 
 <ul class="mini-toc">
 <li><a href="#GVariants" accesskey="1">GVariants</a></li>
-<li><a href="#GValues" accesskey="2">GValues</a></li>
+<li><a href="#GBytes" accesskey="2">GBytes</a></li>
+<li><a href="#GValues" accesskey="3">GValues</a></li>
 </ul>
 <div class="subsection-level-extent" id="GVariants">
 <h4 class="subsection"><span>3.3.1 GVariants<a class="copiable-link" href="#GVariants"> &para;</a></span></h4>
@@ -155,8 +156,20 @@ bytevector.
 </p></dd></dl>
 
 </div>
+<div class="subsection-level-extent" id="GBytes">
+<h4 class="subsection"><span>3.3.2 GBytes<a class="copiable-link" href="#GBytes"> &para;</a></span></h4>
+
+<dl class="first-deffn">
+<dt class="deffn" id="index-string_002d_003ebytes"><span class="category-def">Procedure: </span><span><strong class="def-name">string-&gt;bytes</strong> <var class="def-var-arguments">string</var><a class="copiable-link" href="#index-string_002d_003ebytes"> &para;</a></span></dt>
+<dd><p>Returns a <code class="code">&lt;GBytes&gt;</code> holding <var class="var">string</var> encoded in UTF-8,
+without a terminating NUL, as <code class="code">(bytes:new (string-&gt;utf8
+<var class="var">string</var>))</code> does, but without loading GLib&rsquo;s typelib.  Functions
+such as <code class="code">widget-class:set-template</code> take their text this way.
+</p></dd></dl>
+
+</div>
 <div class="subsection-level-extent" id="GValues">
-<h4 class="subsection"><span>3.3.2 GValues<a class="copiable-link" href="#GValues"> &para;</a></span></h4>
+<h4 class="subsection"><span>3.3.3 GValues<a class="copiable-link" href="#GValues"> &para;</a></span></h4>
 <a class="index-entry-id" id="index-GValue"></a>
 
 <p>A <code class="code">&lt;GValue&gt;</code> holds a value of any GType.  Functions that take or
