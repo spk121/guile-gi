@@ -452,33 +452,29 @@ BIG_ENDIAN
 @node Flags and Enums
 @subsection Flags and Enums
 
-When a typelib file contains a set of flags or enums, Guile-GI creates a
-class for that set.  That class contains an association map between
-symbols and values.
-
-For example, when Guile-GI encounters the  @code{G_APPLICATION_FLAGS}
-flags collection, it creates a GOOPS type @code{<GApplicationFlags>}.
-Its association map can be queried two ways.
+Wherever native code takes an enum, give it one of the enum's names as
+a symbol; wherever it takes flags, a symbol or a list of symbols.  The
+names are the C names in lower case, without the type's prefix and with
+hyphens:
 @example
-;; In C, (G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE)
+;; In C, gtk_box_new (GTK_ORIENTATION_VERTICAL, 0)
+(box:new 'vertical 0)
+;; In C, G_APPLICATION_HANDLES_OPEN | G_APPLICATION_NON_UNIQUE
+(application:new "org.example.App" '(handles-open non-unique))
+@end example
+
+For each set of enums or flags in a typelib, Guile-GI creates a class,
+such as @code{<GBusType>} or @code{<GApplicationFlags>}.  What native
+code gives back is an object of that class, and these procedures make
+one explicitly, which is needed less often:
+@example
+(symbol->enum <GBusType> 'system)
+(symbol->bus-type 'system)
 (list->flags <GApplicationFlags> '(handles-open non-unique))
 (list->application-flags '(handles-open non-unique))
 @end example
-
-Enums are similar, except not accessed as lists.
-@example
-;; In C, the enum G_BUS_TYPE_SYSTEM
-(symbol->enum <GBusType> 'system)
-(symbol->bus-type 'system)
-@end example
-
-A function's enum argument can also be given as one of the enum's
-symbols, and a flags argument as a symbol or a list of symbols, as can
-a property or a @code{<GValue>}.  The explicit forms above work too.
-@example
-(box:new 'vertical 0)
-(application:new "org.example.App" '(handles-open non-unique))
-@end example
+@xref{Enums and Flags}, for where symbols are taken, what comes back,
+and when the objects or numbers are needed.
 
 @node Structs and Unions
 @subsection Structs and Unions
@@ -2171,33 +2167,106 @@ A value that doesn't fit the type raises @code{wrong-type-arg} or
 
 @node Enums and Flags
 @section Enums and Flags
-While GObject is an OOP framework and as such mainly focuses on objects,
-there also exists functionality to deal with enumerated types.
-Enumerated types are a way of converting raw numbers into meaningful
-expressions and broadly fit into two categories: enumerations and flags.
-Both assign tokens to numerical values at compile time, but their use
-is different.  Enumerations are used for equality checks only, whereas
-flags can be composed through bitwise or, tested by bitwise and, and
-operated on in other ways -- as long as the basic operations are
-bitwise, the result will make some sense.
+@cindex enums
+@cindex flags
 
-In Scheme, the closest analogues to enumerations and flags are symbols
-and symbol lists.  Symbol equality can be checked with @code{eq?},
-symbol list equality with @code{equal?} and in Guile specifically, the
-other operations can be implemented based on the @code{lset-*}
-procedures.@footnote{Other implementations may offer similar functions
--- otherwise they can be implemented by the user themselves.}  However,
-both of these lose information needed to convert them into a numerical
-representation.
+An enum is one of a set of named values, such as the
+@code{GtkOrientation} @code{GTK_ORIENTATION_VERTICAL}.  Flags are a set
+of named bits, any of which may be set together, such as the
+@code{GApplicationFlags} @code{G_APPLICATION_HANDLES_OPEN} and
+@code{G_APPLICATION_NON_UNIQUE}.  In Scheme, the names are symbols:
+@code{vertical}, @code{handles-open} and @code{non-unique}, the C name
+in lower case, without the type's prefix, and with hyphens.
 
-In Guile-GI, we bind enumerations and flags to GOOPS objects as we do
-with every other object type. Specifically, enums derive from
-@code{<GEnum>} and flags derive from @code{<GFlags>}.
+@subsection Giving an enum or flags: symbols
 
-The objects are needed less often than this suggests: an enum argument,
-property or @code{<GValue>} can be given as one of the enum's symbols,
-and a flags argument, property or @code{<GValue>} as a symbol or a list
-of symbols (@pxref{Flags and Enums}).
+Wherever native code takes an enum, it can be given one of the enum's
+symbols, and wherever it takes flags, a symbol, for one flag, or a list
+of symbols:
+
+@itemize
+@item
+function and method arguments, including in/out arguments;
+@item
+the elements of an array of enums or flags, as a list or a vector of
+symbols (or, for flags, of symbols and lists of symbols);
+@item
+properties, in @code{make} and when set;
+@item
+@code{<GValue>}s (@pxref{GType Constants and Operations});
+@item
+what a callback, virtual function override or signal handler returns
+for an enum or flags result or output.
+@end itemize
+
+@example
+(box:new 'vertical 0)
+(file:query-file-type file 'nofollow-symlinks #f)
+(make <GApplication> #:application-id "org.example.App"
+      #:flags '(handles-open non-unique))
+(set! (application:flags app) 'non-unique)
+@end example
+
+A symbol that isn't one of the type's names raises @code{out-of-range}.
+The same places also take an enum or flags value, as Guile-GI returns
+them (see below), or a number: one of the enum's values, or a number
+made of the flags' bits, or @code{out-of-range} is raised.
+
+@subsection Getting an enum or flags back
+
+An enum or flags that native code gives Scheme is an object of the
+type's class, which derives from @code{<GEnum>} or @code{<GFlags>}:
+@code{<GtkOrientation>} or @code{<GApplicationFlags>}, for example.
+This is so for return values, @emph{out} arguments, the new value of an
+@emph{in/out} argument, which is returned after the procedure's return
+value (@pxref{Function Parameters Arity and Return Values}), the
+elements of arrays, which are vectors, property values, and the
+arguments of signal handlers and callbacks.  The object displays as its
+symbol, or its list of symbols, and is turned into one with
+@code{enum->symbol} or @code{flags->list}:
+
+@example
+(define type (file:query-file-type (file:new-for-path "/") '() #f))
+type                            ; @result{} #<<GFileType> directory>
+(enum->symbol type)             ; @result{} directory
+(eq? (enum->symbol type) 'directory) ; @result{} #t
+
+(define flags (application:flags app))
+(flags->list flags)             ; @result{} (non-unique handles-open)
+(flags-set? flags 'non-unique)  ; @result{} #t
+@end example
+
+Because an enum or flags object isn't a symbol, compare it with
+@code{enum->symbol} or @code{flags->list} first, or with
+@code{flags-set?} for one flag.  @code{equal?} compares two objects of
+the same type, and @code{=} an object with another or a number; neither
+matches an object against a symbol or a list.
+
+@subsection When you need the objects or numbers
+
+Symbols cover what native code takes, but some work needs the objects or
+their numbers:
+
+@itemize
+@item
+Combining flags.  @code{flags-union}, @code{flags-intersection},
+@code{flags-difference} and the other flag operations below take flags
+objects, not lists; @code{list->flags} makes one from a list of
+symbols, given the class, as in @code{(list->flags <GApplicationFlags>
+'(non-unique))}, or as its own procedure, such as
+@code{list->application-flags}.
+@item
+A native integer that holds an enum or flags but isn't typed as one, in
+a function argument, a struct field or a @code{GVariant}: give it
+@code{enum->number} or @code{flags->number} of the symbol or list, with
+the class, as in @code{(flags->number <GApplicationFlags>
+'(non-unique))}, and turn a number back with @code{number->enum} or
+@code{number->flags}.
+@item
+Listing a type's names, with @code{enum-universe}.
+@end itemize
+
+The procedures that make and take apart enums and flags follow.
 
 @subsection Conversions
 @deffn Procedure number->enum (class <class>) (number <number>)

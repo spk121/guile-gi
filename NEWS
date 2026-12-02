@@ -126,7 +126,9 @@ New features
  - A function's enum argument may be a symbol, and a flags argument a
    symbol or a list of symbols, as for properties: (box:new 'vertical
    0) needed (symbol->enum <GtkOrientation> 'vertical).  A flags
-   property or <GValue> may be a single symbol too.
+   property or <GValue> may be a single symbol too.  The elements of an
+   array of enums or flags may be symbols, and an enum or flags
+   argument, or element, may also be a number.
  - set-properties! sets several properties of an object in one call,
    as g_object_set does, checking every value before setting any.
  - scheme->variant and variant->scheme, in (gi types), convert
