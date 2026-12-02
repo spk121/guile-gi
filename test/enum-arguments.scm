@@ -63,4 +63,21 @@
         (file-test? "/" '(exists is-regular))
         (file-test? "/" 'is-regular)))
 
+;; Numbers, as properties and <GValue>s take them, were refused.
+(test-equal "an enum argument as a number"
+  '(big-endian little-endian)
+  (list (byte-order-after 0) (byte-order-after 1)))
+
+(test-equal "a number that isn't one of the enum's values"
+  'out-of-range
+  (catch #t (lambda () (byte-order-after 7) 'no-error)
+    (lambda (key . args) key)))
+
+(test-equal "a flags argument as a number"
+  '(directory)
+  (list (enum->symbol (file:query-file-type (file:new-for-path "/")
+                                            (flags->number (list->flags <GFileQueryInfoFlags>
+                                                                        '(nofollow-symlinks)))
+                                            #f))))
+
 (test-end "enum-arguments")
