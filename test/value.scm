@@ -254,6 +254,17 @@
     (set! (application:flags app) 'non-unique)
     (flags->list (application:flags app))))
 
+;; A flags <GValue> took any number, and raised out-of-range only when
+;; it was read.
+(test-equal "set flags with a number that has bits that aren't the flags'"
+  'out-of-range
+  (catch #t
+    (lambda ()
+      (let ((value (make <GValue>)))
+        (set! (value (get-gtype <GApplicationFlags>)) (expt 2 30))
+        'no-error))
+    (lambda (key . args) key)))
+
 (test-error "getset enum with a number that isn't one of its values"
   #t
   (value-passthrough (get-gtype <GFileType>) 1000))

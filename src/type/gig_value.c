@@ -211,8 +211,15 @@ gig_value_from_scm(GValue *value, SCM obj)
     {
         if (SCM_IS_A_P(obj, gig_flags_type()))
             g_value_set_flags(value, gig_flags_to_uint(obj));
-        else if (scm_is_unsigned_integer(obj, 0, G_MAXUINT))
+        else if (scm_is_unsigned_integer(obj, 0, G_MAXUINT)) {
+            // Made of the flags' bits, as for an enum's values.
+            GFlagsClass *klass = g_type_class_ref(value_type);
+            bool valid = (scm_to_uint(obj) & ~klass->mask) == 0;
+            g_type_class_unref(klass);
+            if (!valid)
+                return GIG_VALUE_OUT_OF_RANGE;
             g_value_set_flags(value, scm_to_uint(obj));
+        }
         else if (scm_is_list(obj) || scm_is_symbol(obj)) {
             // A symbol is one flag, as for function arguments.
             SCM type = gig_type_get_scheme_type(value_type);
