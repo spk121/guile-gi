@@ -1681,14 +1681,16 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             arg->v_pointer = ptr;
             LATER_FREE_CONTAINER(ptr);
             SCM iter = object;
+            // Each element is converted as a single argument is.
+            SCM type = enum_class(&meta->params[0]);
 
             for (size_t i = 0; i < length; i++, iter = scm_cdr(iter))
                 switch (fundamental_item_type) {
                 case G_TYPE_ENUM:
-                    ptr[i] = gig_enum_to_int(scm_car(iter));
+                    ptr[i] = scm_to_enum_value(subr, argpos, type, scm_car(iter));
                     break;
                 case G_TYPE_FLAGS:
-                    ptr[i] = (int)gig_flags_to_uint(scm_car(iter));
+                    ptr[i] = (int)scm_to_flags_value(subr, argpos, type, scm_car(iter));
                     break;
                 }
         }

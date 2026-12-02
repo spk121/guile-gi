@@ -80,4 +80,25 @@
                                                                         '(nofollow-symlinks)))
                                             #f))))
 
+;; Arrays of enums and flags took only enum and flags values, not the
+;; symbols that a single argument takes.  GIMarshallingTests' functions
+;; check the values they are given.
+(define have-marshall? (false-if-exception (require "Marshall" "1.0")))
+(when have-marshall?
+  (for-each (lambda (name) (load-by-name "Marshall" name))
+            '("array_enum_in" "array_flags_in")))
+(unless have-marshall? (test-skip 3))
+
+(test-assert "an array of enums as symbols"
+  (begin (array-enum-in '(value1 value2 value3)) #t))
+
+(test-assert "an array of flags as symbols, lists and numbers"
+  (begin (array-flags-in (vector 'value1 '(value2) 4)) ; value3 is 4
+         #t))
+
+(test-equal "an array with a symbol that isn't the enum's"
+  'out-of-range
+  (catch #t (lambda () (array-enum-in '(value1 nonsense)) 'no-error)
+    (lambda (key . args) key)))
+
 (test-end "enum-arguments")
