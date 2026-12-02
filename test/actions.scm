@@ -1,4 +1,4 @@
-(use-modules (gi) (gi actions) (gi util)
+(use-modules (gi) (gi actions) (gi types) (gi util)
              (oop goops)
              (srfi srfi-64))
 
@@ -47,6 +47,18 @@
     (action-group:change-action-state group "dark" (variant:new-boolean #t))
     ;; The procedure didn't set the state, so it is unchanged.
     (list requested (variant:get-boolean? (action-group:get-action-state group "dark")))))
+
+(test-equal "an initial state given as a GVariant"
+  '(5 7)
+  (let ((group (simple-action-group:new)))
+    (add-action-entries group `(("volume" #f "i" ,(scheme->variant "i" 5))))
+    (let ((before (variant->scheme (action-group:get-action-state group "volume"))))
+      (action-group:activate-action group "volume" (scheme->variant "i" 7))
+      (list before (variant->scheme (action-group:get-action-state group "volume"))))))
+
+(test-error "an initial state that is neither text nor a GVariant"
+  'wrong-type-arg
+  (add-action-entries (simple-action-group:new) '(("volume" #f "i" 5))))
 
 (test-equal "a name alone"
   '(#t)
