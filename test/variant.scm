@@ -65,4 +65,18 @@
   'misc-error
   (error-key (lambda () (scheme->variant "a*" '()))))
 
+;;; string->bytes, also in (gi types)
+
+(test-equal "string->bytes holds the string in UTF-8"
+  (string->utf8 "hé")
+  (bytes:get-data (string->bytes "hé")))
+
+(test-equal "string->bytes of an empty string"
+  0
+  (bytes:get-size (string->bytes "")))
+
+(test-equal "string->bytes needs a string"
+  'wrong-type-arg
+  (error-key (lambda () (string->bytes 'symbol))))
+
 (test-end "variant")

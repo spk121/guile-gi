@@ -179,15 +179,13 @@ same way.
 </p>
 <div class="example">
 <pre class="example-preformatted">(use-modules (gi) (gi types) (gi util)
-             (ice-9 match)
-             (rnrs bytevectors))
+             (ice-9 match))
 
-;; GLib's bytes:new holds the template.  GObject has a register-type of
-;; its own, which would hide guile-gi's, so it is renamed out of the
-;; way.  GTK and Gio each have an application:new; Gio's becomes
-;; %application:new, so that application:new makes a GtkApplication.
-(use-typelibs ((&quot;GLib&quot; &quot;2.0&quot;) #:select (bytes:new))
-              ((&quot;GObject&quot; &quot;2.0&quot;) #:renamer (protect 'register-type))
+;; GObject has a register-type of its own, which would hide
+;; guile-gi's, so it is renamed out of the way.  GTK and Gio each have
+;; an application:new; Gio's becomes %application:new, so that
+;; application:new makes a GtkApplication.
+(use-typelibs ((&quot;GObject&quot; &quot;2.0&quot;) #:renamer (protect 'register-type))
               ((&quot;Gio&quot; &quot;2.0&quot;) #:renamer (protect* '(application:new)))
               (&quot;Gtk&quot; &quot;4.0&quot;))
 
@@ -254,9 +252,11 @@ same way.
 
 ;; GLib calls this once, with the window's class, before the first
 ;; window is made.  It gives the class its template, and the builder
-;; scope in which the template's handlers are found.
+;; scope in which the template's handlers are found.  The template is
+;; passed as a GBytes, which string-&gt;bytes, from (gi types), makes from
+;; the string.
 (define (window-class-init class)
-  (widget-class:set-template class (bytes:new (string-&gt;utf8 template)))
+  (widget-class:set-template class (string-&gt;bytes template))
   (widget-class:set-template-scope class (make &lt;ButtonScope&gt;)))
 
 ;; The window's class.  register-type makes a new class, ButtonWindow,

@@ -2104,6 +2104,16 @@ bytevector.
 @end deffn
 
 @c ----------------------------------------------------------------
+@subsection GBytes
+
+@deffn Procedure string->bytes string
+Returns a @code{<GBytes>} holding @var{string} encoded in UTF-8,
+without a terminating NUL, as @code{(bytes:new (string->utf8
+@var{string}))} does, but without loading GLib's typelib.  Functions
+such as @code{widget-class:set-template} take their text this way.
+@end deffn
+
+@c ----------------------------------------------------------------
 @subsection GValues
 @cindex GValue
 

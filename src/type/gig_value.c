@@ -831,6 +831,19 @@ scheme_to_variant(SCM s_type, SCM value)
     return gig_type_transfer_object(G_TYPE_VARIANT, v, GI_TRANSFER_EVERYTHING);
 }
 
+// (string->bytes string): a GBytes holding STRING in UTF-8, without a
+// terminating NUL, as (bytes:new (string->utf8 string)) makes.
+static SCM
+string_to_bytes(SCM s_string)
+{
+    SCM_ASSERT_TYPE(scm_is_string(s_string), s_string, SCM_ARG1, "string->bytes", "string");
+    size_t len;
+    char *str = scm_to_utf8_stringn(s_string, &len);
+    GBytes *bytes = g_bytes_new(str, len);
+    free(str);
+    return gig_type_transfer_object(G_TYPE_BYTES, bytes, GI_TRANSFER_EVERYTHING);
+}
+
 static SCM
 variant_to_scm(GVariant *v)
 {
@@ -929,4 +942,5 @@ gig_init_value(void)
     scm_c_define_gsubr("%transform", 2, 0, 0, gig_value_transform);
     scm_c_define_gsubr("scheme->variant", 2, 0, 0, scheme_to_variant);
     scm_c_define_gsubr("variant->scheme", 1, 0, 0, variant_to_scheme);
+    scm_c_define_gsubr("string->bytes", 1, 0, 0, string_to_bytes);
 }
