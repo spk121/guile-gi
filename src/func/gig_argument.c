@@ -452,40 +452,64 @@ scm_to_c_integer(S2C_ARG_DECL)
 // An enum argument may be given as one of its enum's values, or as its
 // symbol; a flags argument as a flags value, a symbol or a list of
 // symbols.  The method's specializer doesn't check them.
+// The class of META's enum or flags type.  One without a GType has its
+// typelib entry.  Its class is defined when it is loaded: it may not
+// have been, if only a function that takes it was.
+static SCM
+enum_class(GigTypeMeta *meta)
+{
+    if (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS) {
+        SCM type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        if (scm_is_unknown_class(type)) {
+            gig_type_define_with_info(meta->enum_info, SCM_EOL);
+            type = gig_type_get_scheme_type_with_info(meta->enum_info);
+        }
+        return type;
+    }
+    return gig_type_get_scheme_type(meta->gtype);
+}
+
+// The value of an enum of class TYPE given as one of its symbols, a
+// number or an enum, as an argument or an element of an array.
+static int
+scm_to_enum_value(const char *subr, int argpos, SCM type, SCM object)
+{
+    if (scm_is_symbol(object))
+        object = gig_symbol_to_enum(type, object);
+    else if (scm_is_exact_integer(object))
+        object = gig_number_to_enum(type, object);
+    else if (!SCM_IS_A_P(object, type))
+        scm_wrong_type_arg_msg(subr, argpos, object, "enum value, symbol or number");
+    return gig_enum_to_int(object);
+}
+
+// The value of flags of class TYPE given as a symbol, a list of
+// symbols, a number or flags.
+static unsigned
+scm_to_flags_value(const char *subr, int argpos, SCM type, SCM object)
+{
+    if (scm_is_symbol(object))
+        object = scm_list_1(object);
+    if (scm_is_list(object))
+        object = gig_list_to_flags(type, object);
+    else if (scm_is_exact_integer(object))
+        object = gig_number_to_flags(type, object);
+    else if (!SCM_IS_A_P(object, type))
+        scm_wrong_type_arg_msg(subr, argpos, object,
+                               "flags value, symbol, list of symbols or number");
+    return gig_flags_to_uint(object);
+}
+
 static void
 scm_to_c_enum(S2C_ARG_DECL)
 {
     TRACE_S2C();
     GType fundamental_type = G_TYPE_FUNDAMENTAL(meta->gtype);
-    // An enum or flags type without a GType has its typelib entry.  Its
-    // class is defined when it is loaded: it may not have been, if only
-    // a function that takes it was.
-    SCM type;
-    if (meta->gtype == G_TYPE_ENUM || meta->gtype == G_TYPE_FLAGS) {
-        type = gig_type_get_scheme_type_with_info(meta->enum_info);
-        if (scm_is_unknown_class(type)) {
-            gig_type_define_with_info(meta->enum_info, SCM_EOL);
-            type = gig_type_get_scheme_type_with_info(meta->enum_info);
-        }
-    }
-    else
-        type = gig_type_get_scheme_type(meta->gtype);
-    if (fundamental_type == G_TYPE_ENUM) {
-        if (scm_is_symbol(object))
-            object = gig_symbol_to_enum(type, object);
-        else if (!SCM_IS_A_P(object, type))
-            scm_wrong_type_arg_msg(subr, argpos, object, "enum value or symbol");
-        arg->v_int = gig_enum_to_int(object);
-    }
-    else if (fundamental_type == G_TYPE_FLAGS) {
-        if (scm_is_symbol(object))
-            object = scm_list_1(object);
-        if (scm_is_list(object))
-            object = gig_list_to_flags(type, object);
-        else if (!SCM_IS_A_P(object, type))
-            scm_wrong_type_arg_msg(subr, argpos, object, "flags value, symbol or list of symbols");
-        arg->v_uint = gig_flags_to_uint(object);
-    }
+    SCM type = enum_class(meta);
+    if (fundamental_type == G_TYPE_ENUM)
+        arg->v_int = scm_to_enum_value(subr, argpos, type, object);
+    else if (fundamental_type == G_TYPE_FLAGS)
+        arg->v_uint = scm_to_flags_value(subr, argpos, type, object);
     else
         UNHANDLED;
 }
@@ -1657,14 +1681,16 @@ scm_to_c_native_interface_array(S2C_ARG_DECL)
             arg->v_pointer = ptr;
             LATER_FREE_CONTAINER(ptr);
             SCM iter = object;
+            // Each element is converted as a single argument is.
+            SCM type = enum_class(&meta->params[0]);
 
             for (size_t i = 0; i < length; i++, iter = scm_cdr(iter))
                 switch (fundamental_item_type) {
                 case G_TYPE_ENUM:
-                    ptr[i] = gig_enum_to_int(scm_car(iter));
+                    ptr[i] = scm_to_enum_value(subr, argpos, type, scm_car(iter));
                     break;
                 case G_TYPE_FLAGS:
-                    ptr[i] = (int)gig_flags_to_uint(scm_car(iter));
+                    ptr[i] = (int)scm_to_flags_value(subr, argpos, type, scm_car(iter));
                     break;
                 }
         }

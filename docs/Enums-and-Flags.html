@@ -29,8 +29,10 @@ Free Documentation License". -->
 <style type="text/css">
 <!--
 a.copiable-link {visibility: hidden; text-decoration: none; line-height: 0em}
+div.example {margin-left: 3.2em}
 span:hover a.copiable-link {visibility: visible}
 strong.def-name {font-family: monospace; font-weight: bold; font-size: larger}
+ul.mark-bullet {list-style-type: disc}
 -->
 </style>
 <link rel="stylesheet" type="text/css" href="document-1.0.1.css">
@@ -46,40 +48,115 @@ Next: <a href="Utilities.html" accesskey="n" rel="next">Utilities</a>, Previous:
 </div>
 <hr>
 <h3 class="section" id="Enums-and-Flags-1"><span>3.4 Enums and Flags<a class="copiable-link" href="#Enums-and-Flags-1"> &para;</a></span></h3>
-<p>While GObject is an OOP framework and as such mainly focuses on objects,
-there also exists functionality to deal with enumerated types.
-Enumerated types are a way of converting raw numbers into meaningful
-expressions and broadly fit into two categories: enumerations and flags.
-Both assign tokens to numerical values at compile time, but their use
-is different.  Enumerations are used for equality checks only, whereas
-flags can be composed through bitwise or, tested by bitwise and, and
-operated on in other ways &ndash; as long as the basic operations are
-bitwise, the result will make some sense.
-</p>
-<p>In Scheme, the closest analogues to enumerations and flags are symbols
-and symbol lists.  Symbol equality can be checked with <code class="code">eq?</code>,
-symbol list equality with <code class="code">equal?</code> and in Guile specifically, the
-other operations can be implemented based on the <code class="code">lset-*</code>
-procedures.<a class="footnote" id="DOCF3" href="#FOOT3"><sup>3</sup></a>  However,
-both of these lose information needed to convert them into a numerical
-representation.
-</p>
-<p>In Guile-GI, we bind enumerations and flags to GOOPS objects as we do
-with every other object type. Specifically, enums derive from
-<code class="code">&lt;GEnum&gt;</code> and flags derive from <code class="code">&lt;GFlags&gt;</code>.
-</p>
-<p>The objects are needed less often than this suggests: an enum argument,
-property or <code class="code">&lt;GValue&gt;</code> can be given as one of the enum&rsquo;s symbols,
-and a flags argument, property or <code class="code">&lt;GValue&gt;</code> as a symbol or a list
-of symbols (see <a class="pxref" href="Flags-and-Enums.html">Flags and Enums</a>).
+<a class="index-entry-id" id="index-enums"></a>
+<a class="index-entry-id" id="index-flags"></a>
+
+<p>An enum is one of a set of named values, such as the
+<code class="code">GtkOrientation</code> <code class="code">GTK_ORIENTATION_VERTICAL</code>.  Flags are a set
+of named bits, any of which may be set together, such as the
+<code class="code">GApplicationFlags</code> <code class="code">G_APPLICATION_HANDLES_OPEN</code> and
+<code class="code">G_APPLICATION_NON_UNIQUE</code>.  In Scheme, the names are symbols:
+<code class="code">vertical</code>, <code class="code">handles-open</code> and <code class="code">non-unique</code>, the C name
+in lower case, without the type&rsquo;s prefix, and with hyphens.
 </p>
 <ul class="mini-toc">
-<li><a href="#Conversions" accesskey="1">Conversions</a></li>
-<li><a href="#Standard-Procedure-overrides" accesskey="2">Standard Procedure overrides</a></li>
-<li><a href="#R6RS_002desque-flag-operations" accesskey="3">R6RS-esque flag operations</a></li>
+<li><a href="#Giving-an-enum-or-flags_003a-symbols" accesskey="1">Giving an enum or flags: symbols</a></li>
+<li><a href="#Getting-an-enum-or-flags-back" accesskey="2">Getting an enum or flags back</a></li>
+<li><a href="#When-you-need-the-objects-or-numbers" accesskey="3">When you need the objects or numbers</a></li>
+<li><a href="#Conversions" accesskey="4">Conversions</a></li>
+<li><a href="#Standard-Procedure-overrides" accesskey="5">Standard Procedure overrides</a></li>
+<li><a href="#R6RS_002desque-flag-operations" accesskey="6">R6RS-esque flag operations</a></li>
 </ul>
+<div class="subsection-level-extent" id="Giving-an-enum-or-flags_003a-symbols">
+<h4 class="subsection"><span>3.4.1 Giving an enum or flags: symbols<a class="copiable-link" href="#Giving-an-enum-or-flags_003a-symbols"> &para;</a></span></h4>
+
+<p>Wherever native code takes an enum, it can be given one of the enum&rsquo;s
+symbols, and wherever it takes flags, a symbol, for one flag, or a list
+of symbols:
+</p>
+<ul class="itemize mark-bullet">
+<li>function and method arguments, including in/out arguments;
+</li><li>the elements of an array of enums or flags, as a list or a vector of
+symbols (or, for flags, of symbols and lists of symbols);
+</li><li>properties, in <code class="code">make</code> and when set;
+</li><li><code class="code">&lt;GValue&gt;</code>s (see <a class="pxref" href="GType-Constants-and-Operations.html">GType Constants and Operations</a>);
+</li><li>what a callback, virtual function override or signal handler returns
+for an enum or flags result or output.
+</li></ul>
+
+<div class="example">
+<pre class="example-preformatted">(box:new 'vertical 0)
+(file:query-file-type file 'nofollow-symlinks #f)
+(make &lt;GApplication&gt; #:application-id &quot;org.example.App&quot;
+      #:flags '(handles-open non-unique))
+(set! (application:flags app) 'non-unique)
+</pre></div>
+
+<p>A symbol that isn&rsquo;t one of the type&rsquo;s names raises <code class="code">out-of-range</code>.
+The same places also take an enum or flags value, as Guile-GI returns
+them (see below), or a number: one of the enum&rsquo;s values, or a number
+made of the flags&rsquo; bits, or <code class="code">out-of-range</code> is raised.
+</p>
+</div>
+<div class="subsection-level-extent" id="Getting-an-enum-or-flags-back">
+<h4 class="subsection"><span>3.4.2 Getting an enum or flags back<a class="copiable-link" href="#Getting-an-enum-or-flags-back"> &para;</a></span></h4>
+
+<p>An enum or flags that native code gives Scheme is an object of the
+type&rsquo;s class, which derives from <code class="code">&lt;GEnum&gt;</code> or <code class="code">&lt;GFlags&gt;</code>:
+<code class="code">&lt;GtkOrientation&gt;</code> or <code class="code">&lt;GApplicationFlags&gt;</code>, for example.
+This is so for return values, <em class="emph">out</em> arguments, the new value of an
+<em class="emph">in/out</em> argument, which is returned after the procedure&rsquo;s return
+value (see <a class="pxref" href="Function-Parameters-Arity-and-Return-Values.html">Function Parameters, Arity, and Return Values</a>), the
+elements of arrays, which are vectors, property values, and the
+arguments of signal handlers and callbacks.  The object displays as its
+symbol, or its list of symbols, and is turned into one with
+<code class="code">enum-&gt;symbol</code> or <code class="code">flags-&gt;list</code>:
+</p>
+<div class="example">
+<pre class="example-preformatted">(define type (file:query-file-type (file:new-for-path &quot;/&quot;) '() #f))
+type                            ; &rArr; #&lt;&lt;GFileType&gt; directory&gt;
+(enum-&gt;symbol type)             ; &rArr; directory
+(eq? (enum-&gt;symbol type) 'directory) ; &rArr; #t
+
+(define flags (application:flags app))
+(flags-&gt;list flags)             ; &rArr; (non-unique handles-open)
+(flags-set? flags 'non-unique)  ; &rArr; #t
+</pre></div>
+
+<p>Because an enum or flags object isn&rsquo;t a symbol, compare it with
+<code class="code">enum-&gt;symbol</code> or <code class="code">flags-&gt;list</code> first, or with
+<code class="code">flags-set?</code> for one flag.  <code class="code">equal?</code> compares two objects of
+the same type, and <code class="code">=</code> an object with another or a number; neither
+matches an object against a symbol or a list.
+</p>
+</div>
+<div class="subsection-level-extent" id="When-you-need-the-objects-or-numbers">
+<h4 class="subsection"><span>3.4.3 When you need the objects or numbers<a class="copiable-link" href="#When-you-need-the-objects-or-numbers"> &para;</a></span></h4>
+
+<p>Symbols cover what native code takes, but some work needs the objects or
+their numbers:
+</p>
+<ul class="itemize mark-bullet">
+<li>Combining flags.  <code class="code">flags-union</code>, <code class="code">flags-intersection</code>,
+<code class="code">flags-difference</code> and the other flag operations below take flags
+objects, not lists; <code class="code">list-&gt;flags</code> makes one from a list of
+symbols, given the class, as in <code class="code">(list-&gt;flags &lt;GApplicationFlags&gt;
+'(non-unique))</code>, or as its own procedure, such as
+<code class="code">list-&gt;application-flags</code>.
+</li><li>A native integer that holds an enum or flags but isn&rsquo;t typed as one, in
+a function argument, a struct field or a <code class="code">GVariant</code>: give it
+<code class="code">enum-&gt;number</code> or <code class="code">flags-&gt;number</code> of the symbol or list, with
+the class, as in <code class="code">(flags-&gt;number &lt;GApplicationFlags&gt;
+'(non-unique))</code>, and turn a number back with <code class="code">number-&gt;enum</code> or
+<code class="code">number-&gt;flags</code>.
+</li><li>Listing a type&rsquo;s names, with <code class="code">enum-universe</code>.
+</li></ul>
+
+<p>The procedures that make and take apart enums and flags follow.
+</p>
+</div>
 <div class="subsection-level-extent" id="Conversions">
-<h4 class="subsection"><span>3.4.1 Conversions<a class="copiable-link" href="#Conversions"> &para;</a></span></h4>
+<h4 class="subsection"><span>3.4.4 Conversions<a class="copiable-link" href="#Conversions"> &para;</a></span></h4>
 <dl class="first-deffn">
 <dt class="deffn" id="index-number_002d_003eenum"><span class="category-def">Procedure: </span><span><strong class="def-name">number-&gt;enum</strong> <var class="def-var-arguments">(class &lt;class&gt;) (number &lt;number&gt;)</var><a class="copiable-link" href="#index-number_002d_003eenum"> &para;</a></span></dt>
 <dt class="deffnx def-cmd-deffn" id="index-number_002d_003eenum-1"><span class="category-def">Procedure: </span><span><strong class="def-name">number-&gt;enum</strong> <var class="def-var-arguments">(class &lt;class&gt;)</var><a class="copiable-link" href="#index-number_002d_003eenum-1"> &para;</a></span></dt>
@@ -168,7 +245,7 @@ Curries. Binds <var class="var">flags</var> on <var class="var">type</var>.
 
 </div>
 <div class="subsection-level-extent" id="Standard-Procedure-overrides">
-<h4 class="subsection"><span>3.4.2 Standard Procedure overrides<a class="copiable-link" href="#Standard-Procedure-overrides"> &para;</a></span></h4>
+<h4 class="subsection"><span>3.4.5 Standard Procedure overrides<a class="copiable-link" href="#Standard-Procedure-overrides"> &para;</a></span></h4>
 <p><code class="code">&lt;GEnum&gt;</code> and <code class="code">&lt;GFlags&gt;</code> display as their symbolic/list
 representation and also use them in write in lieu of their addresses.
 Enumerations can be numerically compared to enumerations and numbers
@@ -178,7 +255,7 @@ and flags of the same type using <code class="code">equal?</code>.
 </p>
 </div>
 <div class="subsection-level-extent" id="R6RS_002desque-flag-operations">
-<h4 class="subsection"><span>3.4.3 R6RS-esque flag operations<a class="copiable-link" href="#R6RS_002desque-flag-operations"> &para;</a></span></h4>
+<h4 class="subsection"><span>3.4.6 R6RS-esque flag operations<a class="copiable-link" href="#R6RS_002desque-flag-operations"> &para;</a></span></h4>
 <p>Some would certainly like to see an equivalence the enumerated types
 discussed above and R6RS enum sets. However, it turns out, that they are
 not compatible.  Enumerations are not enum sets, because they are not
@@ -259,14 +336,6 @@ set with respect to <code class="code">(flags-mask class)</code>.
 </p></dd></dl>
 
 </div>
-</div>
-<div class="footnotes-segment">
-<hr>
-<h4 class="footnotes-heading">Footnotes</h4>
-
-<h5 class="footnote-body-heading"><a id="FOOT3" href="#DOCF3">(3)</a></h5>
-<p>Other implementations may offer similar functions
-&ndash; otherwise they can be implemented by the user themselves.</p>
 </div>
 <hr>
 <div class="nav-panel">

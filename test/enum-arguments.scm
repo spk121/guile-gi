@@ -63,4 +63,42 @@
         (file-test? "/" '(exists is-regular))
         (file-test? "/" 'is-regular)))
 
+;; Numbers, as properties and <GValue>s take them, were refused.
+(test-equal "an enum argument as a number"
+  '(big-endian little-endian)
+  (list (byte-order-after 0) (byte-order-after 1)))
+
+(test-equal "a number that isn't one of the enum's values"
+  'out-of-range
+  (catch #t (lambda () (byte-order-after 7) 'no-error)
+    (lambda (key . args) key)))
+
+(test-equal "a flags argument as a number"
+  '(directory)
+  (list (enum->symbol (file:query-file-type (file:new-for-path "/")
+                                            (flags->number (list->flags <GFileQueryInfoFlags>
+                                                                        '(nofollow-symlinks)))
+                                            #f))))
+
+;; Arrays of enums and flags took only enum and flags values, not the
+;; symbols that a single argument takes.  GIMarshallingTests' functions
+;; check the values they are given.
+(define have-marshall? (false-if-exception (require "Marshall" "1.0")))
+(when have-marshall?
+  (for-each (lambda (name) (load-by-name "Marshall" name))
+            '("array_enum_in" "array_flags_in")))
+(unless have-marshall? (test-skip 3))
+
+(test-assert "an array of enums as symbols"
+  (begin (array-enum-in '(value1 value2 value3)) #t))
+
+(test-assert "an array of flags as symbols, lists and numbers"
+  (begin (array-flags-in (vector 'value1 '(value2) 4)) ; value3 is 4
+         #t))
+
+(test-equal "an array with a symbol that isn't the enum's"
+  'out-of-range
+  (catch #t (lambda () (array-enum-in '(value1 nonsense)) 'no-error)
+    (lambda (key . args) key)))
+
 (test-end "enum-arguments")

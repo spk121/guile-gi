@@ -84,6 +84,20 @@ gig_list_to_flags(SCM type, SCM list)
     return scm_call_2(list_to_flags, type, list);
 }
 
+// Raises out-of-range if NUMBER isn't one of TYPE's values.
+SCM
+gig_number_to_enum(SCM type, SCM number)
+{
+    return scm_call_2(number_to_enum, type, number);
+}
+
+// Raises out-of-range if NUMBER has bits that aren't TYPE's.
+SCM
+gig_number_to_flags(SCM type, SCM number)
+{
+    return scm_call_2(number_to_flags, type, number);
+}
+
 void
 gig_init_flag(void)
 {
