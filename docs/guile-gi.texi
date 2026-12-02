@@ -2468,13 +2468,112 @@ signed integers.
 
 @c ----------------------------------------------------------------
 @subsection Actions
+@cindex actions
+@cindex GAction
+@cindex GSimpleAction
+
+An action is a named operation that menus, buttons and keyboard
+shortcuts can invoke, a @code{GAction}.  The usual kind is a
+@code{GSimpleAction}, whose behavior is its @code{activate} signal.
+
+@subsubheading Making an action
+
+@code{simple-action:new} makes an action from its name and the type of
+its parameter, or @code{#f} if it takes none.  Connect a procedure to
+its @code{activate} signal; it is called with the action and the
+parameter, which is @code{#f} if there is none and otherwise a
+@code{<GVariant>}, for @code{variant->scheme}
+(@pxref{GType Constants and Operations}).
+
+@example
+(define quit-action (simple-action:new "quit" #f))
+(connect quit-action activate
+         (lambda (action parameter) (application:quit app)))
+(action-map:add-action app quit-action)
+
+(define greet (simple-action:new "greet" (variant-type:new "s")))
+(connect greet activate
+         (lambda (action parameter)
+           (format #t "Hello, ~a!~%" (variant->scheme parameter))))
+(action-map:add-action app greet)
+@end example
+
+An action with a state, such as a check box's or a choice's, is made
+with @code{simple-action:new-stateful} and its initial state, which
+@code{scheme->variant} makes.  Without an @code{activate} procedure, a
+stateful action toggles a boolean state when activated, or sets its
+state to its parameter.  A request to change its state, by
+@code{action-group:change-action-state} or a widget, emits its
+@code{change-state} signal; without a procedure connected to it, the
+state is changed, and with one, the procedure decides, setting the
+state with @code{simple-action:set-state} if it accepts it.
+
+@example
+(define dark-mode
+  (simple-action:new-stateful "dark-mode" #f (scheme->variant "b" #f)))
+(action-map:add-action app dark-mode)
+
+(define volume
+  (simple-action:new-stateful "volume" (variant-type:new "i")
+                              (scheme->variant "i" 5)))
+(connect volume change-state
+         (lambda (action value)
+           (when (<= 0 (variant->scheme value) 10)
+             (simple-action:set-state action value))))
+(action-map:add-action app volume)
+@end example
+
+An action's state is @code{(variant->scheme (action:get-state
+action))}, and @code{simple-action:set-enabled} disables or enables it.
+
+@subsubheading Using actions
+
+Actions are kept in an action map, under their names.  A
+@code{GtkApplication} and a @code{GtkApplicationWindow} are action maps,
+whose actions widgets refer to with the prefixes @code{app.} and
+@code{win.}: a button whose @code{action-name} property is
+@code{"app.quit"} activates the application's @code{quit} action, and
+is insensitive while the action is disabled.
+
+@example
+(make <GtkButton> #:label "Quit" #:action-name "app.quit")
+(application:set-accels-for-action app "app.quit" '("<Control>q"))
+@end example
+
+@code{application:set-accels-for-action} gives an action keyboard
+shortcuts.  From Scheme, an action map's action is activated with
+@code{action-group:activate-action}, by its name without a prefix, and
+a widget activates any action it can see, by its prefixed name, with
+@code{widget:activate-action?}.
+
+Actions that belong to one part of a window can be kept in a
+@code{GSimpleActionGroup} of their own, which is an action map too, and
+given to the widget they belong to with a prefix of their own:
+
+@example
+(define editor-actions (simple-action-group:new))
+(action-map:add-action editor-actions (simple-action:new "undo" #f))
+(widget:insert-action-group editor "editor" editor-actions)
+;; The editor and its children refer to it as "editor.undo".
+@end example
+
+A widget class can also install actions of its own, in its
+@code{#:class-init}, with @code{widget-class:install-action}
+(@pxref{Custom GObjects}).
+
+@code{action-map:remove-action} removes an action, by its name.
+
+@subsubheading Making many actions at once
 
 @findex add-action-entries
-@cindex actions
 @cindex GActionEntry
-A @code{GActionEntry} describes an action with native function
-pointers, so @code{action-map:add-action-entries} isn't bound.  The
-@code{(gi actions)} library does the same from a list.
+In C, @code{g_action_map_add_action_entries} makes several actions from
+an array of @code{GActionEntry} structs.  These hold C function
+pointers, so neither @code{GActionEntry} nor the functions that take
+one are bound: @code{action-map:add-action-entries},
+@code{action-map:remove-action-entries} and the deprecated
+@code{simple-action-group:add-entries}.  The @code{(gi actions)}
+library does the same from a list.
 
 @deffn Procedure add-action-entries action-map entries
 Adds an action to @var{action-map}, such as a @code{GtkApplication} or
@@ -2484,12 +2583,14 @@ these, any of which may be @code{#f}:
 @itemize
 @item
 a procedure called when the action is activated, with the action and
-its parameter, or @code{#f};
+its parameter;
 @item
 the type of its parameter, as a GVariant type string such as
 @code{"s"};
 @item
-its initial state, in GVariant text form, such as @code{"false"};
+its initial state, which makes the action stateful: a
+@code{<GVariant>}, such as @code{scheme->variant} makes, or its text,
+such as @code{"false"}, as a @code{GActionEntry} has it;
 @item
 a procedure called when a change to its state is requested, with the
 action and the requested state, which it may set with
@@ -2506,7 +2607,8 @@ state to its parameter, and one whose change-state procedure is
 (use-modules (gi actions))
 (add-action-entries app
   `(("quit" ,(lambda (action parameter) (application:quit app)))
-    ("dark-mode" #f #f "false")))
+    ("dark-mode" #f #f ,(scheme->variant "b" #f))
+    ("volume" #f "i" "5")))
 @end example
 
 @subsection GTK Helpers

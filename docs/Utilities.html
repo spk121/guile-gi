@@ -170,13 +170,112 @@ signed integers.
 </div>
 <div class="subsection-level-extent" id="Actions">
 <h4 class="subsection"><span>3.5.3 Actions<a class="copiable-link" href="#Actions"> &para;</a></span></h4>
+<a class="index-entry-id" id="index-actions"></a>
+<a class="index-entry-id" id="index-GAction"></a>
+<a class="index-entry-id" id="index-GSimpleAction"></a>
+
+<p>An action is a named operation that menus, buttons and keyboard
+shortcuts can invoke, a <code class="code">GAction</code>.  The usual kind is a
+<code class="code">GSimpleAction</code>, whose behavior is its <code class="code">activate</code> signal.
+</p>
+<h4 class="subsubheading" id="Making-an-action"><span>Making an action<a class="copiable-link" href="#Making-an-action"> &para;</a></span></h4>
+
+<p><code class="code">simple-action:new</code> makes an action from its name and the type of
+its parameter, or <code class="code">#f</code> if it takes none.  Connect a procedure to
+its <code class="code">activate</code> signal; it is called with the action and the
+parameter, which is <code class="code">#f</code> if there is none and otherwise a
+<code class="code">&lt;GVariant&gt;</code>, for <code class="code">variant-&gt;scheme</code>
+(see <a class="pxref" href="GType-Constants-and-Operations.html">GType Constants and Operations</a>).
+</p>
+<div class="example">
+<pre class="example-preformatted">(define quit-action (simple-action:new &quot;quit&quot; #f))
+(connect quit-action activate
+         (lambda (action parameter) (application:quit app)))
+(action-map:add-action app quit-action)
+
+(define greet (simple-action:new &quot;greet&quot; (variant-type:new &quot;s&quot;)))
+(connect greet activate
+         (lambda (action parameter)
+           (format #t &quot;Hello, ~a!~%&quot; (variant-&gt;scheme parameter))))
+(action-map:add-action app greet)
+</pre></div>
+
+<p>An action with a state, such as a check box&rsquo;s or a choice&rsquo;s, is made
+with <code class="code">simple-action:new-stateful</code> and its initial state, which
+<code class="code">scheme-&gt;variant</code> makes.  Without an <code class="code">activate</code> procedure, a
+stateful action toggles a boolean state when activated, or sets its
+state to its parameter.  A request to change its state, by
+<code class="code">action-group:change-action-state</code> or a widget, emits its
+<code class="code">change-state</code> signal; without a procedure connected to it, the
+state is changed, and with one, the procedure decides, setting the
+state with <code class="code">simple-action:set-state</code> if it accepts it.
+</p>
+<div class="example">
+<pre class="example-preformatted">(define dark-mode
+  (simple-action:new-stateful &quot;dark-mode&quot; #f (scheme-&gt;variant &quot;b&quot; #f)))
+(action-map:add-action app dark-mode)
+
+(define volume
+  (simple-action:new-stateful &quot;volume&quot; (variant-type:new &quot;i&quot;)
+                              (scheme-&gt;variant &quot;i&quot; 5)))
+(connect volume change-state
+         (lambda (action value)
+           (when (&lt;= 0 (variant-&gt;scheme value) 10)
+             (simple-action:set-state action value))))
+(action-map:add-action app volume)
+</pre></div>
+
+<p>An action&rsquo;s state is <code class="code">(variant-&gt;scheme (action:get-state
+action))</code>, and <code class="code">simple-action:set-enabled</code> disables or enables it.
+</p>
+<h4 class="subsubheading" id="Using-actions"><span>Using actions<a class="copiable-link" href="#Using-actions"> &para;</a></span></h4>
+
+<p>Actions are kept in an action map, under their names.  A
+<code class="code">GtkApplication</code> and a <code class="code">GtkApplicationWindow</code> are action maps,
+whose actions widgets refer to with the prefixes <code class="code">app.</code> and
+<code class="code">win.</code>: a button whose <code class="code">action-name</code> property is
+<code class="code">&quot;app.quit&quot;</code> activates the application&rsquo;s <code class="code">quit</code> action, and
+is insensitive while the action is disabled.
+</p>
+<div class="example">
+<pre class="example-preformatted">(make &lt;GtkButton&gt; #:label &quot;Quit&quot; #:action-name &quot;app.quit&quot;)
+(application:set-accels-for-action app &quot;app.quit&quot; '(&quot;&lt;Control&gt;q&quot;))
+</pre></div>
+
+<p><code class="code">application:set-accels-for-action</code> gives an action keyboard
+shortcuts.  From Scheme, an action map&rsquo;s action is activated with
+<code class="code">action-group:activate-action</code>, by its name without a prefix, and
+a widget activates any action it can see, by its prefixed name, with
+<code class="code">widget:activate-action?</code>.
+</p>
+<p>Actions that belong to one part of a window can be kept in a
+<code class="code">GSimpleActionGroup</code> of their own, which is an action map too, and
+given to the widget they belong to with a prefix of their own:
+</p>
+<div class="example">
+<pre class="example-preformatted">(define editor-actions (simple-action-group:new))
+(action-map:add-action editor-actions (simple-action:new &quot;undo&quot; #f))
+(widget:insert-action-group editor &quot;editor&quot; editor-actions)
+;; The editor and its children refer to it as &quot;editor.undo&quot;.
+</pre></div>
+
+<p>A widget class can also install actions of its own, in its
+<code class="code">#:class-init</code>, with <code class="code">widget-class:install-action</code>
+(see <a class="pxref" href="Custom-GObjects.html">Defining new GObject classes</a>).
+</p>
+<p><code class="code">action-map:remove-action</code> removes an action, by its name.
+</p>
+<h4 class="subsubheading" id="Making-many-actions-at-once"><span>Making many actions at once<a class="copiable-link" href="#Making-many-actions-at-once"> &para;</a></span></h4>
 
 <a class="index-entry-id" id="index-add_002daction_002dentries"></a>
-<a class="index-entry-id" id="index-actions"></a>
 <a class="index-entry-id" id="index-GActionEntry"></a>
-<p>A <code class="code">GActionEntry</code> describes an action with native function
-pointers, so <code class="code">action-map:add-action-entries</code> isn&rsquo;t bound.  The
-<code class="code">(gi actions)</code> library does the same from a list.
+<p>In C, <code class="code">g_action_map_add_action_entries</code> makes several actions from
+an array of <code class="code">GActionEntry</code> structs.  These hold C function
+pointers, so neither <code class="code">GActionEntry</code> nor the functions that take
+one are bound: <code class="code">action-map:add-action-entries</code>,
+<code class="code">action-map:remove-action-entries</code> and the deprecated
+<code class="code">simple-action-group:add-entries</code>.  The <code class="code">(gi actions)</code>
+library does the same from a list.
 </p>
 <dl class="first-deffn">
 <dt class="deffn" id="index-add_002daction_002dentries-1"><span class="category-def">Procedure: </span><span><strong class="def-name">add-action-entries</strong> <var class="def-var-arguments">action-map entries</var><a class="copiable-link" href="#index-add_002daction_002dentries-1"> &para;</a></span></dt>
@@ -186,10 +285,12 @@ the actions.  An entry is a list of the action&rsquo;s name and, optionally,
 these, any of which may be <code class="code">#f</code>:
 </p><ul class="itemize mark-bullet">
 <li>a procedure called when the action is activated, with the action and
-its parameter, or <code class="code">#f</code>;
+its parameter;
 </li><li>the type of its parameter, as a GVariant type string such as
 <code class="code">&quot;s&quot;</code>;
-</li><li>its initial state, in GVariant text form, such as <code class="code">&quot;false&quot;</code>;
+</li><li>its initial state, which makes the action stateful: a
+<code class="code">&lt;GVariant&gt;</code>, such as <code class="code">scheme-&gt;variant</code> makes, or its text,
+such as <code class="code">&quot;false&quot;</code>, as a <code class="code">GActionEntry</code> has it;
 </li><li>a procedure called when a change to its state is requested, with the
 action and the requested state, which it may set with
 <code class="code">simple-action:set-state</code>.
@@ -205,7 +306,8 @@ state to its parameter, and one whose change-state procedure is
 <pre class="example-preformatted">(use-modules (gi actions))
 (add-action-entries app
   `((&quot;quit&quot; ,(lambda (action parameter) (application:quit app)))
-    (&quot;dark-mode&quot; #f #f &quot;false&quot;)))
+    (&quot;dark-mode&quot; #f #f ,(scheme-&gt;variant &quot;b&quot; #f))
+    (&quot;volume&quot; #f &quot;i&quot; &quot;5&quot;)))
 </pre></div>
 
 </div>
