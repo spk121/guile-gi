@@ -73,10 +73,10 @@ when the object is constructed
 (newline)
 ;; Create a new &lt;GApplication&gt; using a constructor procedure
 (define ga (application:new &quot;org.test.test2&quot;
-                            (list-&gt;application-flags '(handles-open))))
+                            '(handles-open)))
 ;; Modify the flags parameter of &lt;GApplication&gt; via the set-flags
 ;; method
-(set-flags ga (list-&gt;application-flags '(non-unique)))
+(set-flags ga '(non-unique))
 ;; Query if it is running
 (write (get-is-busy? ga))
 (newline)

@@ -57,7 +57,7 @@
   (let ((app (application:new
               "org.gtk.example"
               ;; No flags from the set of GApplicationFlags
-              (number->application-flags 0))))
+              '())))
     ;; Register the procedure `activate-callback' as the
     ;; signal handler for the `activate' signal that the
     ;; <GtkApplication> handles.

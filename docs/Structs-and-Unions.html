@@ -64,7 +64,7 @@ using <code class="code">make</code>.
 (write (make &lt;GDate&gt;))
 (newline)
 ;; Create a new &lt;GDate&gt; using a constructor procedure
-(define dt (date:new-dmy 1 (symbol-&gt;date-month 'january) 2000))
+(define dt (date:new-dmy 1 'january 2000))
 ;; Modify the contents of &lt;GDate&gt;
 (add-years dt 1)
 ;; Compute the resulting year

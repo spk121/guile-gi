@@ -130,7 +130,7 @@
    "ExpressionModel" <GObject>
    #:interfaces (list <GtkTreeModel>)
    #:vfuncs
-   `((get-flags . ,(lambda (self) (list->tree-model-flags '(iters-persist))))
+   `((get-flags . ,(lambda (self) '(iters-persist)))
      (get-n-columns . ,(lambda (self) 2))
      (get-column-type . ,(lambda (self column) G_TYPE_STRING))
 
@@ -240,7 +240,7 @@
     (window:present window)))
 
 (define (main)
-  (let ((app (application:new "com.example.TreeModel" (number->application-flags 0))))
+  (let ((app (application:new "com.example.TreeModel" '())))  ; no GApplicationFlags
     (connect app application:activate activate)
     (application:run app (command-line))))
 

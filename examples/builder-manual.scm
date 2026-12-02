@@ -45,7 +45,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.BuilderManual"
-                              (number->application-flags 0))))
+                              '())))  ; no GApplicationFlags
     (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 

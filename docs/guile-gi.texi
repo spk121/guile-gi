@@ -1457,7 +1457,7 @@ tree widgets, so there they have to be loaded by name with
   (register-type "RowModel" <GObject>
     #:interfaces (list <GtkTreeModel>)
     #:vfuncs
-    `((get-flags . ,(lambda (self) (list->tree-model-flags '(list-only))))
+    `((get-flags . ,(lambda (self) '(list-only)))
       (get-n-columns . ,(lambda (self) 1))
       (get-column-type . ,(lambda (self column) G_TYPE_STRING))
       (get-iter . ,(lambda (self iter path)

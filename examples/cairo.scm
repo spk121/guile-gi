@@ -54,7 +54,7 @@
     (window:present window)))
 
 (define (main)
-  (let ((app (application:new "org.guile-gi.Cairo" (number->application-flags 0))))
+  (let ((app (application:new "org.guile-gi.Cairo" '())))  ; no GApplicationFlags
     (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 

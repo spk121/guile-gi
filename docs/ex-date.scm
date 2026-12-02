@@ -4,7 +4,7 @@
 (write (make <GDate>))
 (newline)
 ;; Create a new <GDate> using a constructor procedure
-(define dt (date:new-dmy 1 (symbol->date-month 'january) 2000))
+(define dt (date:new-dmy 1 'january 2000))
 ;; Modify the contents of <GDate>
 (add-years dt 1)
 ;; Compute the resulting year

@@ -25,6 +25,6 @@
 (define (empty-app-new)
   (let ((app
          (make <EmptyApp> #:application-id "org.gtk.exampleapp"
-               #:flags (number->application-flags 4))))
+               #:flags 'handles-open)))
     (connect app application:activate empty-app-activate)
     app))

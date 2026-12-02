@@ -35,7 +35,7 @@
     (window:present window)))
 
 (define (main)
-  (let ((app (application:new "org.guile-gi.Browser" (number->application-flags 0))))
+  (let ((app (application:new "org.guile-gi.Browser" '())))  ; no GApplicationFlags
     (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
