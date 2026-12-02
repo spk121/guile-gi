@@ -111,7 +111,7 @@ and we largely stick to using methods.
   (let ((app (application:new
               &quot;org.gtk.example&quot;
               ;; No flags from the set of GApplicationFlags
-              (number-&gt;application-flags 0))))
+              '())))
     ;; Register the procedure `activate-callback' as the
     ;; signal handler for the `activate' signal that the
     ;; &lt;GtkApplication&gt; handles.
@@ -278,7 +278,7 @@ same way.
 (define (main)
   ;; GTK's application:new makes the &lt;GtkApplication&gt;, with no flags.
   (let ((app (application:new &quot;org.gtk.example&quot;
-                              (number-&gt;application-flags 0))))
+                              '())))
     ;; When the application starts, it emits `activate'; its handler
     ;; makes a window and shows it.
     (connect app application:activate

@@ -78,7 +78,7 @@
 
 (define greetings
   (param-spec-int "greetings" "Greetings" "How many have been greeted"
-                  0 (1- (expt 2 31)) 0 (list->param-flags '(readwrite))))
+                  0 (1- (expt 2 31)) 0 '(readwrite)))
 
 (define <GreeterWindow>
   (register-type
@@ -118,7 +118,7 @@
 
 (define (main)
   (let ((app (application:new "org.guile-gi.TemplateExample"
-                              (number->application-flags 0))))
+                              '())))  ; no GApplicationFlags
     (connect app application:activate
              (lambda (app) (window:present (make-greeter-window app))))
     (exit (application:run app (command-line)))))

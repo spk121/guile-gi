@@ -98,7 +98,7 @@
 (define (main)
   ;; GTK's application:new makes the <GtkApplication>, with no flags.
   (let ((app (application:new "org.gtk.example"
-                              (number->application-flags 0))))
+                              '())))
     ;; When the application starts, it emits `activate'; its handler
     ;; makes a window and shows it.
     (connect app application:activate

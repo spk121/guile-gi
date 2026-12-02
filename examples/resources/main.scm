@@ -30,7 +30,7 @@
 (define (main)
   (resources-register (resource:load (string-append (this-directory)
                                                     "/test.gresource")))
-  (let ((app (application:new "org.guile-gi.Resources" (number->application-flags 0))))
+  (let ((app (application:new "org.guile-gi.Resources" '())))  ; no GApplicationFlags
     (connect app application:activate show-window)
     (exit (application:run app (command-line)))))
 
