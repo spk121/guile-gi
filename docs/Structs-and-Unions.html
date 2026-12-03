@@ -131,6 +131,22 @@ attribute, as a <code class="code">&lt;PangoAttribute&gt;</code>.
 (attr-size:absolute (attribute:as-size attr))                &rArr; #t or #f
 </pre></div>
 
+<p><code class="code">PangoLogAttr</code> says what may happen at each position of a text:
+whether a line may break there, a word starts or ends, the cursor may
+stop, and so on.  Its fields are booleans, such as
+<code class="code">log-attr:is-word-start</code>.  <code class="code">layout:get-log-attrs</code> returns a
+vector of them, one for each position of the layout&rsquo;s text and one for
+its end.  The typelib describes the <code class="code">attrs</code> array of
+<code class="code">get-log-attrs</code>, <code class="code">attr-break</code>, <code class="code">default-break</code> and
+<code class="code">tailor-break</code>, which they fill in, as an input, so what they
+write into it doesn&rsquo;t come back to Scheme; use
+<code class="code">layout:get-log-attrs</code>.
+</p>
+<div class="example">
+<pre class="example-preformatted">(define attrs (layout:get-log-attrs layout))   ; for &quot;Hello world&quot;
+(log-attr:is-word-start (vector-ref attrs 6))  &rArr; #t
+</pre></div>
+
 <p><code class="code">GdkToplevelSize</code>, <code class="code">GdkDragSurfaceSize</code> and
 <code class="code">GtkBuildableParseContext</code> are opaque and only valid while the
 library lends them, for example during a signal.  Signal handlers

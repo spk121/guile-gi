@@ -1,12 +1,13 @@
 (use-modules (gi) (gi util)
              (oop goops)
+             (srfi srfi-1)
              (srfi srfi-64))
 
 (test-begin "pango-structs")
 
 (if (not (false-if-exception (begin (use-typelibs ("Pango" "1.0") ("PangoCairo" "1.0")) #t)))
     (begin
-      (test-skip 15)))
+      (test-skip 20)))
 
 (define (rectangle->list r)
   (map (lambda (field) (field r))
@@ -110,5 +111,50 @@
 (test-equal "an attribute struct's class"
   '<PangoAttrInt>
   (class-name (class-of (attribute:as-int (attr-weight-new 'bold)))))
+
+;;; PangoLogAttr, one-bit fields in an unsigned, which the typelib
+;;; describes as sixteen whole fields.
+
+(define (log-attrs-of text)
+  (let ((layout (layout:new (font-map:create-context (font-map-get-default)))))
+    (layout:set-text layout text -1)
+    layout))
+
+(define (positions pred attrs)
+  (filter-map (lambda (i) (and (pred (vector-ref attrs i)) i))
+              (iota (vector-length attrs))))
+
+(test-equal "a layout's log attributes"
+  '(12 (0 6) (5 11) (5 11))
+  (let ((attrs (layout:get-log-attrs (log-attrs-of "Hello world"))))
+    (list (vector-length attrs)
+          (positions log-attr:is-word-start attrs)
+          (positions log-attr:is-word-end attrs)
+          (positions log-attr:is-white attrs))))
+
+(test-equal "a layout's own log attributes"
+  '(0 6)
+  (positions log-attr:is-word-start
+             (layout:get-log-attrs-readonly (log-attrs-of "Hello world"))))
+
+(test-equal "make a PangoLogAttr and set its bits"
+  '(#t #f #t #t #f)
+  (let ((attr (make-log-attr #t #f #t)))
+    (log-attr:set-is-white! attr #t)
+    (list (log-attr:is-line-break attr) (log-attr:is-mandatory-break attr)
+          (log-attr:is-char-break attr) (log-attr:is-white attr)
+          (begin (log-attr:set-is-white! attr #f) (log-attr:is-white attr)))))
+
+(test-equal "each bit is its own"
+  ;; Setting the last field sets no other.
+  '(#t #f)
+  (let ((attr (make-log-attr)))
+    (log-attr:set-break-removes-preceding! attr #t)
+    (list (log-attr:break-removes-preceding attr)
+          (log-attr:is-line-break attr))))
+
+(test-equal "a PangoLogAttr's class"
+  '<PangoLogAttr>
+  (class-name (class-of (make-log-attr))))
 
 (test-end "pango-structs")

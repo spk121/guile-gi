@@ -551,6 +551,22 @@ attribute, as a @code{<PangoAttribute>}.
 (attr-size:absolute (attribute:as-size attr))                @result{} #t or #f
 @end example
 
+@code{PangoLogAttr} says what may happen at each position of a text:
+whether a line may break there, a word starts or ends, the cursor may
+stop, and so on.  Its fields are booleans, such as
+@code{log-attr:is-word-start}.  @code{layout:get-log-attrs} returns a
+vector of them, one for each position of the layout's text and one for
+its end.  The typelib describes the @code{attrs} array of
+@code{get-log-attrs}, @code{attr-break}, @code{default-break} and
+@code{tailor-break}, which they fill in, as an input, so what they
+write into it doesn't come back to Scheme; use
+@code{layout:get-log-attrs}.
+
+@example
+(define attrs (layout:get-log-attrs layout))   ; for "Hello world"
+(log-attr:is-word-start (vector-ref attrs 6))  @result{} #t
+@end example
+
 @code{GdkToplevelSize}, @code{GdkDragSurfaceSize} and
 @code{GtkBuildableParseContext} are opaque and only valid while the
 library lends them, for example during a signal.  Signal handlers

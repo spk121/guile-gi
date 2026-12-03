@@ -113,7 +113,9 @@ New features
    PangoAttrFontFeatures, are bound as read-only foreign objects, so
    that an attribute's value can be read: attribute:as-int,
    attribute:as-size and the like, with getters such as attr-int:value
-   and attr-size:absolute.
+   and attr-size:absolute.  PangoLogAttr, a struct of one-bit fields,
+   is bound too, so that layout:get-log-attrs gives where lines may
+   break, words start and end, and the cursor may stop.
  - add-action-entries, in the new (gi actions) module, adds actions to
    an action map from a list, as g_action_map_add_action_entries does
    from an array of GActionEntry structs, which hold C function
