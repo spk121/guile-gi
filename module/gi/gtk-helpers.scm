@@ -15,9 +15,9 @@
 
 ;; Stand-ins for GTK functions that take variable arguments, and so
 ;; aren't bound: gtk_text_buffer_create_tag,
-;; gtk_text_buffer_insert_with_tags and gtk_list_store_set.  They work
-;; with GTK 3 or 4, whichever the program requires: the GTK entries
-;; they use are loaded into a module of their own when first needed.
+;; gtk_text_buffer_insert_with_tags and gtk_list_store_set, in GTK 4.
+;; The GTK entries they use are loaded into a module of their own when
+;; first needed.
 
 (define-module (gi gtk-helpers)
   ;; (gi)'s make makes GObjects and boxed values.
@@ -38,22 +38,17 @@
     (save-module-excursion
      (lambda ()
        (set-current-module gtk-module)
-       ;; The version the program required, or the newest.
-       (require "Gtk")
+       (require "Gtk" "4.0")
        (for-each (lambda (name) (load-by-name "Gtk" name))
                  '("TextBuffer" "TextTag" "TextTagTable" "TextIter"
                    "TreeModel" "ListStore" "TreeStore"))))
     (set! gtk-loaded? #t)))
 
-;; The GTK procedure or class named by the first of NAMES that is bound:
-;; the name of a function that returns a boolean ends in ? in GTK 4,
-;; but not in GTK 3, where it returns nothing.
-(define (gtk . names)
+;; The GTK procedure or class named NAME.
+(define (gtk name)
   (load-gtk!)
-  (let loop ((names names))
-    (cond ((null? names) (error "guile-gi: not in GTK:" names))
-          ((module-variable gtk-module (car names)) => variable-ref)
-          (else (loop (cdr names))))))
+  (cond ((module-variable gtk-module name) => variable-ref)
+        (else (error "guile-gi: not in GTK:" name))))
 
 ;; Makes a GtkTextTag named NAME, or anonymous if NAME is #f, with the
 ;; properties given as keywords and values, and adds it to BUFFER's tag
@@ -62,7 +57,7 @@
   (let ((tag (apply make (gtk '<GtkTextTag>)
                     (if name (cons* #:name name properties) properties)))
         (table ((gtk 'text-buffer:get-tag-table) buffer)))
-    ((gtk 'text-tag-table:add? 'text-tag-table:add) table tag)
+    ((gtk 'text-tag-table:add?) table tag)
     tag))
 
 ;; Inserts TEXT at ITER in BUFFER, and applies TAGS to it, as

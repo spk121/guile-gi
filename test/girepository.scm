@@ -73,7 +73,7 @@
 
 (test-assert "namespace names may contain X"
   ;; The character set of valid names spelled the alphabet "...WZYZ".
-  (not (gir:is-registered? "GdkX11" "3.0")))
+  (not (gir:is-registered? "GdkX11" "4.0")))
 
 (let ((array-type
        ;; The first array argument of a GLib function; which functions

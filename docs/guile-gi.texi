@@ -2685,8 +2685,7 @@ state to its parameter, and one whose change-state procedure is
 @cindex GtkTextBuffer
 @cindex GtkListStore
 A few GTK functions take variable arguments, so they aren't bound.  The
-@code{(gi gtk-helpers)} library stands in for them.  It works with GTK
-3 or 4, whichever the program requires.
+@code{(gi gtk-helpers)} library stands in for them, for GTK 4.
 
 @deffn Procedure text-buffer-create-tag buffer name #:property value ...
 Makes a @code{GtkTextTag} named @var{name}, or anonymous if @var{name}
