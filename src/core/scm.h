@@ -66,8 +66,7 @@ bool scm_is_core_syntax_name(const char *name);
             obj = SCM_BOOL_F;    \
     } while (0)
 
-#if (SCM_MAJOR_VERSION == 2) ||                                                                   \
-    (SCM_MAJOR_VERSION == 3 && SCM_MINOR_VERSION == 0 && SCM_MICRO_VERSION < 4)
+#if SCM_MAJOR_VERSION == 3 && SCM_MINOR_VERSION == 0 && SCM_MICRO_VERSION < 4
 #define scm_c_bitvector_count(x) scm_to_size_t(scm_bit_count(SCM_BOOL_T, (x)))
 #endif
 

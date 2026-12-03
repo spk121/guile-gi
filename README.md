@@ -38,9 +38,7 @@ On Debian-based systems, this translates to
 
     build-essential libgirepository1.0-dev guile-3.0-dev
 
-Guile 3.0 is the version that is tested.  `configure` also accepts
-Guile 2.2, in which case `guile-3.0-dev` is to be replaced by
-`guile-2.2-dev`, but that build is no longer tested.
+Guile-GI needs Guile 3.0.
 
 When building from a git clone rather than a release tarball, the
 GNU autotools and Texinfo are required as well, in order to run

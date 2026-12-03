@@ -1,6 +1,8 @@
 2026-12-01: version 0.5.0
 
 Incompatible changes
+ - guile-gi needs Guile 3.0 and, for (gi gtk-helpers), GTK 4.  It is
+   no longer built or tested with Guile 2.2 or GTK 3.
  - A NULL string that native code returns or outputs is #f, as NULL
    objects and boxed values are, even where the typelib doesn't say it
    may be NULL.  It was "", which couldn't be told from an empty
