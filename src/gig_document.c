@@ -156,9 +156,12 @@ document_foreign_struct(GIBaseInfo *info, const GigForeignStruct *fs)
         const char **fields = xcalloc(n, sizeof(char *));
         for (size_t i = 0; i < n; i++)
             fields[i] = gig_foreign_struct_field_name(fs, i);
-        name = concatenate("make-", prefix);
-        document_foreign_procedure(name, fields, n, 0, "struct");
-        free(name);
+        bool read_only = gig_foreign_struct_is_read_only(fs);
+        if (!read_only) {
+            name = concatenate("make-", prefix);
+            document_foreign_procedure(name, fields, n, 0, "struct");
+            free(name);
+        }
 
         for (size_t i = 0; i < n; i++) {
             char *field = make_scm_name(fields[i]);
@@ -166,9 +169,11 @@ document_foreign_struct(GIBaseInfo *info, const GigForeignStruct *fs)
             name = concatenate3(prefix, ":", field);
             document_foreign_procedure(name, &self, 1, 1, fields[i]);
             free(name);
-            name = concatenate4(prefix, ":set-", field, "!");
-            document_foreign_procedure(name, setter_args, 2, 2, NULL);
-            free(name);
+            if (!read_only) {
+                name = concatenate4(prefix, ":set-", field, "!");
+                document_foreign_procedure(name, setter_args, 2, 2, NULL);
+                free(name);
+            }
             free(field);
         }
         free(fields);

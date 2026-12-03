@@ -116,6 +116,21 @@ Scheme does not change the library&rsquo;s copy.
 (color-stop:set-offset! stop 0.25)
 </pre></div>
 
+<p>Pango&rsquo;s attribute structs, <code class="code">PangoAttrInt</code>, <code class="code">PangoAttrFloat</code>,
+<code class="code">PangoAttrString</code>, <code class="code">PangoAttrColor</code>, <code class="code">PangoAttrSize</code>,
+<code class="code">PangoAttrLanguage</code>, <code class="code">PangoAttrFontDesc</code> and
+<code class="code">PangoAttrFontFeatures</code>, are what <code class="code">attribute:as-int</code>,
+<code class="code">attribute:as-size</code> and the like return for a
+<code class="code">&lt;PangoAttribute&gt;</code> of their kind, or <code class="code">#f</code> for another kind.
+They are copies, only read: they have a getter for each field but no
+constructor or setters.  Their <code class="code">attr</code> field is a copy of the whole
+attribute, as a <code class="code">&lt;PangoAttribute&gt;</code>.
+</p>
+<div class="example">
+<pre class="example-preformatted">(attr-int:value (attribute:as-int (attr-weight-new 'bold)))  &rArr; 700
+(attr-size:absolute (attribute:as-size attr))                &rArr; #t or #f
+</pre></div>
+
 <p><code class="code">GdkToplevelSize</code>, <code class="code">GdkDragSurfaceSize</code> and
 <code class="code">GtkBuildableParseContext</code> are opaque and only valid while the
 library lends them, for example during a signal.  Signal handlers

@@ -6,7 +6,7 @@
 
 (if (not (false-if-exception (begin (use-typelibs ("Pango" "1.0") ("PangoCairo" "1.0")) #t)))
     (begin
-      (test-skip 6)))
+      (test-skip 15)))
 
 (define (rectangle->list r)
   (map (lambda (field) (field r))
@@ -53,5 +53,62 @@
     (matrix:translate matrix 10.0 20.0)
     (matrix:transform-pixel-rectangle! matrix r)
     (rectangle->list r)))
+
+;;; Attributes read through pango_attribute_as_int and the like, whose
+;;; structs have no GType, so that those functions weren't bound.
+
+(test-equal "an int attribute's value"
+  700
+  (attr-int:value (attribute:as-int (attr-weight-new 'bold))))
+
+(test-equal "a float, string and color attribute's values"
+  '(1.5 "Serif" (65535 0 32768))
+  (list (attr-float:value (attribute:as-float (attr-scale-new 1.5)))
+        (attr-string:value (attribute:as-string (attr-family-new "Serif")))
+        (let ((c (attr-color:color (attribute:as-color (attr-foreground-new 65535 0 32768)))))
+          (list (color:red c) (color:green c) (color:blue c)))))
+
+(test-equal "a size attribute, in points and absolute"
+  '((12288 #f) (12288 #t))
+  (map (lambda (attr)
+         (let ((size (attribute:as-size attr)))
+           (list (attr-size:size size) (attr-size:absolute size))))
+       (list (attr-size-new 12288) (attr-size-new-absolute 12288))))
+
+(test-equal "a language, font description and font features attribute"
+  '("de" "Sans Bold 10" "liga=0")
+  (list (language:to-string
+         (attr-language:value (attribute:as-language (attr-language-new (language-from-string "de")))))
+        (font-description:to-string
+         (attr-font-desc:desc (attribute:as-font-desc
+                               (attr-font-desc-new (font-description-from-string "Sans Bold 10")))))
+        (attr-font-features:features (attribute:as-font-features (attr-font-features-new "liga=0")))))
+
+(test-equal "the attribute an attribute struct holds"
+  "Mono"
+  ;; A copy of the whole attribute, so it can be read again.
+  (attr-string:value (attribute:as-string
+                      (attr-string:attr (attribute:as-string (attr-family-new "Mono"))))))
+
+(test-equal "an attribute of another kind"
+  #f
+  (attribute:as-int (attr-family-new "Serif")))
+
+(test-assert "attribute structs are only read: no constructor or setters"
+  (not (or (module-variable (current-module) 'make-attr-int)
+           (module-variable (current-module) 'attr-int:set-value!))))
+
+(test-assert "attribute structs survive collection"
+  (begin
+    (do ((i 0 (1+ i))) ((= i 2000))
+      (attr-font-desc:desc (attribute:as-font-desc
+                            (attr-font-desc-new (font-description-from-string "Sans 10"))))
+      (attr-string:attr (attribute:as-string (attr-family-new "x"))))
+    (gc) (gc)
+    #t))
+
+(test-equal "an attribute struct's class"
+  '<PangoAttrInt>
+  (class-name (class-of (attribute:as-int (attr-weight-new 'bold)))))
 
 (test-end "pango-structs")
