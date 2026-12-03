@@ -68,6 +68,31 @@
             (do ((i 0 (1+ i))) ((= i 5)) (main-context:iteration? context #f))
             calls))))
 
+;; The report was written to the error port but left in its buffer, as
+;; when the port is a file: a program whose main loop kept running never
+;; showed it.
+(test-assert "an error is reported before C returns"
+  (let* ((file (tmpnam))
+         (port (open-output-file file))
+         (seen-sizes '()))
+    (setvbuf port 'block)
+    (with-error-to-port port
+      (lambda ()
+        (catch #t
+          (lambda ()
+            (list-store:sort (make-store 4)
+                             (let ((first? #t))
+                               (lambda (a b)
+                                 (if first?
+                                     (begin (set! first? #f) (error "comparison failed"))
+                                     (set! seen-sizes (cons (stat:size (stat file)) seen-sizes)))
+                                 0))))
+          (lambda _ #f))))
+    (close-port port)
+    (delete-file file)
+    ;; While the sort still ran, the report was already in the file.
+    (and (pair? seen-sizes) (every positive? seen-sizes))))
+
 (test-equal "an error in a signal handler"
   ;; It unwound through g_signal_emit, so later handlers didn't run.
   '(misc-error 1)
