@@ -25,6 +25,9 @@
 // Plain structs always own a copy of their data, allocated with
 // malloc, as are the strings in them.  Opaque structs are borrowed
 // pointers, valid only while C lends them, e.g. during a signal.
+// Read-only structs are copies of what C gives Scheme, such as the
+// Pango attribute that pango_attribute_as_int returns, with getters
+// but no constructor or setters.
 
 #include <assert.h>
 #include <stddef.h>
@@ -53,6 +56,8 @@ typedef enum
     FIELD_STRV,                 // NULL-terminated char **
     FIELD_POINTER,              // void *
     FIELD_BOXED,                // COUNT structs of the boxed type TYPE_NS.TYPE_NAME
+    FIELD_BOXED_POINTER,        // a pointer to a value of the boxed type TYPE_NS.TYPE_NAME
+    FIELD_BIT,                  // a one-bit bitfield: bit COUNT of an unsigned
     FIELD_DOUBLE_ARRAY          // COUNT doubles
 } FieldKind;
 
@@ -62,7 +67,7 @@ typedef struct
     FieldKind kind;
     size_t offset;
     size_t size;                // of the whole field
-    size_t count;               // elements, for arrays
+    size_t count;               // elements, for arrays; the bit, for a bitfield
     const char *type_ns;
     const char *type_name;
     scm_t_subr ref;
@@ -81,6 +86,10 @@ struct _GigForeignStruct
     scm_t_subr make;            // constructor, or pointer->struct for opaque structs
     SCM type;
     int layout;                 // 0 unchecked, 1 matches the typelib, -1 doesn't
+    bool read_only;             // no constructor or setters
+    // The typelib describes its bitfields as whole fields, at the wrong
+    // offsets, and so the wrong size: only their names are checked.
+    bool typelib_bitfields;
 };
 
 enum
@@ -195,6 +204,77 @@ typedef struct
     int x, y, width, height;
 } MirrorPangoRectangle;         // PangoRectangle
 
+typedef struct
+{
+    const void *klass;
+    unsigned start_index, end_index;
+} MirrorPangoAttribute;         // PangoAttribute
+
+typedef struct
+{
+    uint16_t red, green, blue;
+} MirrorPangoColor;             // PangoColor
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    int value;
+} MirrorAttrInt;                // PangoAttrInt
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    double value;
+} MirrorAttrFloat;              // PangoAttrFloat
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    char *value;
+} MirrorAttrString;             // PangoAttrString
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    MirrorPangoColor color;
+} MirrorAttrColor;              // PangoAttrColor
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    int size;
+    unsigned absolute;          // a one-bit bitfield in C
+} MirrorAttrSize;               // PangoAttrSize
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    void *value;
+} MirrorAttrLanguage;           // PangoAttrLanguage
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    void *desc;
+} MirrorAttrFontDesc;           // PangoAttrFontDesc
+
+typedef struct
+{
+    MirrorPangoAttribute attr;
+    char *features;
+} MirrorAttrFontFeatures;       // PangoAttrFontFeatures
+
+// Fifteen one-bit fields and seventeen reserved bits in one guint: each
+// field is a member at offset 0, and its bit is given in the table.
+typedef union
+{
+    unsigned is_line_break, is_mandatory_break, is_char_break, is_white,
+        is_cursor_position, is_word_start, is_word_end, is_sentence_boundary,
+        is_sentence_start, is_sentence_end, backspace_deletes_character,
+        is_expandable_space, is_word_boundary, break_inserts_hyphen,
+        break_removes_preceding;
+} MirrorLogAttr;                // PangoLogAttr
+
 ////////////////////////////////////////////////////////////////
 // The structs
 ////////////////////////////////////////////////////////////////
@@ -230,7 +310,31 @@ typedef struct
     }                                                                   \
     static GigForeignStruct id##_struct = {                             \
         ns, name, c_name, sizeof(ctype), id##_fields,                   \
-        G_N_ELEMENTS(id##_fields), (scm_t_subr)id##_make, SCM_BOOL_F, 0 \
+        G_N_ELEMENTS(id##_fields), (scm_t_subr)id##_make, SCM_BOOL_F, 0, false, false \
+    };
+
+// A struct of bitfields that the typelib describes as whole fields.
+#define DEFINE_BITFIELD_STRUCT(id, ns, name, c_name, ctype, FIELDS)     \
+    static GigForeignStruct id##_struct;                                \
+    FIELDS(DECLARE_ACCESSORS)                                           \
+    static Field id##_fields[] = { FIELDS(FIELD_ENTRY) };               \
+    static SCM id##_make(SCM rest)                                      \
+    {                                                                   \
+        return construct(&id##_struct, rest);                           \
+    }                                                                   \
+    static GigForeignStruct id##_struct = {                             \
+        ns, name, c_name, sizeof(ctype), id##_fields,                   \
+        G_N_ELEMENTS(id##_fields), (scm_t_subr)id##_make, SCM_BOOL_F, 0, false, true \
+    };
+
+// A struct that C gives Scheme, which Scheme only reads.
+#define DEFINE_READ_ONLY(id, ns, name, c_name, ctype, FIELDS)           \
+    static GigForeignStruct id##_struct;                                \
+    FIELDS(DECLARE_ACCESSORS)                                           \
+    static Field id##_fields[] = { FIELDS(FIELD_ENTRY) };               \
+    static GigForeignStruct id##_struct = {                             \
+        ns, name, c_name, sizeof(ctype), id##_fields,                   \
+        G_N_ELEMENTS(id##_fields), NULL, SCM_BOOL_F, 0, true, false     \
     };
 
 #define DEFINE_OPAQUE(id, ns, name, c_name)                             \
@@ -241,7 +345,7 @@ typedef struct
     }                                                                   \
     static GigForeignStruct id##_struct = {                             \
         ns, name, c_name, 0, NULL, 0,                                   \
-        (scm_t_subr)id##_from_pointer, SCM_BOOL_F, 0                    \
+        (scm_t_subr)id##_from_pointer, SCM_BOOL_F, 0, false, false      \
     };
 
 #define ROUNDED_RECT_FIELDS(X)                                          \
@@ -331,6 +435,76 @@ DEFINE_STRUCT(pad_action_entry, "Gtk", "PadActionEntry", "GtkPadActionEntry",
 DEFINE_STRUCT(pango_rectangle, "Pango", "Rectangle", "PangoRectangle",
               MirrorPangoRectangle, PANGO_RECTANGLE_FIELDS)
 
+// What pango_attribute_as_int and the like return: a pointer into a
+// PangoAttribute of the type.  The attr field is a copy of the whole
+// attribute, made by Pango's own copy function, as a PangoAttribute.
+#define ATTR_INT_FIELDS(X)                                              \
+    X(attr_int, MirrorAttrInt, attr, BOXED, 1, "Pango", "Attribute")    \
+    X(attr_int, MirrorAttrInt, value, INT, 1, NULL, NULL)
+DEFINE_READ_ONLY(attr_int, "Pango", "AttrInt", "PangoAttrInt", MirrorAttrInt, ATTR_INT_FIELDS)
+
+#define ATTR_FLOAT_FIELDS(X)                                            \
+    X(attr_float, MirrorAttrFloat, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_float, MirrorAttrFloat, value, DOUBLE, 1, NULL, NULL)
+DEFINE_READ_ONLY(attr_float, "Pango", "AttrFloat", "PangoAttrFloat", MirrorAttrFloat,
+                 ATTR_FLOAT_FIELDS)
+
+#define ATTR_STRING_FIELDS(X)                                           \
+    X(attr_string, MirrorAttrString, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_string, MirrorAttrString, value, STRING, 1, NULL, NULL)
+DEFINE_READ_ONLY(attr_string, "Pango", "AttrString", "PangoAttrString", MirrorAttrString,
+                 ATTR_STRING_FIELDS)
+
+#define ATTR_COLOR_FIELDS(X)                                            \
+    X(attr_color, MirrorAttrColor, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_color, MirrorAttrColor, color, BOXED, 1, "Pango", "Color")
+DEFINE_READ_ONLY(attr_color, "Pango", "AttrColor", "PangoAttrColor", MirrorAttrColor,
+                 ATTR_COLOR_FIELDS)
+
+#define ATTR_SIZE_FIELDS(X)                                             \
+    X(attr_size, MirrorAttrSize, attr, BOXED, 1, "Pango", "Attribute")  \
+    X(attr_size, MirrorAttrSize, size, INT, 1, NULL, NULL)              \
+    X(attr_size, MirrorAttrSize, absolute, BIT, 0, NULL, NULL)
+DEFINE_READ_ONLY(attr_size, "Pango", "AttrSize", "PangoAttrSize", MirrorAttrSize,
+                 ATTR_SIZE_FIELDS)
+
+#define ATTR_LANGUAGE_FIELDS(X)                                         \
+    X(attr_language, MirrorAttrLanguage, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_language, MirrorAttrLanguage, value, BOXED_POINTER, 1, "Pango", "Language")
+DEFINE_READ_ONLY(attr_language, "Pango", "AttrLanguage", "PangoAttrLanguage",
+                 MirrorAttrLanguage, ATTR_LANGUAGE_FIELDS)
+
+#define ATTR_FONT_DESC_FIELDS(X)                                        \
+    X(attr_font_desc, MirrorAttrFontDesc, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_font_desc, MirrorAttrFontDesc, desc, BOXED_POINTER, 1, "Pango", "FontDescription")
+DEFINE_READ_ONLY(attr_font_desc, "Pango", "AttrFontDesc", "PangoAttrFontDesc",
+                 MirrorAttrFontDesc, ATTR_FONT_DESC_FIELDS)
+
+#define ATTR_FONT_FEATURES_FIELDS(X)                                    \
+    X(attr_font_features, MirrorAttrFontFeatures, attr, BOXED, 1, "Pango", "Attribute") \
+    X(attr_font_features, MirrorAttrFontFeatures, features, STRING, 1, NULL, NULL)
+DEFINE_READ_ONLY(attr_font_features, "Pango", "AttrFontFeatures", "PangoAttrFontFeatures",
+                 MirrorAttrFontFeatures, ATTR_FONT_FEATURES_FIELDS)
+
+#define LOG_ATTR_FIELDS(X)                                              \
+    X(log_attr, MirrorLogAttr, is_line_break, BIT, 0, NULL, NULL)       \
+    X(log_attr, MirrorLogAttr, is_mandatory_break, BIT, 1, NULL, NULL)  \
+    X(log_attr, MirrorLogAttr, is_char_break, BIT, 2, NULL, NULL)       \
+    X(log_attr, MirrorLogAttr, is_white, BIT, 3, NULL, NULL)            \
+    X(log_attr, MirrorLogAttr, is_cursor_position, BIT, 4, NULL, NULL)  \
+    X(log_attr, MirrorLogAttr, is_word_start, BIT, 5, NULL, NULL)       \
+    X(log_attr, MirrorLogAttr, is_word_end, BIT, 6, NULL, NULL)         \
+    X(log_attr, MirrorLogAttr, is_sentence_boundary, BIT, 7, NULL, NULL) \
+    X(log_attr, MirrorLogAttr, is_sentence_start, BIT, 8, NULL, NULL)   \
+    X(log_attr, MirrorLogAttr, is_sentence_end, BIT, 9, NULL, NULL)     \
+    X(log_attr, MirrorLogAttr, backspace_deletes_character, BIT, 10, NULL, NULL) \
+    X(log_attr, MirrorLogAttr, is_expandable_space, BIT, 11, NULL, NULL) \
+    X(log_attr, MirrorLogAttr, is_word_boundary, BIT, 12, NULL, NULL)   \
+    X(log_attr, MirrorLogAttr, break_inserts_hyphen, BIT, 13, NULL, NULL) \
+    X(log_attr, MirrorLogAttr, break_removes_preceding, BIT, 14, NULL, NULL)
+DEFINE_BITFIELD_STRUCT(log_attr, "Pango", "LogAttr", "PangoLogAttr", MirrorLogAttr,
+                       LOG_ATTR_FIELDS)
+
 DEFINE_OPAQUE(toplevel_size, "Gdk", "ToplevelSize", "GdkToplevelSize")
 DEFINE_OPAQUE(drag_surface_size, "Gdk", "DragSurfaceSize", "GdkDragSurfaceSize")
 DEFINE_OPAQUE(buildable_parse_context, "Gtk", "BuildableParseContext",
@@ -352,6 +526,15 @@ static GigForeignStruct *all_structs[] = {
     &recent_data_struct,
     &pad_action_entry_struct,
     &pango_rectangle_struct,
+    &attr_int_struct,
+    &attr_float_struct,
+    &attr_string_struct,
+    &attr_color_struct,
+    &attr_size_struct,
+    &attr_language_struct,
+    &attr_font_desc_struct,
+    &attr_font_features_struct,
+    &log_attr_struct,
     &toplevel_size_struct,
     &drag_surface_size_struct,
     &buildable_parse_context_struct,
@@ -382,7 +565,23 @@ layout_matches(GigForeignStruct *fs)
     bool ok = (info != NULL && GI_IS_STRUCT_INFO(info));
     const char *why = "it is not a struct in the typelib";
 
-    if (ok && fs->size > 0) {
+    if (ok && fs->typelib_bitfields) {
+        // Its fields, in order, and perhaps a reserved one after them.
+        size_t n = (size_t)g_struct_info_get_n_fields(info);
+        if (n != fs->n_fields && n != fs->n_fields + 1) {
+            ok = false;
+            why = "its fields differ from the typelib's";
+        }
+        for (size_t i = 0; ok && i < fs->n_fields; i++) {
+            GIFieldInfo *fi = g_struct_info_get_field(info, i);
+            if (strcmp(g_base_info_get_name(fi), fs->fields[i].name) != 0) {
+                ok = false;
+                why = "its fields differ from the typelib's";
+            }
+            g_base_info_unref(fi);
+        }
+    }
+    else if (ok && fs->size > 0) {
         if (g_struct_info_get_size(info) != fs->size) {
             ok = false;
             why = "its size differs from the typelib's";
@@ -441,6 +640,12 @@ bool
 gig_foreign_struct_is_opaque(const GigForeignStruct *fs)
 {
     return fs->size == 0;
+}
+
+bool
+gig_foreign_struct_is_read_only(const GigForeignStruct *fs)
+{
+    return fs->read_only;
 }
 
 SCM
@@ -514,6 +719,10 @@ free_contents(GigForeignStruct *fs, void *data)
         void *p = (char *)data + f->offset;
         if (f->kind == FIELD_STRING)
             free(*(char **)p);
+        else if (f->kind == FIELD_BOXED_POINTER) {
+            if (*(void **)p != NULL)
+                g_boxed_free(field_gtype(fs, f), *(void **)p);
+        }
         else if (f->kind == FIELD_STRV) {
             char **strv = *(char ***)p;
             if (strv != NULL)
@@ -560,6 +769,8 @@ copy_struct(GigForeignStruct *fs, const void *src)
             void *p = (char *)data + f->offset;
             if (f->kind == FIELD_STRING)
                 *(char **)p = xstrdup_or_null(*(char **)p);
+            else if (f->kind == FIELD_BOXED_POINTER && *(void **)p != NULL)
+                *(void **)p = g_boxed_copy(field_gtype(fs, f), *(void **)p);
             else if (f->kind == FIELD_STRV && *(char ***)p != NULL) {
                 char **old = *(char ***)p;
                 size_t n = strvlen((const char **)old);
@@ -638,6 +849,18 @@ boxed_set(GigForeignStruct *fs, Field *f, void *p, SCM val, size_t elt_size, int
     memcpy(p, src, elt_size);
 }
 
+// The bit of a one-bit bitfield in its unsigned.  GCC gives bitfields
+// the low bits first, or the high bits first on a big-endian target.
+static unsigned
+bit_mask(Field *f)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return 1u << (sizeof(unsigned) * 8 - 1 - f->count);
+#else
+    return 1u << f->count;
+#endif
+}
+
 static SCM
 field_ref(GigForeignStruct *fs, const char *name, SCM obj)
 {
@@ -696,6 +919,16 @@ field_ref(GigForeignStruct *fs, const char *name, SCM obj)
             scm_c_vector_set_x(vec, i, boxed_ref(fs, f, (char *)p + i * elt_size));
         return vec;
     }
+    case FIELD_BOXED_POINTER:
+    {
+        GType gtype = field_gtype(fs, f);
+        if (*(void **)p == NULL)
+            return SCM_BOOL_F;
+        return gig_type_transfer_object(gtype, g_boxed_copy(gtype, *(void **)p),
+                                        GI_TRANSFER_EVERYTHING);
+    }
+    case FIELD_BIT:
+        return scm_from_bool(*(unsigned *)p & bit_mask(f));
     case FIELD_DOUBLE_ARRAY:
     {
         // scm_take_f64vector needs memory from the collector.
@@ -726,6 +959,8 @@ field_set(GigForeignStruct *fs, const char *name, SCM obj, SCM val)
     void *data = gig_foreign_struct_peek(fs, obj, name, SCM_ARG1);
     void *p = (char *)data + f->offset;
 
+    // Read-only structs have no setters.
+    assert(!fs->read_only);
     switch (f->kind) {
     case FIELD_INT:
         *(int32_t *)p = scm_to_int32(val);
@@ -823,6 +1058,16 @@ field_set(GigForeignStruct *fs, const char *name, SCM obj, SCM val)
         memcpy(p, tmp, f->size);
         break;
     }
+    case FIELD_BIT:
+        if (scm_is_true(val))
+            *(unsigned *)p |= bit_mask(f);
+        else
+            *(unsigned *)p &= ~bit_mask(f);
+        break;
+    case FIELD_BOXED_POINTER:
+        // Only in read-only structs.
+        assert_not_reached();
+        break;
     case FIELD_DOUBLE_ARRAY:
     {
         double tmp[f->count];
@@ -907,9 +1152,11 @@ gig_foreign_struct_define(const GigForeignStruct *_fs)
         free(name);
     }
     else {
-        name = concatenate("make-", prefix);
-        defs = define_gsubr(name, 0, 1, fs->make, defs);
-        free(name);
+        if (!fs->read_only) {
+            name = concatenate("make-", prefix);
+            defs = define_gsubr(name, 0, 1, fs->make, defs);
+            free(name);
+        }
 
         for (size_t i = 0; i < fs->n_fields; i++) {
             Field *f = &fs->fields[i];
@@ -917,9 +1164,11 @@ gig_foreign_struct_define(const GigForeignStruct *_fs)
             name = concatenate3(prefix, ":", field);
             defs = define_gsubr(name, 1, 0, f->ref, defs);
             free(name);
-            name = concatenate4(prefix, ":set-", field, "!");
-            defs = define_gsubr(name, 2, 0, f->set, defs);
-            free(name);
+            if (!fs->read_only) {
+                name = concatenate4(prefix, ":set-", field, "!");
+                defs = define_gsubr(name, 2, 0, f->set, defs);
+                free(name);
+            }
             free(field);
         }
     }

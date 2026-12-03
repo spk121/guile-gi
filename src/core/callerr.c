@@ -102,6 +102,7 @@ report_repeats(void)
                                                      : "guile-gi: ... raised ~A more times~%"),
                           one ? SCM_EOL : scm_list_1(scm_cdr(l)));
         scm_set_cdr_x(l, scm_from_int(0));
+        scm_force_output(port);
     }
 }
 
@@ -144,6 +145,9 @@ gig_callerr_catch(const char *what, SCM (*body)(void *), void *data, SCM *result
     scm_newline(port);
     if (scm_is_true(stack))
         scm_display_backtrace(stack, port, SCM_BOOL_F, SCM_BOOL_F);
+    // The error port may be buffered, as it is when it isn't a terminal,
+    // and C may not return for a long time.
+    scm_force_output(port);
 
     return true;
 }

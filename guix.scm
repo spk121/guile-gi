@@ -70,7 +70,7 @@
                      ("libtool" ,libtool)
                      ("pkg-config" ,pkg-config)
                      ("texinfo" ,texinfo)))
-    (inputs `(("guile" ,guile-2.2)
+    (inputs `(("guile" ,guile-3.0)
               ("glib" ,glib)))
     (propagated-inputs `(("gobject-introspection" ,gobject-introspection)))
     (arguments
@@ -105,20 +105,8 @@
     (synopsis "GObject bindings for Guile")
     (description
      "Guile-GI is a library for Guile that allows using GObject-based
-libraries, such as GTK+3.  Its README comes with the disclaimer: This
-is alpha code.")
+libraries, such as GTK 4.  Its README comes with the disclaimer: This
+is beta code.")
     (license gpl3+)))
 
-(define guile-next-gi
-  (package
-    (inherit guile-gi)
-    (name "guile-next-gi")
-    (inputs `(("guile" ,guile-3.0)
-              ("glib" ,glib)))))
-
-(case (and (file-exists? ".guile-version")
-           (call-with-input-file ".guile-version" read))
-  ((2 2.0 guile) guile-gi)
-  ((3 3.0 guile-next) guile-next-gi)
-  (else
-   (list guile-gi guile-next-gi)))
+guile-gi

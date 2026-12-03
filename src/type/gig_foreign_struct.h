@@ -39,6 +39,8 @@ const GigForeignStruct *gig_foreign_struct_find(GIBaseInfo *info);
 const char *gig_foreign_struct_c_name(const GigForeignStruct *fs);
 size_t gig_foreign_struct_size(const GigForeignStruct *fs);
 bool gig_foreign_struct_is_opaque(const GigForeignStruct *fs);
+// Whether it is a copy of what C gives Scheme, with getters only.
+bool gig_foreign_struct_is_read_only(const GigForeignStruct *fs);
 SCM gig_foreign_struct_scheme_type(const GigForeignStruct *fs);
 const char *gig_foreign_struct_name(const GigForeignStruct *fs);
 size_t gig_foreign_struct_n_fields(const GigForeignStruct *fs);
