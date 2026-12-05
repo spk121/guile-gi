@@ -100,6 +100,56 @@ document_nested(GIBaseInfo *parent)
 #undef DOCUMENT_NESTED
 }
 
+// Describes ENTRY's role in the Scheme procedure that src/func makes
+// from ARG_MAP: an argument (input), a value it returns (output), both
+// (inout), a struct that is passed, filled in by C and returned
+// (filled), the length of an array (length), what guile-gi supplies
+// for a callback (supplied), or an output that is not returned
+// (skipped).
+static void
+document_role(const GigArgMap *arg_map, GigArgMapEntry *entry)
+{
+    char *name = make_scm_name(entry->name);
+    bool returned = entry->is_c_output
+        && gig_amap_output_is_returned(arg_map, entry->c_output_pos);
+    const char *kind;
+
+    if (entry->tuple == GIG_ARG_TUPLE_CALLBACK_DATA)
+        kind = "supplied";
+    else if (entry->tuple == GIG_ARG_TUPLE_ARRAY_SIZE)
+        kind = "length";
+    else {
+        switch (entry->s_direction) {
+        case GIG_ARG_DIRECTION_INPUT:
+            kind = "input";
+            break;
+        case GIG_ARG_DIRECTION_INOUT:
+            kind = returned ? "inout" : "input";
+            break;
+        case GIG_ARG_DIRECTION_PREALLOCATED_OUTPUT:
+            kind = returned ? "filled" : "input";
+            break;
+        case GIG_ARG_DIRECTION_OUTPUT:
+            kind = returned ? "output" : "skipped";
+            break;
+        default:
+            kind = "skipped";
+            break;
+        }
+    }
+
+    scm_printf(SCM_UNDEFINED, "<role kind=\"%s\" name=\"%s\"", kind, name);
+    if (entry->tuple == GIG_ARG_TUPLE_ARRAY_SIZE && entry->parent) {
+        char *parent = make_scm_name(entry->parent->name);
+        scm_printf(SCM_UNDEFINED, " parent=\"%s\"", parent);
+        free(parent);
+    }
+    if (entry->is_s_input && entry->presence == GIG_ARG_PRESENCE_OPTIONAL)
+        scm_printf(SCM_UNDEFINED, " optional=\"1\"");
+    scm_printf(SCM_UNDEFINED, "/>");
+    free(name);
+}
+
 static void
 document_arg_entry(const char *kind, GigArgMapEntry *entry, bool optional)
 {
@@ -272,27 +322,24 @@ do_document(GIBaseInfo *info, const char *_namespace)
         }
         scm_printf(SCM_UNDEFINED, "</procedure></scheme>");
 
+        // Each C parameter's role in the Scheme procedure.
         scm_printf(SCM_UNDEFINED, "<parameters>");
         if (g_callable_info_is_method(info))
             scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"      // name will be dropped
-                       "<inferred argument=\"self\" />" "</instance-parameter>");
+                       "<role kind=\"input\" name=\"self\" />" "</instance-parameter>");
 
         for (int i = 0; i < arg_map->len; i++) {
             GigArgMapEntry *entry = arg_map->pdata + i;
             scm_printf(SCM_UNDEFINED, "<parameter name=\"%s\">", entry->name);
-            if (entry->parent) {
-                char *parent = make_scm_name(entry->parent->name);
-                scm_printf(SCM_UNDEFINED, "<inferred parent=\"%s\"/>", parent);
-                free(parent);
-            }
-            else {
-                char *arg = make_scm_name(entry->name);
-                scm_printf(SCM_UNDEFINED, "<inferred argument=\"%s\"/>", arg);
-                free(arg);
-            }
+            document_role(arg_map, entry);
             scm_printf(SCM_UNDEFINED, "</parameter>");
         }
         scm_printf(SCM_UNDEFINED, "</parameters>");
+        if (gig_amap_return_is_returned(arg_map))
+            scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"output\" name=\"%%return\" />"
+                       "</return-value>");
+        else if (arg_map->return_val.meta.gtype != G_TYPE_NONE)
+            scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"skipped\" /></return-value>");
         scm_printf(SCM_UNDEFINED, "</%s>", kind);
 
         break;

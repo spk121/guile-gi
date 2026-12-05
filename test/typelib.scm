@@ -144,6 +144,32 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
       (close port)
       encoding)))
 
+(test-assert "documentation labels each parameter by its role"
+  ;; Every parameter was "Passed as" an argument, even those that are
+  ;; returned or supplied by guile-gi.  @NAME is shown by the Scheme
+  ;; name, and the return value is described.
+  (let* ((%typelib (typelib "GLib" "2.0"))
+         (doc (parse "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\">
+<function name=\"idle_add\" c:identifier=\"g_idle_add\"><doc>Calls @function with @data.</doc>
+<return-value><doc>the ID of the source</doc></return-value>
+<parameters><parameter name=\"function\"><doc>function to call</doc></parameter>
+<parameter name=\"data\"><doc>data to pass</doc></parameter></parameters></function>
+<record name=\"MainLoop\"><method name=\"run\"><doc>Runs @loop.</doc>
+<parameters><instance-parameter name=\"loop\"><doc>a loop</doc></instance-parameter></parameters>
+</method></record></namespace></repository>"
+                     (parse %typelib '())))
+         (texi (texinfo-of doc)))
+    (close %typelib)
+    (contains? texi
+               "Calls @var{function} with @var{data}."
+               "@item priority\nPassed.\n\n@item function\nPassed.\n\nfunction to call"
+               "@item %return\nReturned.\n\nthe ID of the source"
+               "@item notify\nNot passed: guile-gi supplies it."
+               "@item data\nNot passed: guile-gi supplies it.\n\ndata to pass"
+               "Runs @var{self}."
+               "@item self\nPassed.\n\na loop")))
+
 (test-equal "documentation merges the GIR's constructors"
   ;; The typelib gives a constructor as a <function>, but the GIR as a
   ;; <constructor>, so a constructor's documentation was dropped.
@@ -167,6 +193,44 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                 (equal? ((sxpath '(@ long-name *text*)) proc) (list long-name)))
               ((sxpath '(// procedure)) tree))
         (error "procedure is not documented" long-name))))
+
+(define (documented-roles lib name)
+  ;; What %document says each parameter of the function NAME is in the
+  ;; Scheme procedure: (C-NAME KIND [PARENT]), then the return value's.
+  (let* ((xml (with-output-to-string
+                (lambda () ((@@ (gi documentation) %document) (info lib name)))))
+         (tree (xml->sxml (string-append "<r xmlns:c=\"urn:c\">" xml "</r>")
+                          #:namespaces '((c . "urn:c"))))
+         (attr (lambda (node n)
+                 (let ((v ((sxpath `(@ ,n *text*)) node))) (and (pair? v) (car v))))))
+    (append
+     (map (lambda (param)
+            (let ((role (car ((sxpath '(role)) param))))
+              (filter identity
+                      (list (attr param 'name) (attr role 'kind) (attr role 'parent)))))
+          ((sxpath '(// parameters parameter)) tree))
+     (map (lambda (role) (list "%return" (attr role 'kind)))
+          ((sxpath '(// return-value role)) tree)))))
+
+(test-equal "documented roles of a callback's user data and destroy notify"
+  ;; They used to be labelled "Passed as", like the arguments.
+  '(("priority" "input") ("function" "input")
+    ("data" "supplied") ("notify" "supplied")
+    ("%return" "output"))
+  (documented-roles "GLib" "idle_add"))
+
+(test-equal "documented roles of outputs"
+  '(("str" "input") ("len" "input")
+    ("items_read" "output") ("items_written" "output")
+    ("%return" "output"))
+  (documented-roles "GLib" "utf8_to_utf16"))
+
+(test-equal "documented roles of array lengths"
+  ;; An array's length is given by guile-gi, or isn't returned.
+  '((("data" "input") ("len" "length" "data") ("%return" "output"))
+    (("text" "input") ("out_len" "length" "%return") ("%return" "output")))
+  (list (documented-roles "GLib" "base64_encode")
+        (documented-roles "GLib" "base64_decode")))
 
 (test-equal "documented returns omit array-length outputs"
   ;; g_bytes_get_data's size output only sizes the returned array; the

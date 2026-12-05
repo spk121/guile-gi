@@ -46,7 +46,7 @@
 ;;; XML Parsing
 
 (define documentation-special-leaves
-  '(doc scheme parameters))
+  '(doc scheme parameters return-value))
 
 (define documentation-special-nodes
   (cdr '(%
@@ -115,7 +115,7 @@
                  (set! existing
                        (cond
                         ((member (res-name->sxml elem-gi)
-                                 '(parameters instance-parameter))
+                                 '(parameters instance-parameter return-value))
                          ((%existing elem-gi) seed))
                         (name
                          ((%existing elem-gi name) seed))))
@@ -705,6 +705,10 @@ manuals that refer to each other."
 (define (node-text node)
   (string-concatenate (filter string? (flatten-inline (cdr node)))))
 
+;; The C names of the parameters of what is being documented, and
+;; their Scheme names, by which @NAME in its docstring is shown.
+(define %parameter-names (make-parameter '()))
+
 ;; One inline item of a docstring, as stexi.
 (define (inline->stexi links manual item)
   (if (string? item)
@@ -720,7 +724,8 @@ manuals that refer to each other."
            (list (doc-link links manual
                        (string-append "c " (string-drop-right text 2))
                        text)))
-          ((parameter) `((var ,(dashes text))))
+          ((parameter)
+           `((var ,(or (assoc-ref (%parameter-names) text) (dashes text)))))
           ((constant)
            (cond
             ((equal? text "TRUE") '((code "#t")))
@@ -919,8 +924,7 @@ can refer to; by default, only what is in @var{documentation}."
 
     (define (procedure category node anchor)
       (let* ((scheme (%kid 'scheme node))
-             (proc (and scheme (%kid 'procedure scheme)))
-             (params (%kid 'parameters node)))
+             (proc (and scheme (%kid 'procedure scheme))))
         (if (not proc)
             '()
             `((para (anchor (% (name ,(unique-anchor anchor)))))
@@ -932,24 +936,102 @@ can refer to; by default, only what is in @var{documentation}."
                                    (name ,(%attr proc 'name))
                                    (arguments ,(deffn-arguments proc)))))
                       '())
-                ,@(doc node 'subsubheading)
-                ,@(if params (parameters params) '()))))))
+                ,@(parameterize ((%parameter-names (parameter-names node)))
+                    (append (doc node 'subsubheading)
+                            (parameters node proc))))))))
 
-    (define (parameters params)
-      (let ((entries
-             (filter-map
+    ;; What a parameter, or the return value, is in the Scheme
+    ;; procedure, from its <role>: where it isn't an argument, why.
+    (define (role-text role roles)
+      (let ((name (%attr role 'name))
+            (parent (%attr role 'parent)))
+        (match (%attr role 'kind)
+          ("input"
+           (if (equal? (%attr role 'optional) "1")
+               '("Passed, or left out.")
+               '("Passed.")))
+          ("output" '("Returned."))
+          ("inout" '("Passed, and returned."))
+          ("filled" '("Passed, filled in, and returned."))
+          ("length"
+           (if (and parent (member (assoc-ref roles parent) '("output" "inout" "filled")))
+               `("Not returned: it is the length of " (var ,parent) ".")
+               `("Not passed: guile-gi gives the length of "
+                 ,@(if parent `((var ,parent)) '("the array"))
+                 ".")))
+          ("supplied" '("Not passed: guile-gi supplies it."))
+          ("skipped" '("Not returned."))
+          (_ '()))))
+
+    (define (parameters node proc)
+      (let* ((params (%kid 'parameters node))
+             (params (if params (cdr params) '()))
+             ;; The Scheme names, in the order the procedure has them.
+             (order (append (%args proc)
+                            (append-map %name ((xpath:sxpath '(return)) proc))))
+             (position (lambda (name)
+                         (or (list-index (cut equal? name <>) order)
+                             (length order))))
+             (param-role
               (lambda (param)
-                (and (memq (car param) '(parameter instance-parameter))
-                     `(entry (% (heading ,(%attr param 'name)))
-                             ,@(doc param 'subsubheading)
-                             ,@(map (lambda (p) `(para "Inferred from " (code ,p)))
-                                    ((xpath:sxpath '(inferred @ parent *text*)) param))
-                             ,@(map (lambda (p) `(para "Passed as " (code ,p)))
-                                    ((xpath:sxpath '(inferred @ argument *text*)) param)))))
-              (cdr params))))
+                (let ((roles ((xpath:sxpath '(role)) param)))
+                  (and (pair? roles) (car roles)))))
+             ;; Each Scheme name's kind, for array lengths.
+             (roles (filter-map (lambda (param)
+                                  (let ((role (param-role param)))
+                                    (and role (cons (%attr role 'name) (%attr role 'kind)))))
+                                (append params
+                                        (let ((return (%kid 'return-value node)))
+                                          (if return (list return) '())))))
+             (entry
+              (lambda (param heading)
+                (let ((role (param-role param)))
+                  `(entry (% (heading ,heading))
+                          ,@(if role `((para ,@(role-text role roles))) '())
+                          ,@(doc param 'subsubheading)))))
+             (entries
+              (map cdr
+                   (stable-sort
+                    (filter-map
+                     (lambda (param)
+                       (case (car param)
+                         ((instance-parameter) (cons -1 (entry param "self")))
+                         ((parameter)
+                          (let* ((role (param-role param))
+                                 (name (if role
+                                           (%attr role 'name)
+                                           (dashes (%attr param 'name)))))
+                            (cons (position name) (entry param name))))
+                         ((return-value)
+                          (let ((role (param-role param)))
+                            (and role (equal? (%attr role 'kind) "output")
+                                 (cons (position "%return") (entry param "%return")))))
+                         (else #f)))
+                     (append params
+                             (let ((return (%kid 'return-value node)))
+                               (if return (list return) '()))))
+                    (lambda (a b) (< (car a) (car b)))))))
         (if (null? entries)
             '()
             `((table (% (formatter (var))) ,@entries)))))
+
+    ;; The C names of NODE's parameters, which its documentation uses,
+    ;; and their Scheme names.
+    (define (parameter-names node)
+      (let ((params (%kid 'parameters node)))
+        (if params
+            (filter-map
+             (lambda (param)
+               (and (pair? param)
+                    (memq (car param) '(parameter instance-parameter))
+                    (%attr param 'name)
+                    (cons (%attr param 'name)
+                          (if (eq? (car param) 'instance-parameter)
+                              "self"
+                              (let ((roles ((xpath:sxpath '(role @ name *text*)) param)))
+                                (if (pair? roles) (car roles) (dashes (%attr param 'name))))))))
+             (cdr params))
+            '())))
 
     (define (accessor type-node prop)
       (let* ((scheme (%kid 'scheme prop))
