@@ -19,7 +19,9 @@ on:
       - 'docs/**'
       - 'module/gi/documentation.scm'
       - 'module/scripts/gi-texinfo.scm'
-      - 'src/gig_document.c'
+      # The C code decides what the bindings are, so what the library
+      # manuals say: the names, arguments and returns of procedures.
+      - 'src/**'
       - 'configure.ac'
       - '.github/workflows/deploy-docs.yml'
   # Releases, whose version the manual gives.
