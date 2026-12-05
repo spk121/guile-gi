@@ -335,7 +335,7 @@ dist_pkgguilesite_DATA = \
   module/gi/girepository.scm
 
 dist_scriptguilesite_DATA = \
-  module/scripts/gi-gtkdoc.scm
+  module/scripts/gi-texinfo.scm
 
 if GUILD
 guileobject_DATA = \

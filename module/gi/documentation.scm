@@ -18,7 +18,9 @@
   #:use-module (ice-9 optargs)
   #:use-module (ice-9 format)
   #:use-module (ice-9 peg)
+  #:use-module (ice-9 match)
   #:use-module (ice-9 pretty-print)
+  #:use-module (ice-9 regex)
   #:use-module (oop goops)
   #:use-module (srfi srfi-1)
   #:use-module (srfi srfi-2)
@@ -26,14 +28,17 @@
   #:use-module (sxml simple)
   #:use-module (sxml ssax)
   #:use-module (sxml transform)
+  #:use-module (texinfo serialize)
   #:use-module ((sxml xpath) #:prefix xpath:)
   #:use-module (gi config)
   #:use-module (gi types)
   #:use-module ((gi repository) #:select (infos require))
+  #:use-module ((gi girepository) #:prefix gir:)
   #:export (parse
             typelib gir
             ->guile-procedures.txt
-            ->docbook))
+            documentation-links
+            ->texinfo))
 
 (eval-when (expand load eval)
   (load-extension "libguile-gi" "gig_init_document"))
@@ -290,8 +295,27 @@
 (define-peg-pattern parameter all (and (ignore "@") token))
 (define-peg-pattern constant all (and (ignore "%") token))
 (define-peg-pattern symbol all (and (ignore "#") token (not-followed-by ":")))
-(define-peg-pattern property all (and (ignore (and "#" token ":")) id))
-(define-peg-pattern signal all (and (ignore (and "#" token "::")) id))
+(define-peg-pattern ref-type all token)
+(define-peg-pattern ref-name all id)
+(define-peg-pattern property all (and (ignore "#") ref-type (ignore ":") ref-name))
+(define-peg-pattern signal all (and (ignore "#") ref-type (ignore "::") ref-name))
+
+;; gi-docgen links, [kind@Namespace.Name], e.g. [class@Gtk.Widget],
+;; [method@Gtk.Widget.show], [property@Gtk.Widget:visible] or
+;; [signal@Gtk.Widget::destroy].
+(define-peg-pattern link-kind all (+ (range #\a #\z)))
+(define-peg-pattern link-target all
+  (+ (or (range #\A #\Z) (range #\a #\z) (range #\0 #\9) "_" "." ":" "-")))
+(define-peg-pattern docgen-link all
+  (and (ignore "[") link-kind (ignore "@") link-target (ignore "]")))
+
+;; Markdown links, [text](url).
+(define-peg-pattern link-text all (+ (and (not-followed-by (or "]" "\n")) peg-any)))
+(define-peg-pattern link-url all (+ (and (not-followed-by (or ")" any-ws)) peg-any)))
+(define-peg-pattern md-image all
+  (and (ignore "![") link-text (ignore "](") link-url (ignore ")")))
+(define-peg-pattern md-link all
+  (and (ignore "[") link-text (ignore "](") link-url (ignore ")")))
 
 (define-peg-pattern paragraph all
   (+
@@ -305,7 +329,7 @@
       (*
        (and
         (not-followed-by "\n")
-        (or code
+        (or code docgen-link md-image md-link
             function parameter constant
             symbol property signal
             word wordsep)))
@@ -450,353 +474,640 @@
        (*text* . ,(lambda (tag txt) txt))
        (*default* . ,(lambda (tag . kids) (cons tag kids)))))))
 
-(define ->docbook
-  (letrec ((%scheme (xpath:sxpath `(scheme)))
-           (%parameters (xpath:sxpath `(parameters)))
-           (%entry (xpath:sxpath `(refentry)))
-           (%members
-            (compose
-             (xpath:select-kids identity)
-             (xpath:node-self
-              (xpath:node-typeof? 'member))))
-           (%properties
-            (compose
-             (xpath:select-kids identity)
-             (xpath:node-self
-              (xpath:node-typeof? 'property))))
-           (%functions
-            (compose
-             (xpath:select-kids identity)
-             (xpath:node-or
-              (xpath:node-self
-               (xpath:node-typeof? 'method))
-              (xpath:node-self
-               (xpath:node-typeof? 'function)))))
-           (%fields
-            (compose
-             (xpath:select-kids identity)
-             (xpath:node-self
-              (xpath:node-typeof? 'field))))
-           (%virtual-methods
-            (compose
-             (xpath:select-kids identity)
-             (xpath:node-self
-              (xpath:node-typeof? 'virtual-method))))
-           (%c-id (xpath:sxpath `(@ c:identifier *text*)))
+;;; Texinfo
 
-           (fancy-quote
-            (lambda (str)
-              (string-append "“" str "”")))
+;; The Texinfo backend writes one manual per call, with a node for
+;; each type, each of which has its procedures, accessors and so on.
+;; Its nodes and anchors are named after the GIR's names, so that one
+;; manual can refer to another knowing only what it refers to:
+;;
+;;   a type                 its name: "Widget"
+;;   a function or method   its type's name and its name: "Widget show",
+;;                          or for a function outside types, its name
+;;   a virtual function     "Widget vfunc snapshot"
+;;   a property             "Widget property visible"
 
-           (ppfn
-            (lambda (name args returns)
-              (let ((name (string->symbol name))
-                    (args (map (lambda (arg)
-                                 (if (string=? arg "#:optional")
-                                     #:optional
-                                     (string->symbol arg)))
-                               args))
-                    (returns (map string->symbol returns)))
-                (%pp `(define-values ,returns (,name ,@args))))))
+(define (%attr node name)
+  (let ((value ((xpath:sxpath `(@ ,name *text*)) node)))
+    (and (pair? value) (car value))))
 
-           (%pp
-            (lambda (obj)
-              (call-with-output-string
-               (lambda (port)
-                 (pretty-print
-                  obj
-                  port
-                  ;; allow one-liners
-                  #:max-expr-width 79)))))
+(define (%kids type node)
+  (filter (lambda (kid) (and (pair? kid) (eq? (car kid) type)))
+          (cdr node)))
 
-           (markdown-1
-            (lambda (str)
-              (let ((match (match-pattern doc-string str)))
-                (cond
-                 ((string-null? (string-trim-both str))
-                  ;; nothing to document, e.g. an undocumented parameter
+(define (%kid type node)
+  (let ((kids (%kids type node)))
+    (and (pair? kids) (car kids))))
+
+(define (dashes str)
+  (string-map (lambda (c) (if (char=? c #\_) #\- c)) str))
+
+(define %type-kinds
+  '(class interface record union enumeration bitfield))
+
+;; The chapters of a manual, in order: the kinds of types they hold,
+;; and their titles.
+(define %chapters
+  '((class "Classes")
+    (interface "Interfaces")
+    (record "Structures")
+    (union "Unions")
+    (enumeration "Enumerations")
+    (bitfield "Flags")))
+
+(define %reserved-nodes
+  (append (map cadr %chapters)
+          '("Top" "Functions" "Procedure Index" "Type Index")))
+
+(define (type-node type)
+  (let ((name (%attr type 'name)))
+    (if (member name %reserved-nodes)
+        (string-append name " type")
+        name)))
+
+;; The Scheme name of what NODE documents, from its <scheme> element.
+(define (scheme-name node)
+  (let ((scheme (%kid 'scheme node)))
+    (and scheme
+         (pair? (cdr scheme))
+         (let ((binding (cadr scheme)))
+           (or (%attr binding 'long-name)
+               (%attr binding 'name))))))
+
+(define (documented? node)
+  (and (%kid 'scheme node) #t))
+
+(define (documentation-links documentation)
+  "Return a table of what @var{documentation} documents, for
+@code{->texinfo}: where each type, procedure and so on is, and its Scheme
+name.  A manual refers to whatever is in the table it is given, so
+tables of several namespaces can be merged with @code{append} to make
+manuals that refer to each other."
+  (let ((links '()))
+    (define (add! key manual node text)
+      (set! links (acons key (list manual node text) links)))
+    (for-each
+     (lambda (ns)
+       (let ((manual (%attr ns 'name)))
+         (define (add-callable! prefix node-prefix fn)
+           (let ((name (%attr fn 'name))
+                 (text (scheme-name fn))
+                 (c-id (%attr fn 'c:identifier)))
+             (when (and name text)
+               (let ((node (if node-prefix
+                               (string-append node-prefix " " name)
+                               name)))
+                 (add! (string-append "func " prefix name) manual node text)
+                 (when c-id
+                   (add! (string-append "c " c-id) manual node text))))))
+         (for-each
+          (lambda (fn) (add-callable! (string-append manual ".") #f fn))
+          (filter documented? (%kids 'function ns)))
+         (for-each
+          (lambda (type)
+            (let* ((name (%attr type 'name))
+                   (node (type-node type))
+                   (text (scheme-name type))
+                   (prefix (string-append manual "." name "."))
+                   (c-type (or (%attr type 'c:type)
+                               (%attr type 'glib:type-name))))
+              (add! (string-append "type " manual "." name) manual node text)
+              (when c-type
+                (add! (string-append "c " c-type) manual node text))
+              (for-each (cut add-callable! prefix node <>)
+                        (filter documented?
+                                (append (%kids 'method type)
+                                        (%kids 'function type))))
+              (for-each
+               (lambda (vfunc)
+                 (let ((anchor (string-append node " vfunc " (%attr vfunc 'name))))
+                   (add! (string-append "vfunc " prefix (%attr vfunc 'name))
+                         manual anchor (scheme-name vfunc))))
+               (filter documented? (%kids 'virtual-method type)))
+              (for-each
+               (lambda (prop)
+                 (let ((prop-name (%attr prop 'name)))
+                   (let ((anchor (string-append node " property " prop-name))
+                         (text (scheme-name prop)))
+                     (add! (string-append "property " manual "." name ":" prop-name)
+                           manual anchor text)
+                     (when c-type
+                       (add! (string-append "c " c-type ":" prop-name)
+                             manual anchor text)))))
+               (filter documented? (%kids 'property type)))
+              ;; Enumeration and flags members link to their type,
+              ;; showing the symbol that stands for them.
+              (for-each
+               (lambda (member)
+                 (let ((c-id (%attr member 'c:identifier))
+                       (symbol (scheme-name member)))
+                   (when (and c-id symbol)
+                     (add! (string-append "c " c-id) manual node symbol))))
+               (%kids 'member type))))
+          (filter documented?
+                  (append-map (cut %kids <> ns) %type-kinds)))))
+     ((xpath:sxpath '(namespace)) documentation))
+    (reverse links)))
+
+;; A cross reference to KEY in LINKS, from the manual MANUAL, or, if
+;; KEY is not in LINKS, FALLBACK as code.
+(define (doc-link links manual key fallback)
+  (match (assoc-ref links key)
+    ((target node text)
+     `(code (ref (% (node ,node)
+                    (section ,text)
+                    ,@(if (equal? target manual)
+                          '()
+                          `((info-file ,target)))))))
+    (_ `(code ,fallback))))
+
+;; What Guile-GI calls the type NAME of the namespace NS, if NS is
+;; loaded, else "NS.NAME".  Types that are not GTypes have no
+;; registered name, and are named with the namespace's C prefix.
+(define (type-fallback ns name)
+  (or (false-if-exception
+       (let ((info (gir:find-by-name ns name)))
+         (and info
+              (let ((gtype (false-if-exception (gir:registered-type-info-get-type-name info))))
+                (string-append "<"
+                               (or gtype
+                                   (string-append
+                                    (car (string-split (gir:get-c-prefix ns) #\,))
+                                    name))
+                               ">")))))
+      (string-append ns "." name)))
+
+(define (type-ref links manual target)
+  ;; TARGET is "Namespace.Name".
+  (let ((i (string-index target #\.)))
+    (doc-link links manual (string-append "type " target)
+              (if i
+                  (type-fallback (substring target 0 i) (substring target (1+ i)))
+                  target))))
+
+(define %docgen-kinds
+  '(("class" . "type") ("iface" . "type") ("struct" . "type")
+    ("enum" . "type") ("flags" . "type") ("error" . "type")
+    ("union" . "type") ("type" . "type") ("alias" . "type")
+    ("method" . "func") ("func" . "func") ("ctor" . "func")
+    ("vfunc" . "vfunc") ("property" . "property")))
+
+;; A gi-docgen link: [KIND@TARGET].
+(define (docgen-ref links manual kind target)
+  (let ((group (assoc-ref %docgen-kinds kind)))
+    (if (equal? group "type")
+        (type-ref links manual target)
+    (doc-link links manual
+          (and group (string-append group " " target))
+          ;; Signals have no node of their own yet, nor do constants;
+          ;; anything unknown is shown as it is written.
+          (cond
+           ((equal? kind "signal")
+            (let ((i (string-contains target "::")))
+              (if i (string-append "\"" (substring target (+ i 2)) "\"") target)))
+           (else target))))))
+
+;; Text, with Markdown's **strong** and *emphasized* text marked up.
+(define (emphasize str)
+  (define (split str rx make rest)
+    (let loop ((start 0) (out '()))
+      (let ((m (regexp-exec rx str start)))
+        (if m
+            (loop (match:end m 0)
+                  (cons* (make (match:substring m 2))
+                         (match:substring m 1)
+                         (append (reverse (rest (substring str start (match:start m 0))))
+                                 out)))
+            (reverse (append (reverse (rest (substring str start))) out))))))
+  (split str (make-regexp "(^|[^*])\\*\\*([^* ][^*]*)\\*\\*")
+         (lambda (s) `(strong ,s))
+         (lambda (str)
+           (split str (make-regexp "(^|[ (])\\*([^* ][^*]*[^* ]|[^* ])\\*")
+                  (lambda (s) `(emph ,s))
+                  list))))
+
+(define (flatten-inline tree)
+  (cond
+   ((string? tree) (list tree))
+   ((null? tree) '())
+   ((symbol? (car tree)) (list tree))
+   (else (append-map flatten-inline tree))))
+
+(define (join-strings items)
+  (let loop ((items items) (out '()))
+    (cond
+     ((null? items) (reverse out))
+     ((and (string? (car items)) (pair? out) (string? (car out)))
+      (loop (cdr items) (cons (string-append (car out) (car items)) (cdr out))))
+     (else (loop (cdr items) (cons (car items) out))))))
+
+(define (node-text node)
+  (string-concatenate (filter string? (flatten-inline (cdr node)))))
+
+;; One inline item of a docstring, as stexi.
+(define (inline->stexi links manual item)
+  (if (string? item)
+      (emphasize item)
+      (let ((text (node-text item)))
+        (case (car item)
+          ((code)
+           (let ((name (if (string-suffix? "()" text)
+                           (string-drop-right text 2)
+                           text)))
+             (list (doc-link links manual (string-append "c " name) text))))
+          ((function)
+           (list (doc-link links manual
+                       (string-append "c " (string-drop-right text 2))
+                       text)))
+          ((parameter) `((var ,(dashes text))))
+          ((constant)
+           (cond
+            ((equal? text "TRUE") '((code "#t")))
+            ((member text '("FALSE" "NULL")) '((code "#f")))
+            (else (list (doc-link links manual (string-append "c " text) text)))))
+          ((symbol) (list (doc-link links manual (string-append "c " text) text)))
+          ((property)
+           (let ((type (node-text (assq 'ref-type (cdr item))))
+                 (name (node-text (assq 'ref-name (cdr item)))))
+             (list (doc-link links manual (string-append "c " type ":" name) name))))
+          ((signal)
+           `((code ,(string-append "\"" (node-text (assq 'ref-name (cdr item))) "\""))))
+          ((docgen-link)
+           (list (docgen-ref links manual
+                              (node-text (assq 'link-kind (cdr item)))
+                              (node-text (assq 'link-target (cdr item))))))
+          ;; Pictures are the library's own, and elsewhere.
+          ((md-image) '())
+          ((md-link)
+           (let ((url (node-text (assq 'link-url (cdr item))))
+                 (text (node-text (assq 'link-text (cdr item)))))
+             ;; A relative link is to the library's own documentation,
+             ;; which is elsewhere.
+             (if (string-index url #\:)
+                 `((uref (% (url ,url) (title ,text))))
+                 (emphasize text))))
+          (else (list text))))))
+
+(define %list-item (make-regexp "^ *([-*+]|[0-9]+\\.) +"))
+
+;; A paragraph's inline items, as stexi blocks: paragraphs, and lists
+;; where its lines start with "- " or "1. ".
+(define (inline-blocks links manual items)
+  (let* ((lines
+          ;; split into lines at newlines
+          (let loop ((items items) (line '()) (lines '()))
+            (cond
+             ((null? items) (reverse (cons (reverse line) lines)))
+             ((and (string? (car items)) (string-index (car items) #\newline))
+              => (lambda (i)
+                   (let ((str (car items)))
+                     (loop (cons (substring str (1+ i)) (cdr items))
+                           '()
+                           (cons (reverse (cons (substring str 0 i) line)) lines)))))
+             (else (loop (cdr items) (cons (car items) line) lines)))))
+         (lines (remove (lambda (line)
+                          (every (lambda (x) (and (string? x) (string-null? (string-trim-both x))))
+                                 line))
+                        lines))
+         (marker (lambda (line)
+                   (and (pair? line) (string? (car line))
+                        (regexp-exec %list-item (car line)))))
+         (para (lambda (lines)
+                 `(para ,@(append-map (cut inline->stexi links manual <>)
+                                      (join-strings
+                                       (append-map (lambda (line) (append line '(" ")))
+                                                   lines)))))))
+    ;; Gather lines into runs: (#f lines ...) for text, and
+    ;; (marker lines ...) for each list item.
+    (let loop ((lines lines) (runs '()))
+      (if (null? lines)
+          (let gather ((runs (reverse runs)) (out '()))
+            (match runs
+              (() (reverse out))
+              (((#f . lines) . rest)
+               (gather rest (cons (para lines) out)))
+              (((m . _) . _)
+               (let* ((numbered? (char-numeric? (string-ref (match:substring m 1) 0)))
+                      (items (take-while car runs))
+                      (rest (drop-while car runs)))
+                 (gather rest
+                         (cons `(,(if numbered? 'enumerate 'itemize)
+                                 ,@(if numbered? '() '((% (formatter (bullet)))))
+                                 ,@(map (lambda (run) `(item ,(para (cdr run))))
+                                        items))
+                               out))))))
+          (let* ((line (car lines))
+                 (m (marker line)))
+            (cond
+             (m
+              (loop (cdr lines)
+                    (cons (list m (cons (match:suffix m) (cdr line))) runs)))
+             ((and (pair? runs) (car (car runs)))
+              ;; a list item continues
+              (loop (cdr lines)
+                    (cons (append (car runs) (list line)) (cdr runs))))
+             ((and (pair? runs) (not (car (car runs))))
+              (loop (cdr lines)
+                    (cons (append (car runs) (list line)) (cdr runs))))
+             (else
+              (loop (cdr lines) (cons (list #f line) runs)))))))))
+
+;; A parsed docstring, as stexi blocks.  HEADING is the command for
+;; its headings.
+(define (markdown->stexi links manual tree heading)
+  (define (paragraph kids)
+    (let loop ((items (join-strings (flatten-inline kids))) (run '()) (out '()))
+      (define (flush)
+        (if (null? run)
+            out
+            (append (reverse (inline-blocks links manual (reverse run))) out)))
+      (cond
+       ((null? items) (reverse (flush)))
+       ((and (pair? (car items)) (memq (caar items) '(listing fenced-listing)))
+        (loop (cdr items) '()
+              (cons `(example ,(string-trim-right (node-text (car items)) #\newline))
+                    (flush))))
+       (else (loop (cdr items) (cons (car items) run) out)))))
+  (append-map
+   (lambda (item)
+     (cond
+      ((string? item) '())
+      ((eq? (car item) 'paragraph) (paragraph (cdr item)))
+      ((memq (car item) '(listing fenced-listing)) (paragraph (list item)))
+      ((eq? (car item) 'refsect2)
+       (let ((title (assq 'title (cdr item))))
+         (cons `(,heading
+                 ,(string-trim-both
+                   (string-concatenate
+                    (filter string? (if title (cdr title) '())))))
+               (markdown->stexi links manual
+                                (flatten-blocks (delq title (cdr item)))
+                                heading))))
+      (else '())))
+   (flatten-blocks tree)))
+
+(define (flatten-blocks tree)
+  (cond
+   ((null? tree) '())
+   ((string? tree) '())
+   ((symbol? (car tree)) (list tree))
+   (else (append-map flatten-blocks tree))))
+
+(define (docstring->stexi links manual str heading)
+  (if (string-null? (string-trim-both str))
+      '()
+      (let ((match (match-pattern doc-string str)))
+        (if match
+            (append
+             (markdown->stexi links manual (peg:tree match) heading)
+             ;; match-pattern only needs to match a prefix; keep
+             ;; whatever it couldn't parse rather than drop it.
+             (let ((rest (string-trim-both (substring str (peg:end match)))))
+               (if (string-null? rest) '() `((para ,rest)))))
+            `((para ,str))))))
+
+;; The arguments of a procedure, as a deffn shows them: optional
+;; arguments in brackets, then what it returns.
+(define (deffn-arguments procedure)
+  (let* ((args (%args procedure))
+         (opt (member "#:optional" args))
+         (required (if opt (list-head args (- (length args) (length opt))) args))
+         (optional (if opt (cdr opt) '()))
+         (returns (append-map %name ((xpath:sxpath '(return)) procedure))))
+    (string-join
+     (append required
+             (map (cut string-append "[" <> "]") optional)
+             (if (null? returns) '() (cons "⇒" returns)))
+     " ")))
+
+(define* (->texinfo documentation #:key (links #f) (manual #f))
+  "Display @var{documentation} as a Texinfo manual, with a node for each
+type.  @var{manual} names the manual, by default after the first
+namespace in @var{documentation}, so that other manuals can refer to
+it.  @var{links}, from @code{documentation-links}, says what the manual
+can refer to; by default, only what is in @var{documentation}."
+  (let* ((namespaces ((xpath:sxpath '(namespace)) documentation))
+         (manual (or manual
+                     (and (pair? namespaces) (%attr (car namespaces) 'name))
+                     "guile-gi-typelib"))
+         (links (or links (documentation-links documentation)))
+         (title (string-append
+                 "Guile-GI: "
+                 (string-join
+                  (map (lambda (ns)
+                         (let ((version (%attr ns 'version)))
+                           (if version
+                               (string-append (%attr ns 'name) " " version)
+                               (%attr ns 'name))))
+                       namespaces)
+                  ", ")))
+         (doc (lambda (node heading)
+                (docstring->stexi links manual
+                                  (string-join (%doc node) "")
+                                  heading))))
+
+    ;; Anchors must be unique, but a few typelibs document two
+    ;; functions under one name.
+    (define anchors (make-hash-table))
+    (define (unique-anchor anchor)
+      (let loop ((n 1))
+        (let ((name (if (= n 1) anchor (format #f "~a ~a" anchor n))))
+          (if (hash-ref anchors name)
+              (loop (1+ n))
+              (begin (hash-set! anchors name #t) name)))))
+
+    (define (procedure category node anchor)
+      (let* ((scheme (%kid 'scheme node))
+             (proc (and scheme (%kid 'procedure scheme)))
+             (params (%kid 'parameters node)))
+        (if (not proc)
+            '()
+            `((para (anchor (% (name ,(unique-anchor anchor)))))
+              (deffn (% (category ,category)
+                        (name ,(or (%attr proc 'long-name) (%attr proc 'name)))
+                        (arguments ,(deffn-arguments proc)))
+                ,@(if (%attr proc 'long-name)
+                      `((deffnx (% (category ,category)
+                                   (name ,(%attr proc 'name))
+                                   (arguments ,(deffn-arguments proc)))))
+                      '())
+                ,@(doc node 'subsubheading)
+                ,@(if params (parameters params) '()))))))
+
+    (define (parameters params)
+      (let ((entries
+             (filter-map
+              (lambda (param)
+                (and (memq (car param) '(parameter instance-parameter))
+                     `(entry (% (heading ,(%attr param 'name)))
+                             ,@(doc param 'subsubheading)
+                             ,@(map (lambda (p) `(para "Inferred from " (code ,p)))
+                                    ((xpath:sxpath '(inferred @ parent *text*)) param))
+                             ,@(map (lambda (p) `(para "Passed as " (code ,p)))
+                                    ((xpath:sxpath '(inferred @ argument *text*)) param)))))
+              (cdr params))))
+        (if (null? entries)
+            '()
+            `((table (% (formatter (var))) ,@entries)))))
+
+    (define (accessor type-node prop)
+      (let* ((scheme (%kid 'scheme prop))
+             (acc (and scheme (%kid 'accessor scheme)))
+             (readable? (and acc (equal? (%attr acc 'readable) "1")))
+             (writable? (and acc (equal? (%attr acc 'writable) "1")))
+             (construct-only? (equal? (%attr prop 'construct-only) "1"))
+             (name (and acc (%attr acc 'long-name))))
+        (if (not acc)
+            '()
+            `((para (anchor (% (name ,(unique-anchor
+                                       (string-append type-node " property "
+                                                      (%attr prop 'name)))))))
+              (deffn (% (category "Property")
+                        (name ,name)
+                        (arguments "self"))
+                ,@(doc prop 'subsubheading)
+                (para
+                 ,@(cond
+                    (construct-only?
+                     `("It can only be set when the object is made, with "
+                       (code ,(string-append "#:" (%attr prop 'name)))
+                       "."
+                       ,@(if readable? '() '("  It cannot be read."))))
+                    ((and readable? writable?)
+                     `("Set it with " (code ,(format #f "(set! (~a self) value)" name)) "."))
+                    (writable?
+                     `("It can only be set, with "
+                       (code ,(format #f "(set! (~a self) value)" name)) "."))
+                    (else '("It is read only.")))))))))
+
+    (define (members type)
+      (let ((entries
+             (filter-map
+              (lambda (member)
+                (let ((symbol (scheme-name member)))
+                  (and symbol
+                       `(entry (% (heading ,symbol))
+                               ,@(doc member 'subsubheading)))))
+              (%kids 'member type))))
+        (if (null? entries)
+            '()
+            `((subheading "Members")
+              (table (% (formatter (code))) ,@entries)))))
+
+    (define (fields type)
+      (let ((entries
+             (filter-map
+              (lambda (field)
+                (and (not (equal? (%attr field 'private) "1"))
+                     `(entry (% (heading ,(dashes (%attr field 'name))))
+                             ,@(doc field 'subsubheading))))
+              (%kids 'field type))))
+        (if (null? entries)
+            '()
+            `((subheading "Fields")
+              (table (% (formatter (code))) ,@entries)))))
+
+    (define (section title items)
+      (if (null? items) '() (cons `(subheading ,title) items)))
+
+    (define (type-section ns type kind)
+      (let* ((node (type-node type))
+             (name (scheme-name type))
+             (parent (%attr type 'parent)))
+        `((node (% (name ,node)))
+          (section ,name)
+          (deftp (% (category ,(case kind
+                                 ((class) "Class")
+                                 ((interface) "Interface")
+                                 ((enumeration) "Enumeration")
+                                 ((bitfield) "Flags")
+                                 ((union) "Union")
+                                 (else "Structure")))
+                    (name ,name))
+            ,@(if parent
+                  `((para "It derives from "
+                          ,(type-ref links manual
+                                     (if (string-index parent #\.)
+                                         parent
+                                         (string-append (%attr ns 'name) "." parent)))
+                          "."))
                   '())
-                 (match
-                  (append
-                   (convert-markdown (peg:tree match))
-                   ;; match-pattern only needs to match a prefix; keep
-                   ;; whatever it couldn't parse rather than drop it.
-                   (let ((rest (substring str (peg:end match))))
-                     (if (string-null? (string-trim-both rest))
-                         '()
-                         (begin
-                           (display "WARNING: part of a docstring is unparseable and will be included literally"
-                                    (current-error-port))
-                           (newline (current-error-port))
-                           `((para ,rest)))))))
-                 (else
-                  (display "WARNING: unparseable docstring will be included literally"
-                           (current-error-port))
-                  (newline (current-error-port))
-                  (list str))))))
+            ,@(doc type 'subheading))
+          ,@(members type)
+          ,@(fields type)
+          ,@(section "Properties"
+                     (append-map (cut accessor node <>)
+                                 (sort-by-name (%kids 'property type))))
+          ,@(section "Procedures"
+                     (append-map
+                      (lambda (fn)
+                        (procedure (if (eq? (car fn) 'method) "Method" "Procedure")
+                                   fn
+                                   (string-append node " " (%attr fn 'name))))
+                      (sort-by-name (append (%kids 'function type)
+                                            (%kids 'method type)))))
+          ,@(section "Virtual methods"
+                     (append-map
+                      (lambda (vfunc)
+                        (procedure "Virtual method" vfunc
+                                   (string-append node " vfunc " (%attr vfunc 'name))))
+                      (sort-by-name (%kids 'virtual-method type)))))))
 
-           (convert-markdown
-            (lambda (tree)
-              (let ((converted
-                     (pre-post-order
-                      tree
-                      `((paragraph . ,(lambda (tag . kids) `(para ,@kids)))
-                        (listing . ,(lambda (tag . kids)
-                                      `(informalexample (programlisting ,@kids))))
-                        (fenced-listing . ,(lambda (tag . kids)
-                                             `(informalexample (programlisting ,@kids))))
-                       (property . ,(lambda (tag property . ignore)
-                                      `(type ,(fancy-quote property))))
-                       (signal . ,(lambda (tag signal . ignore)
-                                    `(type ,(fancy-quote signal))))
-                       (symbol . ,(lambda (tag . kids) `(type ,@kids)))
-                        (anchor . ,(lambda (tag id . ignore) `(,tag (@ (id ,id)))))
-                        (*text* . ,(lambda (tag txt) txt))
-                        (*default* . ,(lambda (tag . kids) (cons tag kids)))))))
-                ;; A lone node or string is one item; otherwise a list of them.
-                (if (or (string? converted)
-                        (and (pair? converted) (symbol? (car converted))))
-                    (list converted)
-                    converted))))
+    (define (chapter kind title)
+      (let ((types (append-map
+                    (lambda (ns)
+                      (map (cut list ns <>)
+                           (filter documented? (%kids kind ns))))
+                    namespaces)))
+        (if (null? types)
+            '()
+            `((node (% (name ,title)))
+              (chapter ,title)
+              ,@(append-map (match-lambda ((ns type) (type-section ns type kind)))
+                            (sort types
+                                  (lambda (a b)
+                                    (string<? (scheme-name (cadr a))
+                                              (scheme-name (cadr b))))))))))
 
-           ;; The parser turns every Markdown heading into a refsect2,
-           ;; but DocBook's reference sections nest strictly
-           ;; (refsect1 > refsect2 > refsect3), so the right element
-           ;; depends on where the docstring ends up.  LEVEL is the
-           ;; section element for headings at that place, or #f where
-           ;; no section is allowed (e.g. a table cell), in which case
-           ;; a heading becomes a paragraph with a strong title.
-           (place-headings
-            (lambda (items level)
-              (append-map
-               (lambda (item)
-                 (if (and (pair? item) (eq? (car item) 'refsect2))
-                     (let* ((kids (cdr item))
-                            (title (find (lambda (kid)
-                                           (and (pair? kid) (eq? (car kid) 'title)))
-                                         kids))
-                            (body (delq title kids)))
-                       (if level
-                           `((,level ,@kids))
-                           (let ((anchors (filter (lambda (kid)
-                                                    (and (pair? kid) (eq? (car kid) 'anchor)))
-                                                  (if title (cdr title) '())))
-                                 (text (remove (lambda (kid)
-                                                 (and (pair? kid) (eq? (car kid) 'anchor)))
-                                               (if title (cdr title) '()))))
-                             (cons `(para ,@anchors (emphasis (@ (role "strong")) ,@text))
-                                   body))))
-                     (list item)))
-               items)))
+    (define functions
+      (let ((fns (append-map (lambda (ns) (filter documented? (%kids 'function ns)))
+                             namespaces)))
+        (if (null? fns)
+            '()
+            `((node (% (name "Functions")))
+              (chapter "Functions")
+              ,@(append-map (lambda (fn) (procedure "Procedure" fn (%attr fn 'name)))
+                            (sort-by-name fns))))))
 
-           ;; Wrap each run of inline content (text, code, ...) in a
-           ;; paragraph, leaving block elements as they are.  A docstring
-           ;; that starts with whitespace gives text before a paragraph,
-           ;; which used to be wrapped together into nested paragraphs.
-           (wrap-inline
-            (lambda (items)
-              (let loop ((items items) (run '()) (out '()))
-                (define (flush)
-                  (if (every (lambda (x) (and (string? x) (string-null? (string-trim-both x))))
-                             run)
-                      out
-                      (cons `(para ,@(reverse run)) out)))
-                (cond
-                 ((null? items) (reverse (flush)))
-                 ((and (pair? (car items))
-                       (memq (caar items) '(para informalexample refsect2 anchor)))
-                  (loop (cdr items) '() (cons (car items) (flush))))
-                 (else (loop (cdr items) (cons (car items) run) out))))))
+    (display
+     (stexi->texi
+      `(texinfo
+        (% (title ,title) (filename ,(string-append manual ".info")))
+        (node (% (name "Top")))
+        (top (% (title ,title)))
+        (para "This manual documents the procedures, types and so on that "
+              "Guile-GI makes for "
+              ,(string-join (map (cut %attr <> 'name) namespaces) ", ")
+              ", when its typelib is loaded, for instance with "
+              (code
+               ,(string-join
+                 (map (lambda (ns)
+                        (format #f "(use-typelibs (~s ~s))"
+                                (%attr ns 'name) (or (%attr ns 'version) "")))
+                      namespaces)
+                 " "))
+              ".  Their descriptions are the library's own, which were "
+              "written for C.")
+        ,@(append-map (cut apply chapter <>) %chapters)
+        ,@functions
+        (node (% (name "Procedure Index")))
+        (unnumbered "Procedure Index")
+        (printindex (% (type "fn")))
+        (node (% (name "Type Index")))
+        (unnumbered "Type Index")
+        (printindex (% (type "tp"))))))))
 
-           (markdown
-            (lambda (str level)
-              (let ((md (markdown-1 str)))
-                (place-headings
-                 (cond
-                  ((null? md) md)
-                  ((symbol? (car md))
-                   (wrap-inline (list md)))
-                  (else (wrap-inline md)))
-                 level))))
-
-           (refname
-            (lambda (tag . kids)
-              `(refname
-                ,@(%name (cons tag kids)))))
-
-           (parameter
-            (lambda (tag . kids)
-              (let* ((node (cons tag kids))
-                     (name (%name node))
-                     (doc (%doc node))
-                     (parent ((xpath:sxpath '(inferred @ parent *text*))
-                              node))
-                     (argument ((xpath:sxpath '(inferred @ argument *text*))
-                                node)))
-                `(tr
-                  (td (@ (class "parameter_name"))
-                      (para ,@name))
-                  (td (@ (class "parameter_description"))
-                      ,@(markdown (string-join doc " ") #f)
-                      ,@(map (lambda (p)
-                               `(para "Inferred from " (code ,p)))
-                             parent)
-                      ,@(map (lambda (p)
-                               `(para "Passed as " (code ,p)))
-                             argument))))))
-
-           (chapter
-            (lambda (tag . kids)
-              (let ((functions (%functions kids))
-                    (entries (%entry (cons tag kids))))
-                `(chapter
-                  (title ,@(%name (cons tag kids)))
-                  ,@entries
-                  (refentry
-                   (refnamediv (refname "Functions"))
-                   (refsect1 (title "Functions")
-                             ,@functions))))))
-
-           (entry
-            (lambda (tag . kids)
-              (let ((doc (%doc (cons tag kids)))
-                    (scheme (%scheme (cons tag kids)))
-                    (members (%members kids))
-                    (properties (%properties kids))
-                    (functions (%functions kids))
-                    (virtual-methods (%virtual-methods kids))
-                    (fields (%fields kids))
-                    (section (lambda (title content)
-                               (and (not (null? content))
-                                    `(refsect1 (title ,title)
-                                               ,@content)))))
-                (cond
-                 ((null? scheme)
-                  '())
-
-                 (else
-                  (cons
-                   'refentry
-                   (filter
-                    identity
-                    `((refnamediv ,@(cdar scheme))
-                      ,(and (not (null? doc))
-                            `(refsect1 (title "Description")
-                                       ,@(markdown (string-join doc "") 'refsect2)))
-                      ,(section "Members" members)
-                      ,(section "Fields" fields)
-                      ,(section "Properties" properties)
-                      ,(section "Functions" functions)
-                      ,(section "Virtual Functions" virtual-methods)
-                      ;; A refentry needs at least one refsect1.
-                      ,(and (null? doc) (null? members)
-                            (null? properties) (null? functions)
-                            (null? virtual-methods) (null? fields)
-                            `(refsect1 (title "Description")
-                                       (para "Undocumented")))))))))))
-
-           (refsect2
-            (lambda (tag . kids)
-              (let ((doc (%doc (cons tag kids)))
-                    (scheme (%scheme (cons tag kids)))
-                    (params (let ((%params (%parameters (cons tag kids))))
-                              (if (null? %params) %params (cdar %params)))))
-                (list
-                 tag
-                 (cond
-                  ((null? scheme) '())
-                  ((null? doc)
-                   `(refsect2 ,@(cadar scheme)
-                              (para "Undocumented")
-                              ,@params))
-                  (else `(refsect2 ,@(cadar scheme)
-                                   ,@(markdown (string-join doc "") 'refsect3)
-                                   ,@params))))))))
-
-    (compose
-     sxml->xml
-     (cute
-      pre-post-order
-      <>
-      `((repository . ,(lambda (tag . kids)
-                         `(*TOP* (*PI* xml "version=\"1.0\"") (book ,@kids))))
-        (namespace . ,chapter)
-        (record . ,entry)
-        (class . ,entry)
-        (interface . ,entry)
-        (union . ,entry)
-        (enumeration . ,entry)
-        (bitfield . ,entry)
-
-        (method . ,refsect2)
-        (virtual-method . ,refsect2)
-        (function . ,refsect2)
-        (member . ,refsect2)
-        (property . ,refsect2)
-        (field . ,refsect2)
-
-        (parameter . ,parameter)
-        (instance-parameter . ,parameter)
-        (parameters . ,(lambda (tag . kids)
-                         (if (null? kids)
-                             '()
-                             `(parameters
-                               (refsect3
-                                (title "Parameters")
-                                (informaltable ,@kids))))))
-
-        (procedure
-         .
-         ,(lambda (tag . kids)
-            (let ((node (cons tag kids)))
-              `((title ,@(%name (cons tag kids)))
-                ,(car
-                  (map
-                   (lambda (ln)
-                     `(informalexample
-                       (programlisting
-                        ,(ppfn ln
-                               (%args node)
-                               (append-map
-                                %name
-                                ((xpath:sxpath `(return)) node))))))
-                   (append (%long-name node)
-                           (%name node))))))))
-        (accessor
-         .
-         ,(lambda (tag . kids)
-            (let ((node (cons tag kids))
-                  (%readable
-                   (xpath:sxpath `(@ readable *text*)))
-                  (%writable
-                   (xpath:sxpath `(@ writable *text*)))
-                  (ones? (cute every (cute string= "1" <>) <>)))
-              (filter identity
-                      `((title ,@(%name (cons tag kids)))
-                        ,(and (ones? (%readable node))
-                              `(informalexample
-                                (programlisting
-                                 ,(%pp
-                                   `(,(string->symbol (car (%long-name node)))
-                                     self)))))
-                        ,(and (ones? (%writable node))
-                              `(informalexample
-                                (programlisting
-                                 ,(%pp
-                                   `(set!
-                                     (,(string->symbol (car (%long-name node)))
-                                      self)
-                                     value))))))))))
-
-        (type . ,refname)
-        (symbol . ,(lambda (tag . kids)
-                     (let ((c-id (car? (%c-id (cons tag kids)))))
-                       `((title ,@(%name (cons tag kids)))
-                         ,(if c-id
-                              `((remark "alias " (code ,c-id)))
-                              '())))))
-
-        (*text* . ,(lambda (tag txt)
-                     txt))
-        (*default* . ,(lambda (tag . kids)
-                        (cons tag kids))))))))
+(define (sort-by-name nodes)
+  (sort nodes (lambda (a b)
+                (string<? (or (scheme-name a) (%attr a 'name) "")
+                          (or (scheme-name b) (%attr b 'name) "")))))

@@ -35,6 +35,23 @@
       (and (not (module-defined? iface %test-symbol))
            (module-defined? module %test-symbol)))))
 
+(define (gobject-documentation gir-xml)
+  ;; GObject's documentation, from its typelib and GIR-XML.
+  (let* ((%typelib (typelib "GObject" "2.0"))
+         (%doc (parse %typelib '())))
+    (close %typelib)
+    (parse gir-xml %doc)))
+
+(define (texinfo-of documentation . args)
+  (with-output-to-string (lambda () (apply ->texinfo documentation args))))
+
+;; Whether TEXT contains each of STRINGS, wherever lines are filled.
+(define (contains? text . strings)
+  (define (squeeze str)
+    (string-join (string-tokenize str (char-set-complement char-set:whitespace)) " "))
+  (let ((text (squeeze text)))
+    (every (lambda (str) (string-contains text (squeeze str))) strings)))
+
 (test-assert "documentation"
   (let ((%typelib (typelib "GObject" "2.0"))
         (%gir (false-if-exception (gir "GObject" "2.0")))
@@ -45,8 +62,11 @@
       (set! %doc (parse %gir %doc))
       (close %gir))
     (->guile-procedures.txt %doc)
-    ;; ->docbook was not exercised at all before.
-    (string-prefix? "<?xml" (with-output-to-string (lambda () (->docbook %doc))))))
+    (let ((texi (texinfo-of %doc)))
+      (and (string-prefix? "\\input texinfo" texi)
+           (string-contains texi "@setfilename GObject.info")
+           (string-contains texi "@node Object\n@section <GObject>")
+           (string-contains texi "@printindex fn")))))
 
 (test-equal "documentation markdown parses headings and fenced code"
   ;; A level-1 heading or a fenced block with '#' lines used to end the
@@ -54,25 +74,66 @@
   (string-length %markdown-sample)
   (peg:end (match-pattern (@@ (gi documentation) doc-string) %markdown-sample)))
 
-(test-assert "documentation headings nest validly in DocBook"
-  ;; Every Markdown heading used to become a refsect2, which DocBook
-  ;; doesn't allow inside a method's refsect2 or inside a table cell.
-  (let* ((gir "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
-<namespace name=\"GObject\"><class name=\"Object\">
+(define %gir-header
+  "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GObject\">")
+(define %gir-footer "</namespace></repository>")
+
+(test-assert "documentation headings are Texinfo headings"
+  ;; A heading in a type's description is a @subheading; one in a
+  ;; procedure's, or a parameter's, a @subsubheading.
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
 <doc>The base object.\n\n# Overview heading\n\nOverview text.</doc>
 <method name=\"notify\"><doc>Emits notify.\n\n## Details heading\n\nDetail text.</doc>
 <parameters><parameter name=\"property_name\"><doc>The name.\n\n## Note heading\n\nNote text.</doc>
-</parameter></parameters></method></class></namespace></repository>")
-         (%typelib (typelib "GObject" "2.0"))
-         (%doc (parse gir (parse %typelib '())))
-         (tree (xml->sxml (with-output-to-string (lambda () (->docbook %doc)))))
-         (titles (lambda (path) ((sxpath path) tree))))
-    (close %typelib)
-    (and (member "Overview heading" (titles '(// refsect1 refsect2 title *text*)))
-         (member "Details heading" (titles '(// refsect2 refsect3 title *text*)))
-         (member "Note heading" (titles '(// td para emphasis *text*)))
-         (null? ((sxpath '(// td // refsect2)) tree))
-         (null? ((sxpath '(// refsect2 refsect2)) tree)))))
+</parameter></parameters></method></class>" %gir-footer)))))
+    (contains? texi
+               "@subheading Overview heading\nOverview text."
+               "@subsubheading Details heading\nDetail text."
+               "@subsubheading Note heading\nNote text.")))
+
+(test-assert "documentation markdown becomes Texinfo"
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Use `g_object_notify()`, a **strong** word, @self and %NULL.
+
+- one item
+- another item
+
+```c
+g_object_unref (obj);
+```
+
+See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
+</class>" %gir-footer)))))
+    (and (contains? texi
+                    "@code{@ref{Object notify,,object:notify}}"
+                    "@strong{strong}"
+                    "@var{self} and @code{#f}"
+                    "@itemize @bullet\n@item\none item\n\n@item\nanother item"
+                    "@example\ng_object_unref (obj);\n@end example"
+                    "@uref{https://example.org/guide,the guide}")
+         (not (string-contains texi "picture")))))
+
+(test-assert "documentation refers to other manuals"
+  ;; A manual refers to whatever its links name, in other manuals too.
+  (let* ((gobject (gobject-documentation (string-append %gir-header %gir-footer)))
+         (glib (let ((%typelib (typelib "GLib" "2.0")))
+                 (parse "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\"><record name=\"MainLoop\">
+<doc>Not a [class@GObject.Object], nor a [class@Gio.Application].</doc>
+</record></namespace></repository>"
+                        (parse %typelib '()))))
+         (links (append (documentation-links glib)
+                        (documentation-links gobject)))
+         (texi (texinfo-of glib #:links links)))
+    (contains? texi
+               "Not a @code{@ref{Object,,<GObject>,GObject}}"
+               ;; Gio is not among the links.
+               "nor a @code{")))
 
 (test-equal "documentation merges the GIR's constructors"
   ;; The typelib gives a constructor as a <function>, but the GIR as a
@@ -189,7 +250,7 @@
          (lambda (name . options)
            (let* ((port (apply typelib "GObject" "2.0" options))
                   (text (with-output-to-string
-                          (lambda () (->docbook (parse port '()))))))
+                          (lambda () (->texinfo (parse port '()))))))
              (close port)
              (and (string-contains text name) #t)))))
     (list (documents? "value-array:append")
@@ -240,11 +301,11 @@
         '(#t #f)
         (let* ((port (typelib "Gio" "2.0"))
                (text (with-output-to-string
-                       (lambda () (->docbook (parse port '()))))))
+                       (lambda () (->texinfo (parse port '()))))))
           (close port)
           ;; A method is listed under its short name if it has one.
-          (list (and (string-contains text "<title>settings:delay</title>") #t)
-                (and (string-contains text "<title>delay</title>") #t)))))
+          (list (and (string-contains text "@deffn Method settings:delay ") #t)
+                (and (string-contains text "@deffnx Method delay ") #t)))))
     (test-skip 6))
 
 (test-end "typelib")

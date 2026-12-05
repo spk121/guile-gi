@@ -52,8 +52,19 @@ Incompatible changes
    export (dbus-interface-skeleton:export? and
    dbus-object-manager-server:export).  The generated documentation
    lists them under their long names.
+ - The documentation of typelibs is written as Texinfo, not DocBook:
+   ->docbook is replaced by ->texinfo in (gi documentation), and the
+   gi-gtkdoc script, which needed GTK-Doc, by gi-texinfo.
 
 New features
+ - guild gi-texinfo writes a Texinfo manual for each library it is
+   given, such as GLib-2.0 Gio-2.0 Gtk-4.0, with a node for each type,
+   and with --html, HTML from them made by makeinfo, and an index page.
+   The manuals refer to each other, and the libraries' gi-docgen and
+   gtk-doc Markdown becomes Texinfo: references to types, functions,
+   properties and enum values become cross references, by their
+   Scheme names, and lists, code blocks and links are kept.  The
+   descriptions of constructors were missing and are now included.
  - The examples, the manual and the tests use GTK 4, and the browser
    example WebKitGTK 6.0.  Loading typelibs is fast
    enough now that the examples load them whole, with use-typelibs,
@@ -83,7 +94,7 @@ New features
    typelib, typelib->module takes #:deprecated?, and infos takes an
    optional argument.  They are still left out by default.  The
    documentation generators match: typelib in (gi documentation) takes
-   #:deprecated?, and gi-gtkdoc takes --deprecated.
+   #:deprecated?, and gi-texinfo takes --deprecated.
  - Field accessors.  The public fields of structs, unions and objects
    have getters such as rgba:red, and fields of plain data that the
    typelib marks writable also have setters, rgba:set-red! or set! on

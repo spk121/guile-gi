@@ -217,7 +217,12 @@ do_document(GIBaseInfo *info, const char *_namespace)
             break;
 
 
-        scm_printf(SCM_UNDEFINED, "<%s name=\"%s\">", kind, g_base_info_get_name(info));
+        if (is_vfunc)
+            scm_printf(SCM_UNDEFINED, "<%s name=\"%s\">", kind, g_base_info_get_name(info));
+        else
+            // The C name, by which C documentation refers to it.
+            scm_printf(SCM_UNDEFINED, "<%s name=\"%s\" c:identifier=\"%s\">", kind,
+                       g_base_info_get_name(info), g_function_info_get_symbol(info));
         scheme_name = scm_dynfree(gig_callable_info_make_name(info, NULL));
 
         if (is_vfunc)
