@@ -320,6 +320,10 @@
 (define-peg-pattern md-link all
   (and (ignore "[") link-text (ignore "](") link-url (ignore ")")))
 
+;; Keys, <kbd>F10</kbd>, as GTK's documentation writes them.
+(define-peg-pattern kbd all
+  (and (ignore "<kbd>") (+ (and (not-followed-by (or "</kbd>" "\n")) peg-any)) (ignore "</kbd>")))
+
 (define-peg-pattern paragraph all
   (+
    (and
@@ -332,7 +336,7 @@
       (*
        (and
         (not-followed-by "\n")
-        (or code docgen-link md-image md-link
+        (or code docgen-link md-image md-link kbd
             function parameter constant
             symbol property signal
             word wordsep)))
@@ -844,6 +848,7 @@ manuals that refer to each other."
            (list (docgen-ref links manual
                               (node-text (assq 'link-kind (cdr item)))
                               (node-text (assq 'link-target (cdr item))))))
+          ((kbd) `((kbd ,text)))
           ;; Pictures are the library's own, and elsewhere.
           ((md-image) '())
           ((md-link)
@@ -961,10 +966,98 @@ manuals that refer to each other."
    ((symbol? (car tree)) (list tree))
    (else (append-map flatten-blocks tree))))
 
+;; STR, with the HTML that some libraries write in their Markdown made
+;; Markdown, outside of code: pictures, which are the library's own and
+;; elsewhere, are dropped, and the DocBook that older documentation
+;; still has is made the Markdown it stands for.  <kbd> is left for the
+;; parser.  Other text in angle brackets, such as "<child>", is text.
+(define (html->markdown str)
+  ;; Each of the pieces of STR that are not code, replaced by (PROC
+  ;; PIECE).
+  (define (outside-code proc str)
+    (let loop ((start 0) (out '()))
+      (let* ((next (lambda (open)
+                     (let ((i (string-contains str open start)))
+                       (and i (cons i open)))))
+             (opening (fold (lambda (x best)
+                              (if (and x (or (not best) (< (car x) (car best)))) x best))
+                            #f
+                            (list (next "```") (next "|[") (next "`")))))
+        (if (not opening)
+            (string-concatenate-reverse (cons (proc (substring str start)) out))
+            (let* ((i (car opening))
+                   (open (cdr opening))
+                   (close (if (equal? open "|[") "]|" open))
+                   (j (string-contains str close (+ i (string-length open))))
+                   (end (if j (+ j (string-length close)) (string-length str))))
+              (loop end
+                    (cons* (substring str i end)
+                           (proc (substring str start i))
+                           out)))))))
+  ;; STR, with each piece from OPEN up to and including CLOSE replaced
+  ;; by (PROC TEXT), where TEXT is what is between them.
+  (define (between str open close proc)
+    (let loop ((start 0) (out '()))
+      (let* ((i (string-contains str open start))
+             (k (and i (string-index str #\> i)))
+             (j (and k (string-contains str close k))))
+        (if (not j)
+            (string-concatenate-reverse (cons (substring str start) out))
+            (loop (+ j (string-length close))
+                  (cons* (proc (substring str (1+ k) j))
+                         (substring str start i)
+                         out))))))
+  (define (rx-replace str rx proc)
+    (regexp-substitute/global #f rx str 'pre proc 'post))
+  (define (tag-replace str tags proc)
+    (fold (lambda (tag str)
+            (rx-replace str (string-append "<" tag "( [^>]*)?>([^<]*)</" tag ">")
+                        (lambda (m) (proc tag (match:substring m 2)))))
+          str tags))
+  (define (blocks str)
+    (let* ((str (between str "<picture" "</picture>" (const "")))
+           (str (between str "<figure" "</figure>" (const "")))
+           (str (rx-replace str "<(img|source)( [^>]*)?/?>" (const "")))
+           (str (between str "<programlisting" "</programlisting>"
+                         (lambda (code)
+                           (string-append "\n\n```\n"
+                                          (string-trim-both code #\newline)
+                                          "\n```\n\n")))))
+      str))
+  (define (inline str)
+    (let* ((str (tag-replace str '("literal" "code" "filename" "command" "envar"
+                                   "type" "constant" "varname" "parameter"
+                                   "structname" "structfield" "classname" "symbol")
+                             (lambda (tag text) (string-append "`" text "`"))))
+           (str (tag-replace str '("function")
+                             (lambda (tag text)
+                               (if (string-suffix? "()" text)
+                                   text
+                                   (string-append text "()")))))
+           (str (tag-replace str '("emphasis") (lambda (tag text) (string-append "*" text "*"))))
+           (str (tag-replace str '("quote") (lambda (tag text) (string-append "“" text "”"))))
+           (str (rx-replace str "<ulink url=\"([^\"]*)\">([^<]*)</ulink>"
+                            (lambda (m)
+                              (string-append "[" (match:substring m 2) "]("
+                                             (match:substring m 1) ")"))))
+           (str (tag-replace str '("link") (lambda (tag text) text)))
+           (str (rx-replace str "<listitem>[ \n]*<para>" (const "<listitem>")))
+           (str (rx-replace str "</para>[ \n]*</listitem>" (const "</listitem>")))
+           ;; Each item a line of its own, with none between them.
+           (str (rx-replace str "[ \n]*</listitem>[ \n]*" (const "")))
+           (str (rx-replace str "[ \n]*<listitem>[ \n]*" (const "\n- ")))
+           (str (rx-replace str "</?(para|note|informalexample|itemizedlist|orderedlist)>"
+                            (const "\n\n"))))
+      str))
+  (if (string-index str #\<)
+      (outside-code inline (outside-code blocks str))
+      str))
+
 (define (docstring->stexi links manual str heading)
   (if (string-null? (string-trim-both str))
       '()
-      (let ((match (match-pattern doc-string str)))
+      (let* ((str (html->markdown str))
+             (match (match-pattern doc-string str)))
         (if match
             (append
              (markdown->stexi links manual (peg:tree match) heading)

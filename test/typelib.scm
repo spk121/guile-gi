@@ -118,6 +118,35 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                     "@uref{https://example.org/guide,the guide}")
          (not (string-contains texi "picture")))))
 
+(test-assert "documentation HTML becomes Texinfo"
+  ;; GTK writes keys as <kbd>, libadwaita and GSK put pictures in
+  ;; <picture>, and WebKit still writes DocBook.  The tags were shown
+  ;; as they are, but not in code, nor text such as "<child>".
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Press &lt;kbd&gt;Ctrl&lt;/kbd&gt;+&lt;kbd&gt;F10&lt;/kbd&gt;, not `&lt;kbd&gt;`.
+
+&lt;picture&gt;
+  &lt;source srcset=\"dark.png\" media=\"(prefers-color-scheme: dark)\"&gt;
+  &lt;img alt=\"A picture\" src=\"light.png\"&gt;
+&lt;/picture&gt;
+
+A &lt;child&gt; element:
+&lt;itemizedlist&gt;
+&lt;listitem&gt;&lt;para&gt;
+one &lt;literal&gt;item&lt;/literal&gt;
+&lt;/para&gt;&lt;/listitem&gt;
+&lt;listitem&gt;&lt;para&gt;another &lt;emphasis&gt;item&lt;/emphasis&gt;&lt;/para&gt;&lt;/listitem&gt;
+&lt;/itemizedlist&gt;</doc>
+</class>" %gir-footer)))))
+    (and (contains? texi
+                    "Press @kbd{Ctrl}+@kbd{F10}, not @code{<kbd>}."
+                    "A <child> element:"
+                    "@itemize @bullet\n@item\none @code{item}\n\n@item\nanother @emph{item}\n\n@end itemize")
+         (not (string-contains texi "picture"))
+         (not (string-contains texi "para>")))))
+
 (test-assert "documentation refers to other manuals"
   ;; A manual refers to whatever its links name, in other manuals too.
   (let* ((gobject (gobject-documentation (string-append %gir-header %gir-footer)))
