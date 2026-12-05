@@ -228,7 +228,8 @@
               (list lib version (gir-search-path)) #f)))
 
 (define (gir lib version)
-  (open-input-file (find-gir lib version)))
+  ;; GIR files are UTF-8, whatever the locale.
+  (open-input-file (find-gir lib version) #:encoding "UTF-8"))
 
 ;;; (GTK flavoured) Markdown Parser
 

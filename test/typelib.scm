@@ -135,6 +135,15 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                ;; Gio is not among the links.
                "nor a @code{")))
 
+(test-equal "GIR files are read as UTF-8"
+  ;; They were read in the locale's encoding, which garbled every
+  ;; character that isn't ASCII, such as the quotes in "GtkWidget's".
+  "UTF-8"
+  (let ((port (gir "GLib" "2.0")))
+    (let ((encoding (port-encoding port)))
+      (close port)
+      encoding)))
+
 (test-equal "documentation merges the GIR's constructors"
   ;; The typelib gives a constructor as a <function>, but the GIR as a
   ;; <constructor>, so a constructor's documentation was dropped.
