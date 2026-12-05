@@ -57,7 +57,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
 
     steps:
       - name: Checkout repository
@@ -98,7 +98,8 @@ jobs:
       - name: Build the library manuals
         run: |
           ./tools/uninstalled-env guild gi-texinfo --html \
-            --guile-gi-manual=guile-gi -o _site $LIBRARIES
+            --guile-gi-manual=guile-gi --css=guile-gi/document-1.0.1.css \
+            -o _site $LIBRARIES
           rm -f _site/*.texi _site/htmlxref.cnf
           ls _site
 

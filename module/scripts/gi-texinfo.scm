@@ -39,6 +39,9 @@
 ;;                               DIRECTORY/NAME/.  The manuals refer to
 ;;                               it, and DIRECTORY/index.html lists it
 ;;                               first.
+;;       --css=FILE              Style the HTML with the stylesheet FILE,
+;;                               a path relative to DIRECTORY, such as
+;;                               guile-gi/document-1.0.1.css.
 ;;   -d, --deprecated            Also document what the libraries mark
 ;;                               deprecated, which is only bound when
 ;;                               a typelib is loaded with #:deprecated?.
@@ -66,6 +69,7 @@
   '((output    (single-char #\o) (value #t))
     (html)
     (guile-gi-manual (value #t))
+    (css (value #t))
     (skip-gir  (single-char #\s))
     (deprecated (single-char #\d))
     (help      (single-char #\h))))
@@ -102,7 +106,7 @@
         (lambda (port) (set! documentation (parse port documentation)))))
     documentation))
 
-(define (write-index output libraries guile-gi-manual)
+(define (write-index output libraries guile-gi-manual css)
   (call-with-output-file (string-append output "/index.html")
     (lambda (port)
       (display "<!DOCTYPE html>\n" port)
@@ -111,7 +115,10 @@
               (head (meta (@ (charset "utf-8")))
                     (meta (@ (name "viewport")
                              (content "width=device-width, initial-scale=1")))
-                    (title "Guile-GI documentation"))
+                    (title "Guile-GI documentation")
+                    ,@(if css
+                          `((link (@ (rel "stylesheet") (type "text/css") (href ,css))))
+                          '()))
               (body
                (h1 "Guile-GI documentation")
                ,@(if guile-gi-manual
@@ -140,6 +147,7 @@
          (output (option-ref p 'output "."))
          (html? (option-ref p 'html #f))
          (guile-gi-manual (option-ref p 'guile-gi-manual #f))
+         (css (option-ref p 'css #f))
          (deprecated? (option-ref p 'deprecated #f))
          (skip-gir? (option-ref p 'skip-gir #f)))
     (cond
@@ -176,14 +184,23 @@
                       libraries)
             (when guile-gi-manual
               (format #t "~a node ../~a/~%" guile-gi-manual guile-gi-manual))))
-        (for-each
-         (match-lambda
-           ((namespace version)
-            (unless (zero? (system* "sh" "-c"
-                                    (format #f "cd '~a' && makeinfo --html -o '~a' '~a.texi'"
-                                            output namespace namespace)))
-              (fail "makeinfo failed on ~a.texi" namespace))))
-         libraries)
-        (write-index output libraries guile-gi-manual))))))
+        (let ((cwd (getcwd)))
+          (chdir output)
+          (for-each
+           (match-lambda
+             ((namespace version)
+              ;; The manual is in a directory of its own, so the
+              ;; stylesheet is one directory up.
+              (unless (zero? (apply system* "makeinfo" "--html"
+                                    "-o" namespace
+                                    (append
+                                     (if css
+                                         (list (string-append "--css-ref=../" css))
+                                         '())
+                                     (list (string-append namespace ".texi")))))
+                (fail "makeinfo failed on ~a.texi" namespace))))
+           libraries)
+          (chdir cwd))
+        (write-index output libraries guile-gi-manual css))))))
 
 (define main gi-texinfo)

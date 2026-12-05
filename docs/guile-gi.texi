@@ -404,7 +404,9 @@ with this manual, at @uref{https://spk121.github.io/guile-gi/}.
 
 With @code{--guile-gi-manual=@var{name}}, the manuals refer to this
 manual, whose HTML is taken to be in the directory @var{name} next to
-theirs, and @file{index.html} lists it first.
+theirs, and @file{index.html} lists it first.  With
+@code{--css=@var{file}}, the HTML is styled with the stylesheet
+@var{file}, a path relative to the output directory.
 
 Like @code{use-typelibs}, it leaves out what a library marks
 deprecated; its @code{--deprecated} option includes it, for use with
