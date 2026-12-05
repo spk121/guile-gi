@@ -535,7 +535,6 @@ test: check
 #  Local rules  #
 #################
 
-distclean-local: -distclean-docs
 html-local: docs
 
 check-syntax:
