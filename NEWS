@@ -65,6 +65,16 @@ New features
    properties and enum values become cross references, by their
    Scheme names, and lists, code blocks and links are kept.  The
    descriptions of constructors were missing and are now included.
+ - The generated documentation agrees with the bindings: each
+   parameter is labelled as passed, returned, both, filled in, an
+   array's length or supplied by guile-gi, where all were "passed";
+   signals give how their handler is called, virtual functions how an
+   override given to register-type is called, and callback types how
+   the procedure given for them is called, with the user data that
+   guile-gi supplies left out.  guile-procedures.txt also lists
+   properties, signals and overrides.  test/documentation-signatures.scm
+   checks these signatures against the introspection data, for GTK 4
+   too.
  - The examples, the manual and the tests use GTK 4, and the browser
    example WebKitGTK 6.0.  Loading typelibs is fast
    enough now that the examples load them whole, with use-typelibs,

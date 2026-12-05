@@ -53,7 +53,8 @@
          namespace
          ;; introspected types
          class record union interface enumeration bitfield
-         function method virtual-method member property field)))
+         function method virtual-method member property field
+         signal callback)))
 
 (define (documentation-special? sym)
   (or (member sym documentation-special-nodes)
@@ -82,6 +83,7 @@
                ;; The typelib calls a constructor a function, so the
                ;; GIR's constructors must be functions too, to merge.
                ((equal? name '(core . constructor)) 'function)
+               ((equal? name '(glib . signal)) 'signal)
                ((eq? (car name) 'core) (cdr name))
                (else (symbol-append (car name) ': (cdr name))))))
 
@@ -390,25 +392,41 @@
   (xpath:sxpath `(doc *text*)))
 
 (define (->guile-procedures.txt xml)
-  (letrec ((%scheme
-            (compose (xpath:select-kids identity)
-                     (xpath:node-self (xpath:node-typeof? 'scheme))))
+  (letrec ((%scheme-kid
+            (lambda (type kids)
+              ((compose (xpath:select-kids (xpath:node-typeof? type))
+                        (xpath:select-kids (xpath:node-typeof? 'scheme)))
+               (cons '*root* kids))))
+           ;; How a procedure that C calls, a <call>, is called.
+           (call-line
+            (lambda (label head call)
+              (format #f "  ~a: ~a => ~a" label
+                      (cons head (%args call))
+                      (append-map %name ((xpath:sxpath '(return)) call)))))
            (procedure
             (lambda (tag . kids)
               (let* ((doc (%doc (cons tag kids)))
-                     (scheme (%scheme kids))
+                     (scheme (%scheme-kid 'procedure kids))
+                     (call (%scheme-kid 'call kids))
                      (args (%args scheme))
                      (returns (%returns scheme))
                      (long-name (%long-name scheme))
-                     (name (%name scheme)))
+                     (name (%name scheme))
+                     ;; A virtual function's override.
+                     (override (if (null? call)
+                                   '()
+                                   (list (call-line "Override" 'procedure (car call))))))
                 (cond
                  ((null? scheme) '())
                  ((null? doc) '())
                  ((null? long-name)
                   (cons* 'procedure (car name)
-                         (format #f "- Procedure: ~a => ~a"
-                                 (cons (car name) args)
-                                 returns)
+                         (string-join
+                          (cons (format #f "- Procedure: ~a => ~a"
+                                        (cons (car name) args)
+                                        returns)
+                                override)
+                          "\n")
                          doc))
                  (else
                   (cons* 'procedure (car long-name)
@@ -417,6 +435,48 @@
                                  (cons (car long-name) args)
                                  returns)
                          doc))))))
+           (accessor
+            (lambda (tag . kids)
+              (let* ((doc (%doc (cons tag kids)))
+                     (acc (%scheme-kid 'accessor kids))
+                     (name (%long-name acc))
+                     (writable? (equal? ((xpath:sxpath '(@ writable *text*)) acc) '("1")))
+                     (construct-only? (equal? ((xpath:sxpath '(@ construct-only *text*))
+                                               (cons tag kids))
+                                              '("1"))))
+                (if (or (null? acc) (null? doc) (null? name))
+                    '()
+                    (cons* 'procedure (car name)
+                           (string-join
+                            (cons (format #f "- Property: (~a self)" (car name))
+                                  (cond
+                                   (construct-only?
+                                    (list (format #f "  Set with #:~a when the object is made"
+                                                  (car ((xpath:sxpath '(@ name *text*))
+                                                        (cons tag kids))))))
+                                   (writable?
+                                    (list (format #f "  Set with (set! (~a self) value)"
+                                                  (car name))))
+                                   (else '())))
+                            "\n")
+                           doc)))))
+           (signal
+            (lambda (tag . kids)
+              (let* ((doc (%doc (cons tag kids)))
+                     (value (%scheme-kid 'value kids))
+                     (call (%scheme-kid 'call kids))
+                     (long-name (%long-name value))
+                     (name (if (null? long-name) (%name value) long-name)))
+                (if (or (null? value) (null? call) (null? doc))
+                    '()
+                    (cons* 'procedure (car name)
+                           (string-join
+                            (list (format #f "- Signal: ~a" (car name))
+                                  (format #f "  Connect with (connect object ~a handler)"
+                                          (car name))
+                                  (call-line "Handler" 'handler (car call)))
+                            "\n")
+                           doc)))))
            (assoc-cons!
             (lambda (alist key val)
               (assoc-set! alist key (cons val (or (assoc-ref alist key) '())))))
@@ -471,6 +531,8 @@
        (method . ,procedure)
        (virtual-method . ,procedure)
        (function . ,procedure)
+       (property . ,accessor)
+       (signal . ,signal)
 
        (*text* . ,(lambda (tag txt) txt))
        (*default* . ,(lambda (tag . kids) (cons tag kids)))))))
@@ -518,7 +580,7 @@
 
 (define %reserved-nodes
   (append (map cadr %chapters)
-          '("Top" "Functions" "Procedure Index" "Type Index")))
+          '("Top" "Callbacks" "Functions" "Procedure Index" "Type Index")))
 
 (define (type-node type)
   (let ((name (%attr type 'name)))
@@ -586,6 +648,17 @@ manuals that refer to each other."
                          manual anchor (scheme-name vfunc))))
                (filter documented? (%kids 'virtual-method type)))
               (for-each
+               (lambda (signal)
+                 (let* ((signal-name (%attr signal 'name))
+                        (anchor (string-append node " signal " signal-name))
+                        (text (scheme-name signal)))
+                   (add! (string-append "signal " manual "." name "::" signal-name)
+                         manual anchor text)
+                   (when c-type
+                     (add! (string-append "c " c-type "::" signal-name)
+                           manual anchor text))))
+               (filter documented? (%kids 'signal type)))
+              (for-each
                (lambda (prop)
                  (let ((prop-name (%attr prop 'name)))
                    (let ((anchor (string-append node " property " prop-name))
@@ -606,9 +679,31 @@ manuals that refer to each other."
                      (add! (string-append "c " c-id) manual node symbol))))
                (%kids 'member type))))
           (filter documented?
-                  (append-map (cut %kids <> ns) %type-kinds)))))
+                  (append-map (cut %kids <> ns) %type-kinds)))
+         (for-each
+          (lambda (callback)
+            (let ((name (%attr callback 'name))
+                  (text (callback-title callback)))
+              (add! (string-append "type " manual "." name) manual name text)
+              (add! (string-append "callback " manual "." name) manual name text)
+              (when (%attr callback 'c:type)
+                (add! (string-append "c " (%attr callback 'c:type)) manual name text))))
+          (filter documented? (%kids 'callback ns)))))
      ((xpath:sxpath '(namespace)) documentation))
     (reverse links)))
+
+;; What a callback is called: its C type, which the library's
+;; documentation uses, as it has no Scheme name.
+(define (callback-title callback)
+  (or (%attr callback 'c:type) (%attr callback 'name)))
+
+;; How the procedure that CALL, a <call>, describes is called, as
+;; "(HEAD ARGUMENT ...)", then what it returns.
+(define (call-signature call head)
+  (let ((returns (append-map %name ((xpath:sxpath '(return)) call))))
+    (string-append
+     "(" (string-join (cons head (%args call)) " ") ")"
+     (if (null? returns) "" (string-append " ⇒ " (string-join returns " "))))))
 
 ;; A cross reference to KEY in LINKS, from the manual MANUAL, or, if
 ;; KEY is not in LINKS, FALLBACK as code.
@@ -651,7 +746,8 @@ manuals that refer to each other."
     ("enum" . "type") ("flags" . "type") ("error" . "type")
     ("union" . "type") ("type" . "type") ("alias" . "type")
     ("method" . "func") ("func" . "func") ("ctor" . "func")
-    ("vfunc" . "vfunc") ("property" . "property")))
+    ("callback" . "type")
+    ("vfunc" . "vfunc") ("property" . "property") ("signal" . "signal")))
 
 ;; A gi-docgen link: [KIND@TARGET].
 (define (docgen-ref links manual kind target)
@@ -737,7 +833,10 @@ manuals that refer to each other."
                  (name (node-text (assq 'ref-name (cdr item)))))
              (list (doc-link links manual (string-append "c " type ":" name) name))))
           ((signal)
-           `((code ,(string-append "\"" (node-text (assq 'ref-name (cdr item))) "\""))))
+           (let ((type (node-text (assq 'ref-type (cdr item))))
+                 (name (node-text (assq 'ref-name (cdr item)))))
+             (list (doc-link links manual (string-append "c " type "::" name)
+                             (string-append "\"" name "\"")))))
           ((docgen-link)
            (list (docgen-ref links manual
                               (node-text (assq 'link-kind (cdr item)))
@@ -897,6 +996,7 @@ can refer to; by default, only what is in @var{documentation}."
                      (and (pair? namespaces) (%attr (car namespaces) 'name))
                      "guile-gi-typelib"))
          (links (or links (documentation-links documentation)))
+         (ns-name (if (pair? namespaces) (%attr (car namespaces) 'name) manual))
          (title (string-append
                  "Guile-GI: "
                  (string-join
@@ -922,7 +1022,7 @@ can refer to; by default, only what is in @var{documentation}."
               (loop (1+ n))
               (begin (hash-set! anchors name #t) name)))))
 
-    (define (procedure category node anchor)
+    (define* (procedure category node anchor #:optional (extra '()))
       (let* ((scheme (%kid 'scheme node))
              (proc (and scheme (%kid 'procedure scheme))))
         (if (not proc)
@@ -938,7 +1038,65 @@ can refer to; by default, only what is in @var{documentation}."
                       '())
                 ,@(parameterize ((%parameter-names (parameter-names node)))
                     (append (doc node 'subsubheading)
+                            extra
                             (parameters node proc))))))))
+
+    ;; How register-type's #:vfuncs overrides the virtual function
+    ;; NODE documents.
+    (define (override node)
+      (let* ((scheme (%kid 'scheme node))
+             (call (and scheme (%kid 'call scheme))))
+        (if (not call)
+            '()
+            `((para "To override it in a new class, give "
+                    (code "register-type")
+                    " "
+                    (code ,(format #f "#:vfuncs `((~a . ,procedure))" (%attr call 'vfunc)))
+                    ".  The procedure is called as "
+                    (code ,(call-signature call "procedure"))
+                    ".")))))
+
+    (define (signal type-node node)
+      (let* ((scheme (%kid 'scheme node))
+             (value (and scheme (%kid 'value scheme)))
+             (handler (and scheme (%kid 'call scheme))))
+        (if (not (and value handler))
+            '()
+            (let ((name (or (%attr value 'long-name) (%attr value 'name))))
+              `((para (anchor (% (name ,(unique-anchor
+                                         (string-append type-node " signal "
+                                                        (%attr node 'name)))))))
+                (deffn (% (category "Signal") (name ,name))
+                  (para "Connect a handler with "
+                        (code ,(format #f "(connect object ~a handler)" name))
+                        ".  It is called as "
+                        (code ,(call-signature handler "handler"))
+                        ".")
+                  ,@(parameterize ((%parameter-names (parameter-names node)))
+                      (append (doc node 'subsubheading)
+                              (parameters node handler)))))))))
+
+    (define (callback-section callback)
+      (let* ((scheme (%kid 'scheme callback))
+             (call (and scheme (%kid 'call scheme)))
+             (title (callback-title callback))
+             (data (and call (%attr call 'user-data))))
+        `((node (% (name ,(%attr callback 'name))))
+          (section ,title)
+          (deftp (% (category "Callback") (name ,title))
+            ,@(if call
+                  `((para "A procedure given for it is called as "
+                          (code ,(call-signature call "procedure"))
+                          "."
+                          ,@(if data
+                                `("  If the function that it is given to has no user "
+                                  "data for it, it is also passed "
+                                  (var ,data) ", last.")
+                                '())))
+                  '())
+            ,@(parameterize ((%parameter-names (parameter-names callback)))
+                (append (doc callback 'subheading)
+                        (if call (parameters callback call) '())))))))
 
     ;; What a parameter, or the return value, is in the Scheme
     ;; procedure, from its <role>: where it isn't an argument, why.
@@ -960,6 +1118,8 @@ can refer to; by default, only what is in @var{documentation}."
                  ,@(if parent `((var ,parent)) '("the array"))
                  ".")))
           ("supplied" '("Not passed: guile-gi supplies it."))
+          ("own-data" '("Not passed: it is the user data that guile-gi supplied."))
+          ("fill" '("Passed, for the procedure to fill in."))
           ("skipped" '("Not returned."))
           (_ '()))))
 
@@ -983,12 +1143,27 @@ can refer to; by default, only what is in @var{documentation}."
                                 (append params
                                         (let ((return (%kid 'return-value node)))
                                           (if return (list return) '())))))
+             (callback-ref
+              (lambda (param)
+                ;; A parameter whose type is a callback refers to it.
+                (let* ((types ((xpath:sxpath '(type @ name *text*)) param))
+                       (type (and (pair? types) (car types)))
+                       (key (and type
+                                 (string-append "callback "
+                                                (if (string-index type #\.)
+                                                    type
+                                                    (string-append ns-name "." type))))))
+                  (if (and key (assoc-ref links key))
+                      `((para "See " ,(doc-link links manual key type)
+                              " for how it is called."))
+                      '()))))
              (entry
               (lambda (param heading)
                 (let ((role (param-role param)))
                   `(entry (% (heading ,heading))
                           ,@(if role `((para ,@(role-text role roles))) '())
-                          ,@(doc param 'subsubheading)))))
+                          ,@(doc param 'subsubheading)
+                          ,@(callback-ref param)))))
              (entries
               (map cdr
                    (stable-sort
@@ -1129,11 +1304,15 @@ can refer to; by default, only what is in @var{documentation}."
                                    (string-append node " " (%attr fn 'name))))
                       (sort-by-name (append (%kids 'function type)
                                             (%kids 'method type)))))
+          ,@(section "Signals"
+                     (append-map (cut signal node <>)
+                                 (sort-by-name (%kids 'signal type))))
           ,@(section "Virtual methods"
                      (append-map
                       (lambda (vfunc)
                         (procedure "Virtual method" vfunc
-                                   (string-append node " vfunc " (%attr vfunc 'name))))
+                                   (string-append node " vfunc " (%attr vfunc 'name))
+                                   (override vfunc)))
                       (sort-by-name (%kids 'virtual-method type)))))))
 
     (define (chapter kind title)
@@ -1151,6 +1330,18 @@ can refer to; by default, only what is in @var{documentation}."
                                   (lambda (a b)
                                     (string<? (scheme-name (cadr a))
                                               (scheme-name (cadr b))))))))))
+
+    (define callbacks
+      (let ((cbs (append-map (lambda (ns) (filter documented? (%kids 'callback ns)))
+                             namespaces)))
+        (if (null? cbs)
+            '()
+            `((node (% (name "Callbacks")))
+              (chapter "Callbacks")
+              ,@(append-map callback-section
+                            (sort cbs (lambda (a b)
+                                        (string<? (callback-title a)
+                                                  (callback-title b)))))))))
 
     (define functions
       (let ((fns (append-map (lambda (ns) (filter documented? (%kids 'function ns)))
@@ -1182,6 +1373,7 @@ can refer to; by default, only what is in @var{documentation}."
               ".  Their descriptions are the library's own, which were "
               "written for C.")
         ,@(append-map (cut apply chapter <>) %chapters)
+        ,@callbacks
         ,@functions
         (node (% (name "Procedure Index")))
         (unnumbered "Procedure Index")

@@ -170,6 +170,53 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                "Runs @var{self}."
                "@item self\nPassed.\n\na loop")))
 
+(define (gio-documentation gir-xml)
+  (let* ((%typelib (typelib "Gio" "2.0"))
+         (%doc (parse %typelib '())))
+    (close %typelib)
+    (parse gir-xml %doc)))
+
+(define %gio-gir
+  "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\"
+ xmlns:glib=\"http://www.gtk.org/introspection/glib/1.0\">
+<namespace name=\"Gio\">
+<class name=\"Application\">
+<property name=\"application-id\"><doc>The ID.</doc></property>
+<glib:signal name=\"command-line\"><doc>Emitted for a command line.</doc></glib:signal>
+<virtual-method name=\"activate\"><doc>Activates it.</doc></virtual-method>
+</class>
+<callback name=\"AsyncReadyCallback\" c:type=\"GAsyncReadyCallback\"><doc>Called when done.</doc></callback>
+</namespace></repository>")
+
+(test-assert "documentation of signals, overrides and callbacks"
+  ;; How each procedure that C calls is called: a signal's handler, a
+  ;; virtual function's override and a callback.  Signals were only
+  ;; named, and neither overrides nor callbacks were documented.
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((texi (texinfo-of (gio-documentation %gio-gir))))
+      (contains? texi
+                 "@deffn Signal application:command-line"
+                 "Connect a handler with @code{(connect object application:command-line handler)}."
+                 "It is called as @code{(handler self command-line) ⇒ %return}."
+                 "Emitted for a command line."
+                 "@deffn {Virtual method} application:do-activate implementor self"
+                 "@code{#:vfuncs `((activate . ,procedure))}."
+                 "The procedure is called as @code{(procedure self)}."
+                 "@node AsyncReadyCallback\n@section GAsyncReadyCallback"
+                 "A procedure given for it is called as @code{(procedure source-object res)}."
+                 "it is also passed @var{data}, last."))))
+
+(test-assert "guile-procedures.txt lists properties, signals and overrides"
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((text (with-output-to-string
+                  (lambda () (->guile-procedures.txt (gio-documentation %gio-gir))))))
+      (contains? text
+                 "- Property: (application:application-id self)"
+                 "- Signal: application:command-line"
+                 "Handler: (handler self command-line) => (%return)"
+                 "- Procedure: (application:do-activate implementor self) => ()"
+                 "Override: (procedure self) => ()"))))
+
 (test-equal "documentation merges the GIR's constructors"
   ;; The typelib gives a constructor as a <function>, but the GIR as a
   ;; <constructor>, so a constructor's documentation was dropped.
