@@ -413,9 +413,12 @@
                      (long-name (%long-name scheme))
                      (name (%name scheme))
                      ;; A virtual function's override.
-                     (override (if (null? call)
-                                   '()
-                                   (list (call-line "Override" 'procedure (car call))))))
+                     (override (cond
+                                ((null? call) '())
+                                ((pair? ((xpath:sxpath '(@ reserved)) (car call)))
+                                 '("  Override: not allowed; guile-gi relies on it"))
+                                (else
+                                 (list (call-line "Override" 'procedure (car call)))))))
                 (cond
                  ((null? scheme) '())
                  ((null? doc) '())
@@ -1048,15 +1051,21 @@ manual refers to it."
     (define (override node)
       (let* ((scheme (%kid 'scheme node))
              (call (and scheme (%kid 'call scheme))))
-        (if (not call)
-            '()
-            `((para "To override it in a new class, give "
-                    (code "register-type")
-                    " "
-                    (code ,(format #f "#:vfuncs `((~a . ,procedure))" (%attr call 'vfunc)))
-                    ".  The procedure is called as "
-                    (code ,(call-signature call "procedure"))
-                    ".")))))
+        (cond
+         ((not call) '())
+         ((%attr call 'reserved)
+          `((para "A new class cannot override it: guile-gi relies on it for "
+                  "every type it defines, so "
+                  (code "register-type")
+                  " refuses an override of it.")))
+         (else
+          `((para "To override it in a new class, give "
+                  (code "register-type")
+                  " "
+                  (code ,(format #f "#:vfuncs `((~a . ,procedure))" (%attr call 'vfunc)))
+                  ".  The procedure is called as "
+                  (code ,(call-signature call "procedure"))
+                  "."))))))
 
     (define (signal type-node node)
       (let* ((scheme (%kid 'scheme node))

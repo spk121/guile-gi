@@ -16,6 +16,7 @@
 #ifndef GIG_VFUNC_H
 #define GIG_VFUNC_H
 
+#include <stdbool.h>
 #include <girepository.h>
 #include <libguile.h>
 
@@ -27,6 +28,11 @@ char *gig_vfunc_make_name(GIVFuncInfo *info, const char *container);
 // its name, or the empty list if the virtual function can't be
 // represented.
 SCM gig_vfunc_define(GIVFuncInfo *info, const char *container);
+
+// Whether INFO is one of the virtual functions that guile-gi relies on
+// for every type it defines, which register-type does not let a new
+// class override.
+bool gig_vfunc_is_reserved(GIVFuncInfo *info);
 
 void gig_init_vfunc(void);
 

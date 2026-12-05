@@ -217,6 +217,23 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                  "- Procedure: (application:do-activate implementor self) => ()"
                  "Override: (procedure self) => ()"))))
 
+(test-assert "documentation does not offer to override reserved virtual functions"
+  ;; register-type refuses an override of GObject.Object's finalize,
+  ;; and so on, which guile-gi relies on, so the documentation must not
+  ;; say how to give one.  It did, for every virtual function.
+  (let* ((doc (gobject-documentation
+               (string-append %gir-header "<class name=\"Object\">
+<virtual-method name=\"finalize\"><doc>Finalizes it.</doc></virtual-method>
+<virtual-method name=\"notify\"><doc>Notifies it.</doc></virtual-method>
+</class>" %gir-footer)))
+         (texi (texinfo-of doc))
+         (text (with-output-to-string (lambda () (->guile-procedures.txt doc)))))
+    (and (contains? texi
+                    "A new class cannot override it"
+                    "@code{#:vfuncs `((notify . ,procedure))}")
+         (not (string-contains texi "#:vfuncs `((finalize"))
+         (contains? text "Override: not allowed; guile-gi relies on it"))))
+
 (test-assert "documentation refers to the Guile-GI manual"
   (let ((doc (gobject-documentation (string-append %gir-header %gir-footer))))
     (and (contains? (texinfo-of doc #:guile-gi-manual "guile-gi")

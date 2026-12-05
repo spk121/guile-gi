@@ -390,11 +390,14 @@ do_document(GIBaseInfo *info, const char *_namespace)
         scm_printf(SCM_UNDEFINED, "</procedure>");
         if (is_vfunc) {
             // How an override, given to register-type's #:vfuncs, is
-            // called, as src/func/gig_vfunc.c makes its closure.
+            // called, as src/func/gig_vfunc.c makes its closure, or,
+            // with reserved="true", that register-type refuses one.
             GigArgMap *override = gig_amap_new_for_procedure(NULL, info, false);
             if (override) {
                 char *vfunc = make_scm_name(g_base_info_get_name(info));
-                char *attrs = g_strdup_printf(" vfunc=\"%s\"", vfunc);
+                char *attrs = g_strdup_printf(" vfunc=\"%s\"%s", vfunc,
+                                              gig_vfunc_is_reserved(info)
+                                              ? " reserved=\"true\"" : "");
                 document_call("procedure", attrs, info, override);
                 g_free(attrs);
                 free(vfunc);
