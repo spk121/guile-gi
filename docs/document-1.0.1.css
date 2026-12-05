@@ -42,12 +42,27 @@ body {
     padding: 50px;
 }
 
+/* Monospace text is smaller, to match the size of the text around it,
+   but only once: not again for code within code. */
 code,
+kbd,
 samp,
-tt,
-var {
+tt {
     color: purple;
     font-size: 0.8em;
+}
+
+code code, code kbd, code samp, code tt,
+kbd code, kbd kbd, kbd samp, kbd tt,
+samp code, samp kbd, samp samp, samp tt,
+tt code, tt kbd, tt samp, tt tt {
+    font-size: 1em;
+}
+
+/* Metasyntactic variables, such as a procedure's arguments, are in
+   the font of the text around them, so they keep its size. */
+var {
+    color: purple;
 }
 
 div.example,
