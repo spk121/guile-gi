@@ -39,8 +39,7 @@ scriptguileobjectdir = $(guileobjectdir)/scripts
 dist: \
   ChangeLog \
   README \
-  $(srcdir)/docs/guile-gi.info \
-  $(srcdir)/docs/index.html
+  $(srcdir)/docs/guile-gi.info
 
 # Build ChangeLog from GIT history
 ChangeLog:
@@ -59,26 +58,8 @@ info_TEXINFOS = docs/guile-gi.texi
 
 dvi: # Don't build dvi
 
-# The HTML manual, which is committed and served as the project's web
-# pages.  It depends on everything the manual includes: in particular
-# docs/version.texi, which has the version number, so that it is rebuilt
-# when the version changes.
-html_manual_includes = \
-  $(srcdir)/docs/version.texi \
-  $(srcdir)/docs/fdl-1.3.texi \
-  $(srcdir)/docs/ex-button.scm \
-  $(srcdir)/docs/ex-template-button.scm \
-  $(srcdir)/docs/ex-date.scm \
-  $(srcdir)/docs/ex-gapplication.scm \
-  $(srcdir)/docs/ex-load-by-name.scm \
-  $(srcdir)/docs/example-1.scm \
-  $(srcdir)/docs/gtk-4.scm
-
-$(srcdir)/docs/index.html: $(srcdir)/docs/guile-gi.texi $(html_manual_includes)
-	makeinfo $(srcdir)/docs/guile-gi.texi --css-ref=document-1.0.1.css --html --output=$(srcdir)/docs
-
--distclean-docs:
-	-rm -rf $(srcdir)/docs/*.html
+# The HTML manuals, this one and those of the libraries, are built and
+# published by .github/workflows/deploy-docs.yml.
 
 #################
 #    Examples   #
@@ -572,8 +553,7 @@ indent:
 #################
 
 DISTCLEANFILES = \
-  $(srcdir)/docs/*.info \
-  $(srcdir)/docs/*.html
+  $(srcdir)/docs/*.info
 
 CLEANFILES = \
   ChangeLog README \

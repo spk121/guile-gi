@@ -132,3 +132,6 @@ docs/version.texi
 tmp
 tmp.*
 /cache/
+
+# HTML manuals, which the deploy-docs workflow builds and publishes
+docs/*.html
