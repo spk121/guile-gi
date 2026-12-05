@@ -1081,6 +1081,110 @@ manuals that refer to each other."
              (if (null? returns) '() (cons "⇒" returns)))
      " ")))
 
+;; What Scheme values VT, a <value-type>, is, as stexi inline items
+;; that start with an article.  DIRECTION is in, for a value given to C,
+;; out, for one that C gives, or both, for a property that is read and
+;; set: what C takes can be more than what it gives.
+(define* (value-type-text links manual vt direction #:optional nested?)
+  (define (attr name) (%attr vt name))
+  (define (kid) (%kid 'value-type vt))
+  (define (class-ref)
+    (let ((class (or (attr 'class) "an object"))
+          (type (attr 'type)))
+      (if type
+          (doc-link links manual (string-append "type " type) class)
+          `(code ,class))))
+  (define (integer-name)
+    (string-append (if (attr 'unsigned) "unsigned " "")
+                   (or (attr 'bits) "") (if (attr 'bits) "-bit " "")
+                   "integer"))
+  (define (article str)
+    (if (memv (string-ref str 0) '(#\a #\e #\i #\o #\u #\8))
+        (string-append "an " str)
+        (string-append "a " str)))
+  ;; The SRFI-4 vector that an array of numbers is, as "s32", or #f.
+  (define (uniform-tag elt)
+    (and elt
+         (match (%attr elt 'kind)
+           ("integer" (and (%attr elt 'bits)
+                           (string-append (if (%attr elt 'unsigned) "u" "s") (%attr elt 'bits))))
+           ("char" (if (%attr elt 'unsigned) "u8" "s8"))
+           ("real" (if (equal? (%attr elt 'bits) "32") "f32" "f64"))
+           (_ #f))))
+  ;; The elements of a container, without what else C takes for them,
+  ;; but the symbols of an enum or flags, so that the text stays clear.
+  (define (element vt)
+    (value-type-text links manual vt direction #t))
+  (define (each prefix elt)
+    (if elt
+        `(,prefix ", each " ,@(element elt))
+        (list prefix)))
+  (define (setting what)
+    ;; What else C takes.
+    (cond
+     (nested? '())
+     ((eq? direction 'in) `(", or " ,@what))
+     ((eq? direction 'both) `(" (or, to set it, " ,@what ")"))
+     (else '())))
+  (define (symbols what)
+    (if nested?
+        (case direction
+          ((in) `(" or " ,@what))
+          (else '()))
+        (setting what)))
+  (let ((text
+         (match (attr 'kind)
+           ("boolean" '("a boolean"))
+           ("char" `(,(article (integer-name* (attr 'unsigned) "8"))
+                     ,@(setting '("a character"))))
+           ("character" '("a character"))
+           ("integer" (list (article (integer-name))))
+           ("real" '("a real number"))
+           ("string" '("a string"))
+           ("filename" '("a file name, as a string"))
+           ("gtype" `("a GType" ,@(setting '("a class"))))
+           ("enum" `("a " ,(class-ref) ,@(symbols '("one of its symbols"))))
+           ("flags" `("a " ,(class-ref)
+                      ,@(symbols (if nested?
+                                     '("a list of its symbols")
+                                     '("a list of its symbols, or one of them")))))
+           ("object" `("a " ,(class-ref)))
+           ("pointer" `("a foreign pointer" ,@(setting '("a bytevector"))))
+           ("procedure" '("a procedure"))
+           ("bytevector" '("a bytevector"))
+           ("any" '("any value"))
+           ("list" (each "a list" (kid)))
+           ("hash-table"
+            (match (%kids 'value-type vt)
+              ((key value)
+               `("a hash table, each key "
+                 ,@(element key)
+                 " and each value "
+                 ,@(element value)))
+              (_ '("a hash table"))))
+           ("array"
+            (let* ((elt (kid))
+                   (tag (uniform-tag elt))
+                   (vector (cond
+                            ((not tag) #f)
+                            ((equal? tag "u8") "a bytevector")
+                            (else (article (string-append tag "vector"))))))
+              (cond
+               ((and elt (equal? (%attr elt 'kind) "character")) '("a string"))
+               ((and vector (eq? direction 'out)) (list vector))
+               (vector `(,vector ,@(setting (each "a list or vector" elt))))
+               ((eq? direction 'out) (each "a vector" elt))
+               ((eq? direction 'in) (each "a list or vector" elt))
+               (else `(,@(each "a vector" elt)
+                       ,@(setting '("a list")))))))
+           (_ '()))))
+    (if (and (pair? text) (attr 'nullable) (not nested?))
+        (append text '(", or " (code "#f")))
+        text)))
+
+(define (integer-name* unsigned bits)
+  (string-append (if unsigned "unsigned " "") bits "-bit integer"))
+
 (define* (->texinfo documentation #:key (links #f) (manual #f) (guile-gi-manual #f))
   "Display @var{documentation} as a Texinfo manual, with a node for each
 type.  @var{manual} names the manual, by default after the first
@@ -1261,11 +1365,31 @@ manual refers to it."
                       `((para "See " ,(doc-link links manual key type)
                               " for how it is called."))
                       '()))))
+             ;; A <call> is a procedure that C calls, whose arguments
+             ;; C gives, and whose returns it takes.
+             (call? (eq? (car proc) 'call))
+             (direction
+              (lambda (kind)
+                (if (member kind '("output" "fill"))
+                    (if call? 'in 'out)
+                    (if call? 'out 'in))))
+             (typed-role-text
+              (lambda (role)
+                (let ((text (role-text role roles))
+                      (vt (%kid 'value-type role)))
+                  (if (and vt (pair? text) (string? (last text))
+                           (string-suffix? "." (last text)))
+                      (append (drop-right text 1)
+                              (list (string-drop-right (last text) 1) ": ")
+                              (value-type-text links manual vt
+                                               (direction (%attr role 'kind)))
+                              '("."))
+                      text))))
              (entry
               (lambda (param heading)
                 (let ((role (param-role param)))
                   `(entry (% (heading ,heading))
-                          ,@(if role `((para ,@(role-text role roles))) '())
+                          ,@(if role `((para ,@(typed-role-text role))) '())
                           ,@(doc param 'subsubheading)
                           ,@(callback-ref param)))))
              (entries
@@ -1328,6 +1452,17 @@ manual refers to it."
                         (name ,name)
                         (arguments "self"))
                 ,@(doc prop 'subsubheading)
+                ,@(let ((vt (%kid 'value-type acc)))
+                    (if vt
+                        `((para "Its value is "
+                                ,@(value-type-text links manual vt
+                                                   (cond
+                                                    ((and readable? (or writable? construct-only?))
+                                                     'both)
+                                                    (readable? 'out)
+                                                    (else 'in)))
+                                "."))
+                        '()))
                 (para
                  ,@(cond
                     (construct-only?

@@ -192,12 +192,12 @@ one &lt;literal&gt;item&lt;/literal&gt;
     (close %typelib)
     (contains? texi
                "Calls @var{function} with @var{data}."
-               "@item priority\nPassed.\n\n@item function\nPassed.\n\nfunction to call"
-               "@item %return\nReturned.\n\nthe ID of the source"
+               "@item priority\nPassed: a 32-bit integer.\n\n@item function\nPassed: a procedure.\n\nfunction to call"
+               "@item %return\nReturned: an unsigned 32-bit integer.\n\nthe ID of the source"
                "@item notify\nNot passed: guile-gi supplies it."
                "@item data\nNot passed: guile-gi supplies it.\n\ndata to pass"
                "Runs @var{self}."
-               "@item self\nPassed.\n\na loop")))
+               "@item self\nPassed: a @code{@ref{MainLoop,,<GMainLoop>}}.\n\na loop")))
 
 (define (gio-documentation gir-xml)
   (let* ((%typelib (typelib "Gio" "2.0"))
@@ -234,6 +234,36 @@ one &lt;literal&gt;item&lt;/literal&gt;
                  "@node AsyncReadyCallback\n@section GAsyncReadyCallback"
                  "A procedure given for it is called as @code{(procedure source-object res)}."
                  "it is also passed @var{data}, last."))))
+
+(test-assert "documentation gives the types of values"
+  ;; What Scheme values each property, argument and return value is,
+  ;; as guile-gi converts them.  Nothing said so.
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((texi (texinfo-of (gio-documentation "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\"
+ xmlns:glib=\"http://www.gtk.org/introspection/glib/1.0\">
+<namespace name=\"Gio\">
+<class name=\"Application\">
+<property name=\"application-id\"><doc>The ID.</doc></property>
+<property name=\"flags\"><doc>The flags.</doc></property>
+<method name=\"get_application_id\"><doc>Gets the ID.</doc></method>
+<method name=\"set_flags\"><doc>Sets the flags.</doc></method>
+<glib:signal name=\"command-line\"><doc>Emitted for a command line.</doc></glib:signal>
+</class>
+<class name=\"ListStore\"><method name=\"splice\"><doc>Splices.</doc></method></class>
+</namespace></repository>"))))
+      (contains? texi
+                 ;; properties, read and set
+                 "Its value is a string, or @code{#f}."
+                 "Its value is a @code{@ref{ApplicationFlags,,<GApplicationFlags>}} (or, to set it, a list of its symbols, or one of them)."
+                 ;; arguments, which C can take more of, and returns
+                 "@item self\nPassed: a @code{@ref{Application,,<GApplication>}}."
+                 "@item %return\nReturned: a string, or @code{#f}."
+                 "@item flags\nPassed: a @code{@ref{ApplicationFlags,,<GApplicationFlags>}}, or a list of its symbols, or one of them."
+                 "@item position\nPassed: an unsigned 32-bit integer."
+                 "@item additions\nPassed: a list or vector, each a @code{<GObject>}."
+                 ;; what C gives a signal handler, and takes back
+                 "@item command-line\nPassed: a @code{@ref{ApplicationCommandLine,,<GApplicationCommandLine>}}."
+                 "@item %return\nReturned: a 32-bit integer."))))
 
 (test-assert "guile-procedures.txt lists properties, signals and overrides"
   (when (false-if-exception (require "Gio" "2.0"))
