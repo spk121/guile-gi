@@ -1349,6 +1349,21 @@ manual refers to it."
           ("supplied" '("Not passed: guile-gi supplies it."))
           ("own-data" '("Not passed: it is the user data that guile-gi supplied."))
           ("fill" '("Passed, for the procedure to fill in."))
+          ("implementor"
+           ;; The class whose implementation to call, as a class or a
+           ;; GType number.
+           (let* ((vt (%kid 'value-type role))
+                  (class (and vt (%attr vt 'class)))
+                  (ref (and class
+                            (if (%attr vt 'type)
+                                (doc-link links manual (string-append "type " (%attr vt 'type)) class)
+                                `(code ,class)))))
+             `("Passed: the class whose implementation to call"
+               ,@(cond
+                  ((not ref) '())
+                  ((%attr role 'interface) `(": a class that implements " ,ref))
+                  (else `(": " ,ref ", or a class that derives from it")))
+               ", or its GType number.")))
           ("skipped" '("Not returned."))
           (_ '()))))
 
@@ -1404,8 +1419,9 @@ manual refers to it."
                        (passed (and vt (value-type-text links manual vt (if call? 'out 'in))))
                        (returned (and vt (value-type-text links manual vt (if call? 'in 'out)))))
                   (cond
-                   ((not (and vt (pair? text) (string? (last text))
-                              (string-suffix? "." (last text))))
+                   ((or (equal? kind "implementor")
+                        (not (and vt (pair? text) (string? (last text))
+                                  (string-suffix? "." (last text)))))
                     text)
                    ((and (member kind '("inout" "filled"))
                          (not (equal? passed returned)))
@@ -1432,7 +1448,7 @@ manual refers to it."
                     (filter-map
                      (lambda (param)
                        (case (car param)
-                         ((instance-parameter) (cons -1 (entry param "self")))
+                         ((instance-parameter) (cons (position "self") (entry param "self")))
                          ((parameter)
                           (let* ((role (param-role param))
                                  (name (if role

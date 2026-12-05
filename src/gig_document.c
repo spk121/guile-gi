@@ -276,12 +276,10 @@ document_type(const GigTypeMeta *meta)
     }
 }
 
-// The instance of the method INFO, whose class is its container's.
+// The type of INFO's container, as a <value-type>.
 static void
-document_self_role(GIBaseInfo *info)
+document_container_type(GIBaseInfo *info)
 {
-    scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"      // name will be dropped
-               "<role kind=\"input\" name=\"self\">");
     GIBaseInfo *container = g_base_info_get_container(info);
     if (container && GI_IS_REGISTERED_TYPE_INFO(container)) {
         GType gtype = g_registered_type_info_get_g_type(container);
@@ -297,7 +295,32 @@ document_self_role(GIBaseInfo *info)
             scm_printf(SCM_UNDEFINED, "/>");
         }
     }
+}
+
+// The instance of the method INFO, whose class is its container's.
+static void
+document_self_role(GIBaseInfo *info)
+{
+    scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"      // name will be dropped
+               "<role kind=\"input\" name=\"self\">");
+    document_container_type(info);
     scm_printf(SCM_UNDEFINED, "</role></instance-parameter>");
+}
+
+// The class whose implementation of the virtual function INFO its
+// procedure calls, as src/func/gig_vfunc.c takes it: its container,
+// or a class that derives from it, or, if its container is an
+// interface, a class that implements it.
+static void
+document_implementor_role(GIBaseInfo *info)
+{
+    GIBaseInfo *container = g_base_info_get_container(info);
+    bool interface = container && g_base_info_get_type(container) == GI_INFO_TYPE_INTERFACE;
+    scm_printf(SCM_UNDEFINED, "<parameter name=\"implementor\">"
+               "<role kind=\"implementor\" name=\"implementor\"%s>",
+               interface ? " interface=\"1\"" : "");
+    document_container_type(info);
+    scm_printf(SCM_UNDEFINED, "</role></parameter>");
 }
 
 // The return value of ARG_MAP, whose role is KIND.
@@ -647,6 +670,8 @@ do_document(GIBaseInfo *info, const char *_namespace)
 
         // Each C parameter's role in the Scheme procedure.
         scm_printf(SCM_UNDEFINED, "<parameters>");
+        if (is_vfunc)
+            document_implementor_role(info);
         if (g_callable_info_is_method(info))
             document_self_role(info);
 

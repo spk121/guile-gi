@@ -305,6 +305,19 @@ const char *fence = \"```\"; puts (\"&lt;img&gt;\");
               (string-contains xml "class=\"&lt;%GFileTest&gt;\" type=\"GLib.FileTest\"")
               (not (string-contains xml "%GLibFileTest"))))))
 
+(test-assert "documentation describes a virtual method's implementor"
+  ;; Its procedure takes the class whose implementation to call first,
+  ;; which the parameters left out.
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((texi (texinfo-of (gio-documentation "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"Gio\">
+<class name=\"Application\"><virtual-method name=\"activate\"><doc>Activates it.</doc></virtual-method></class>
+<interface name=\"Icon\"><virtual-method name=\"hash\"><doc>Hashes it.</doc></virtual-method></interface>
+</namespace></repository>"))))
+      (contains? texi
+                 "@item implementor\nPassed: the class whose implementation to call: @code{@ref{Application,,<GApplication>}}, or a class that derives from it, or its GType number.\n\n@item self\nPassed: a @code{@ref{Application,,<GApplication>}}."
+                 "@item implementor\nPassed: the class whose implementation to call: a class that implements @code{@ref{Icon,,<GIcon>}}, or its GType number."))))
+
 (test-assert "guile-procedures.txt lists properties, signals and overrides"
   (when (false-if-exception (require "Gio" "2.0"))
     (let ((text (with-output-to-string
