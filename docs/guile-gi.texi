@@ -387,11 +387,31 @@ however, that you do not.  In this case, it might be useful to generate
 some documentation. @xref{Typelib Documentation}.
 
 Upon installation of Guile-GI, we install a script called
-@code{gi-gtkdoc}, that can be invoked through @code{guild}.  Running the
-script will create HTML documentation for a typelib file.  Like
-@code{use-typelibs}, it leaves out what the typelib marks deprecated;
-its @code{--deprecated} option includes it, for use with
-@code{#:deprecated? #t}.
+@code{gi-texinfo}, that can be invoked through @code{guild}.  It writes
+a Texinfo manual for each library that it is given, and with
+@code{--html}, it makes HTML from them with @command{makeinfo}, along
+with an @file{index.html} that lists them.  The manuals refer to each
+other.  For instance, this documents GTK and the libraries it uses in
+the directory @file{manuals}:
+
+@example
+guild gi-texinfo --html -o manuals GLib-2.0 GObject-2.0 Gio-2.0 \
+  Pango-1.0 Gdk-4.0 Gsk-4.0 Gtk-4.0
+@end example
+
+The manuals of GLib, GTK 4 and the libraries around them are online,
+with this manual, at @uref{https://spk121.github.io/guile-gi/}.
+
+With @code{--guile-gi-manual=@var{name}}, the manuals refer to this
+manual, whose HTML is taken to be in the directory @var{name} next to
+theirs, and @file{index.html} lists it first.  With
+@code{--css=@var{file}}, the HTML is styled with the stylesheet
+@var{file}, a path relative to the output directory.
+
+Like @code{use-typelibs}, it leaves out what a library marks
+deprecated; its @code{--deprecated} option includes it, for use with
+@code{#:deprecated? #t}.  The descriptions come from the libraries' GIR
+files, which are usually installed with their development packages.
 
 You may also want to create a @file{guile-procedures.txt} file for use
 in the REPL.  We currently have no script for that, but one can easily
@@ -2023,16 +2043,31 @@ non-standard @code{scheme} node for bindings created by Guile-GI.
 Display @var{documentation} in an @file{guile-procedures.txt}-esque style.
 @end deffn
 
-@deffn Procedure ->docbook documentation
-Display @var{documentation} as DocBook XML.
-@quotation Warning
-The standard DocBook tools installable through most distributions do
-not handle XML, but rather SGML.
-Trying to post-process the results of this function with them will
-only end up in weird results, (potentially lots of) errors and user frustration.
-Use GTK-Doc instead, either directly or through @code{xsltproc},
-or use your own XSLT stylesheets.
-@end quotation
+@deffn Procedure ->texinfo documentation [#:links] [#:manual] [#:guile-gi-manual]
+Display @var{documentation} as a Texinfo manual.  It has a chapter for
+each kind of type (classes, interfaces, structures, unions,
+enumerations and flags), with a node for each type, which gives its
+properties, its procedures and the virtual methods that a new class can
+override; then a chapter of the functions that belong to no type, and
+indices of procedures and types.
+
+@var{manual} names the manual, by default after the first namespace in
+@var{documentation}; it should be the manual's file name, without
+@file{.texi}, because cross references from other manuals use it.
+
+@var{links}, from @code{documentation-links}, says what the manual can
+refer to.  By default it refers only to what is in @var{documentation}.
+Where the library's descriptions refer to something that is not in
+@var{links}, they show its name, without a reference.
+
+If @var{guile-gi-manual} is given, the manual refers to this manual,
+under that name.
+@end deffn
+
+@deffn Procedure documentation-links documentation
+Return what @var{documentation} documents, and where, for the
+@code{#:links} of @code{->texinfo}.  Links of several namespaces can be
+joined with @code{append}, so that their manuals refer to each other.
 @end deffn
 
 @c ----------------------------------------------------------------

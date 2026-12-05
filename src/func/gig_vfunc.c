@@ -278,8 +278,8 @@ vfunc_offset(GIVFuncInfo *vf)
 }
 
 // Virtual functions guile-gi relies on for every type it defines.
-static bool
-is_reserved(GIVFuncInfo *vf)
+bool
+gig_vfunc_is_reserved(GIVFuncInfo *vf)
 {
     GIBaseInfo *container = g_base_info_get_container(vf);
     const char *name = g_base_info_get_name(vf);
@@ -320,7 +320,7 @@ scm_vfunc_overrides(SCM s_parent, SCM s_interfaces, SCM s_overrides)
                            scm_list_2(s_parent, scm_car(entry)));
         scm_dynwind_unwind_handler((void (*)(void *))g_base_info_unref, vf,
                                    SCM_F_WIND_EXPLICITLY);
-        if (is_reserved(vf))
+        if (gig_vfunc_is_reserved(vf))
             scm_misc_error(FUNC, "guile-gi does not allow overriding ~A",
                            scm_list_1(scm_car(entry)));
 

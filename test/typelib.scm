@@ -35,6 +35,23 @@
       (and (not (module-defined? iface %test-symbol))
            (module-defined? module %test-symbol)))))
 
+(define (gobject-documentation gir-xml)
+  ;; GObject's documentation, from its typelib and GIR-XML.
+  (let* ((%typelib (typelib "GObject" "2.0"))
+         (%doc (parse %typelib '())))
+    (close %typelib)
+    (parse gir-xml %doc)))
+
+(define (texinfo-of documentation . args)
+  (with-output-to-string (lambda () (apply ->texinfo documentation args))))
+
+;; Whether TEXT contains each of STRINGS, wherever lines are filled.
+(define (contains? text . strings)
+  (define (squeeze str)
+    (string-join (string-tokenize str (char-set-complement char-set:whitespace)) " "))
+  (let ((text (squeeze text)))
+    (every (lambda (str) (string-contains text (squeeze str))) strings)))
+
 (test-assert "documentation"
   (let ((%typelib (typelib "GObject" "2.0"))
         (%gir (false-if-exception (gir "GObject" "2.0")))
@@ -45,8 +62,11 @@
       (set! %doc (parse %gir %doc))
       (close %gir))
     (->guile-procedures.txt %doc)
-    ;; ->docbook was not exercised at all before.
-    (string-prefix? "<?xml" (with-output-to-string (lambda () (->docbook %doc))))))
+    (let ((texi (texinfo-of %doc)))
+      (and (string-prefix? "\\input texinfo" texi)
+           (string-contains texi "@setfilename GObject.info")
+           (string-contains texi "@node Object\n@section <GObject>")
+           (string-contains texi "@printindex fn")))))
 
 (test-equal "documentation markdown parses headings and fenced code"
   ;; A level-1 heading or a fenced block with '#' lines used to end the
@@ -54,25 +74,184 @@
   (string-length %markdown-sample)
   (peg:end (match-pattern (@@ (gi documentation) doc-string) %markdown-sample)))
 
-(test-assert "documentation headings nest validly in DocBook"
-  ;; Every Markdown heading used to become a refsect2, which DocBook
-  ;; doesn't allow inside a method's refsect2 or inside a table cell.
-  (let* ((gir "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
-<namespace name=\"GObject\"><class name=\"Object\">
+(define %gir-header
+  "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GObject\">")
+(define %gir-footer "</namespace></repository>")
+
+(test-assert "documentation headings are Texinfo headings"
+  ;; A heading in a type's description is a @subheading; one in a
+  ;; procedure's, or a parameter's, a @subsubheading.
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
 <doc>The base object.\n\n# Overview heading\n\nOverview text.</doc>
 <method name=\"notify\"><doc>Emits notify.\n\n## Details heading\n\nDetail text.</doc>
 <parameters><parameter name=\"property_name\"><doc>The name.\n\n## Note heading\n\nNote text.</doc>
-</parameter></parameters></method></class></namespace></repository>")
-         (%typelib (typelib "GObject" "2.0"))
-         (%doc (parse gir (parse %typelib '())))
-         (tree (xml->sxml (with-output-to-string (lambda () (->docbook %doc)))))
-         (titles (lambda (path) ((sxpath path) tree))))
+</parameter></parameters></method></class>" %gir-footer)))))
+    (contains? texi
+               "@subheading Overview heading\nOverview text."
+               "@subsubheading Details heading\nDetail text."
+               "@subsubheading Note heading\nNote text.")))
+
+(test-assert "documentation markdown becomes Texinfo"
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Use `g_object_notify()`, a **strong** word, @self and %NULL.
+
+- one item
+- another item
+
+```c
+g_object_unref (obj);
+```
+
+See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
+</class>" %gir-footer)))))
+    (and (contains? texi
+                    "@code{@ref{Object notify,,object:notify}}"
+                    "@strong{strong}"
+                    "@var{self} and @code{#f}"
+                    "@itemize @bullet\n@item\none item\n\n@item\nanother item"
+                    "@example\ng_object_unref (obj);\n@end example"
+                    "@uref{https://example.org/guide,the guide}")
+         (not (string-contains texi "picture")))))
+
+(test-assert "documentation refers to other manuals"
+  ;; A manual refers to whatever its links name, in other manuals too.
+  (let* ((gobject (gobject-documentation (string-append %gir-header %gir-footer)))
+         (glib (let ((%typelib (typelib "GLib" "2.0")))
+                 (parse "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\"><record name=\"MainLoop\">
+<doc>Not a [class@GObject.Object], nor a [class@Gio.Application].</doc>
+</record></namespace></repository>"
+                        (parse %typelib '()))))
+         (links (append (documentation-links glib)
+                        (documentation-links gobject)))
+         (texi (texinfo-of glib #:links links)))
+    (contains? texi
+               "Not a @code{@ref{Object,,<GObject>,GObject}}"
+               ;; Gio is not among the links.
+               "nor a @code{")))
+
+(test-equal "GIR files are read as UTF-8"
+  ;; They were read in the locale's encoding, which garbled every
+  ;; character that isn't ASCII, such as the quotes in "GtkWidget's".
+  "UTF-8"
+  (let ((port (gir "GLib" "2.0")))
+    (let ((encoding (port-encoding port)))
+      (close port)
+      encoding)))
+
+(test-assert "documentation labels each parameter by its role"
+  ;; Every parameter was "Passed as" an argument, even those that are
+  ;; returned or supplied by guile-gi.  @NAME is shown by the Scheme
+  ;; name, and the return value is described.
+  (let* ((%typelib (typelib "GLib" "2.0"))
+         (doc (parse "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\">
+<function name=\"idle_add\" c:identifier=\"g_idle_add\"><doc>Calls @function with @data.</doc>
+<return-value><doc>the ID of the source</doc></return-value>
+<parameters><parameter name=\"function\"><doc>function to call</doc></parameter>
+<parameter name=\"data\"><doc>data to pass</doc></parameter></parameters></function>
+<record name=\"MainLoop\"><method name=\"run\"><doc>Runs @loop.</doc>
+<parameters><instance-parameter name=\"loop\"><doc>a loop</doc></instance-parameter></parameters>
+</method></record></namespace></repository>"
+                     (parse %typelib '())))
+         (texi (texinfo-of doc)))
     (close %typelib)
-    (and (member "Overview heading" (titles '(// refsect1 refsect2 title *text*)))
-         (member "Details heading" (titles '(// refsect2 refsect3 title *text*)))
-         (member "Note heading" (titles '(// td para emphasis *text*)))
-         (null? ((sxpath '(// td // refsect2)) tree))
-         (null? ((sxpath '(// refsect2 refsect2)) tree)))))
+    (contains? texi
+               "Calls @var{function} with @var{data}."
+               "@item priority\nPassed.\n\n@item function\nPassed.\n\nfunction to call"
+               "@item %return\nReturned.\n\nthe ID of the source"
+               "@item notify\nNot passed: guile-gi supplies it."
+               "@item data\nNot passed: guile-gi supplies it.\n\ndata to pass"
+               "Runs @var{self}."
+               "@item self\nPassed.\n\na loop")))
+
+(define (gio-documentation gir-xml)
+  (let* ((%typelib (typelib "Gio" "2.0"))
+         (%doc (parse %typelib '())))
+    (close %typelib)
+    (parse gir-xml %doc)))
+
+(define %gio-gir
+  "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\"
+ xmlns:glib=\"http://www.gtk.org/introspection/glib/1.0\">
+<namespace name=\"Gio\">
+<class name=\"Application\">
+<property name=\"application-id\"><doc>The ID.</doc></property>
+<glib:signal name=\"command-line\"><doc>Emitted for a command line.</doc></glib:signal>
+<virtual-method name=\"activate\"><doc>Activates it.</doc></virtual-method>
+</class>
+<callback name=\"AsyncReadyCallback\" c:type=\"GAsyncReadyCallback\"><doc>Called when done.</doc></callback>
+</namespace></repository>")
+
+(test-assert "documentation of signals, overrides and callbacks"
+  ;; How each procedure that C calls is called: a signal's handler, a
+  ;; virtual function's override and a callback.  Signals were only
+  ;; named, and neither overrides nor callbacks were documented.
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((texi (texinfo-of (gio-documentation %gio-gir))))
+      (contains? texi
+                 "@deffn Signal application:command-line"
+                 "Connect a handler with @code{(connect object application:command-line handler)}."
+                 "It is called as @code{(handler self command-line) ⇒ %return}."
+                 "Emitted for a command line."
+                 "@deffn {Virtual method} application:do-activate implementor self"
+                 "@code{#:vfuncs `((activate . ,procedure))}."
+                 "The procedure is called as @code{(procedure self)}."
+                 "@node AsyncReadyCallback\n@section GAsyncReadyCallback"
+                 "A procedure given for it is called as @code{(procedure source-object res)}."
+                 "it is also passed @var{data}, last."))))
+
+(test-assert "guile-procedures.txt lists properties, signals and overrides"
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((text (with-output-to-string
+                  (lambda () (->guile-procedures.txt (gio-documentation %gio-gir))))))
+      (contains? text
+                 "- Property: (application:application-id self)"
+                 "- Signal: application:command-line"
+                 "Handler: (handler self command-line) => (%return)"
+                 "- Procedure: (application:do-activate implementor self) => ()"
+                 "Override: (procedure self) => ()"))))
+
+(test-assert "documentation does not offer to override reserved virtual functions"
+  ;; register-type refuses an override of GObject.Object's finalize,
+  ;; and so on, which guile-gi relies on, so the documentation must not
+  ;; say how to give one.  It did, for every virtual function.
+  (let* ((doc (gobject-documentation
+               (string-append %gir-header "<class name=\"Object\">
+<virtual-method name=\"finalize\"><doc>Finalizes it.</doc></virtual-method>
+<virtual-method name=\"notify\"><doc>Notifies it.</doc></virtual-method>
+</class>" %gir-footer)))
+         (texi (texinfo-of doc))
+         (text (with-output-to-string (lambda () (->guile-procedures.txt doc)))))
+    (and (contains? texi
+                    "A new class cannot override it"
+                    "@code{#:vfuncs `((notify . ,procedure))}")
+         (not (string-contains texi "#:vfuncs `((finalize"))
+         (contains? text "Override: not allowed; guile-gi relies on it"))))
+
+(test-assert "documentation refers to the Guile-GI manual"
+  (let ((doc (gobject-documentation (string-append %gir-header %gir-footer))))
+    (and (contains? (texinfo-of doc #:guile-gi-manual "guile-gi")
+                    "@ref{Top,,the Guile-GI manual,guile-gi}")
+         (not (string-contains (texinfo-of doc) "the Guile-GI manual")))))
+
+(test-equal "documentation merges the GIR's constructors"
+  ;; The typelib gives a constructor as a <function>, but the GIR as a
+  ;; <constructor>, so a constructor's documentation was dropped.
+  '("Creates a new main loop.")
+  (let* ((gir "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\"><record name=\"MainLoop\">
+<constructor name=\"new\"><doc>Creates a new main loop.</doc></constructor>
+</record></namespace></repository>")
+         (%typelib (typelib "GLib" "2.0"))
+         (%doc (parse gir (parse %typelib '()))))
+    (close %typelib)
+    ((sxpath '(namespace record function doc *text*)) %doc)))
 
 (define (documented-procedure lib type long-name)
   ;; The <procedure> element %document emits for LONG-NAME.
@@ -84,6 +263,44 @@
                 (equal? ((sxpath '(@ long-name *text*)) proc) (list long-name)))
               ((sxpath '(// procedure)) tree))
         (error "procedure is not documented" long-name))))
+
+(define (documented-roles lib name)
+  ;; What %document says each parameter of the function NAME is in the
+  ;; Scheme procedure: (C-NAME KIND [PARENT]), then the return value's.
+  (let* ((xml (with-output-to-string
+                (lambda () ((@@ (gi documentation) %document) (info lib name)))))
+         (tree (xml->sxml (string-append "<r xmlns:c=\"urn:c\">" xml "</r>")
+                          #:namespaces '((c . "urn:c"))))
+         (attr (lambda (node n)
+                 (let ((v ((sxpath `(@ ,n *text*)) node))) (and (pair? v) (car v))))))
+    (append
+     (map (lambda (param)
+            (let ((role (car ((sxpath '(role)) param))))
+              (filter identity
+                      (list (attr param 'name) (attr role 'kind) (attr role 'parent)))))
+          ((sxpath '(// parameters parameter)) tree))
+     (map (lambda (role) (list "%return" (attr role 'kind)))
+          ((sxpath '(// return-value role)) tree)))))
+
+(test-equal "documented roles of a callback's user data and destroy notify"
+  ;; They used to be labelled "Passed as", like the arguments.
+  '(("priority" "input") ("function" "input")
+    ("data" "supplied") ("notify" "supplied")
+    ("%return" "output"))
+  (documented-roles "GLib" "idle_add"))
+
+(test-equal "documented roles of outputs"
+  '(("str" "input") ("len" "input")
+    ("items_read" "output") ("items_written" "output")
+    ("%return" "output"))
+  (documented-roles "GLib" "utf8_to_utf16"))
+
+(test-equal "documented roles of array lengths"
+  ;; An array's length is given by guile-gi, or isn't returned.
+  '((("data" "input") ("len" "length" "data") ("%return" "output"))
+    (("text" "input") ("out_len" "length" "%return") ("%return" "output")))
+  (list (documented-roles "GLib" "base64_encode")
+        (documented-roles "GLib" "base64_decode")))
 
 (test-equal "documented returns omit array-length outputs"
   ;; g_bytes_get_data's size output only sizes the returned array; the
@@ -176,7 +393,7 @@
          (lambda (name . options)
            (let* ((port (apply typelib "GObject" "2.0" options))
                   (text (with-output-to-string
-                          (lambda () (->docbook (parse port '()))))))
+                          (lambda () (->texinfo (parse port '()))))))
              (close port)
              (and (string-contains text name) #t)))))
     (list (documents? "value-array:append")
@@ -227,11 +444,11 @@
         '(#t #f)
         (let* ((port (typelib "Gio" "2.0"))
                (text (with-output-to-string
-                       (lambda () (->docbook (parse port '()))))))
+                       (lambda () (->texinfo (parse port '()))))))
           (close port)
           ;; A method is listed under its short name if it has one.
-          (list (and (string-contains text "<title>settings:delay</title>") #t)
-                (and (string-contains text "<title>delay</title>") #t)))))
+          (list (and (string-contains text "@deffn Method settings:delay ") #t)
+                (and (string-contains text "@deffnx Method delay ") #t)))))
     (test-skip 6))
 
 (test-end "typelib")
