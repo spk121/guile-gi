@@ -217,6 +217,12 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                  "- Procedure: (application:do-activate implementor self) => ()"
                  "Override: (procedure self) => ()"))))
 
+(test-assert "documentation refers to the Guile-GI manual"
+  (let ((doc (gobject-documentation (string-append %gir-header %gir-footer))))
+    (and (contains? (texinfo-of doc #:guile-gi-manual "guile-gi")
+                    "@ref{Top,,the Guile-GI manual,guile-gi}")
+         (not (string-contains (texinfo-of doc) "the Guile-GI manual")))))
+
 (test-equal "documentation merges the GIR's constructors"
   ;; The typelib gives a constructor as a <function>, but the GIR as a
   ;; <constructor>, so a constructor's documentation was dropped.

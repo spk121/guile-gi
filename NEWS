@@ -65,6 +65,12 @@ New features
    properties and enum values become cross references, by their
    Scheme names, and lists, code blocks and links are kept.  The
    descriptions of constructors were missing and are now included.
+   --guile-gi-manual links them to the Guile-GI manual.
+ - The Guile-GI manual and the manuals of GLib, GTK 4, libadwaita,
+   WebKitGTK and the libraries around them are built and published to
+   https://spk121.github.io/guile-gi/ by a GitHub Actions workflow,
+   with the Guile-GI manual at guile-gi/ and each library's at its
+   namespace, such as Gtk/.
  - The generated documentation agrees with the bindings: each
    parameter is labelled as passed, returned, both, filled in, an
    array's length or supplied by guile-gi, where all were "passed";

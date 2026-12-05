@@ -23,6 +23,9 @@
 ;;
 ;; Example: gi-texinfo --html -o manuals GLib-2.0 GObject-2.0 Gio-2.0
 ;;
+;; makes manuals/GLib.texi and manuals/GLib/index.html and so on, and
+;; manuals/index.html, which lists them.
+;;
 ;; Options are:
 ;;
 ;;   -o, --output=DIRECTORY      Write the manuals in DIRECTORY, which is
@@ -32,6 +35,10 @@
 ;;                               makeinfo, in DIRECTORY/NAMESPACE/, and
 ;;                               write DIRECTORY/index.html, which
 ;;                               lists them.
+;;       --guile-gi-manual=NAME  The HTML of Guile-GI's own manual is in
+;;                               DIRECTORY/NAME/.  The manuals refer to
+;;                               it, and DIRECTORY/index.html lists it
+;;                               first.
 ;;   -d, --deprecated            Also document what the libraries mark
 ;;                               deprecated, which is only bound when
 ;;                               a typelib is loaded with #:deprecated?.
@@ -58,6 +65,7 @@
 (define command-synopsis
   '((output    (single-char #\o) (value #t))
     (html)
+    (guile-gi-manual (value #t))
     (skip-gir  (single-char #\s))
     (deprecated (single-char #\d))
     (help      (single-char #\h))))
@@ -94,7 +102,7 @@
         (lambda (port) (set! documentation (parse port documentation)))))
     documentation))
 
-(define (write-index output libraries)
+(define (write-index output libraries guile-gi-manual)
   (call-with-output-file (string-append output "/index.html")
     (lambda (port)
       (display "<!DOCTYPE html>\n" port)
@@ -103,9 +111,16 @@
               (head (meta (@ (charset "utf-8")))
                     (meta (@ (name "viewport")
                              (content "width=device-width, initial-scale=1")))
-                    (title "Guile-GI library manuals"))
+                    (title "Guile-GI documentation"))
               (body
-               (h1 "Guile-GI library manuals")
+               (h1 "Guile-GI documentation")
+               ,@(if guile-gi-manual
+                     `((p (a (@ (href ,(string-append guile-gi-manual "/index.html")))
+                             "The Guile-GI manual")
+                          ": how to use GObject-based libraries, such as GTK, "
+                          "from Guile."))
+                     '())
+               (h2 "Libraries")
                (p "These manuals document the procedures, types and so on "
                   "that Guile-GI makes for each library, when its typelib "
                   "is loaded.")
@@ -124,6 +139,7 @@
          (libraries (map namespace+version (option-ref p '() '())))
          (output (option-ref p 'output "."))
          (html? (option-ref p 'html #f))
+         (guile-gi-manual (option-ref p 'guile-gi-manual #f))
          (deprecated? (option-ref p 'deprecated #f))
          (skip-gir? (option-ref p 'skip-gir #f)))
     (cond
@@ -143,7 +159,8 @@
          (match-lambda*
            (((namespace version) doc)
             (with-output-to-file (string-append output "/" namespace ".texi")
-              (lambda () (->texinfo doc #:links links #:manual namespace))
+              (lambda () (->texinfo doc #:links links #:manual namespace
+                                    #:guile-gi-manual guile-gi-manual))
               #:encoding "UTF-8")))
          libraries docs))
       (when html?
@@ -156,7 +173,9 @@
             (for-each (match-lambda
                         ((namespace version)
                          (format #t "~a node ../~a/~%" namespace namespace)))
-                      libraries)))
+                      libraries)
+            (when guile-gi-manual
+              (format #t "~a node ../~a/~%" guile-gi-manual guile-gi-manual))))
         (for-each
          (match-lambda
            ((namespace version)
@@ -165,6 +184,6 @@
                                             output namespace namespace)))
               (fail "makeinfo failed on ~a.texi" namespace))))
          libraries)
-        (write-index output libraries))))))
+        (write-index output libraries guile-gi-manual))))))
 
 (define main gi-texinfo)

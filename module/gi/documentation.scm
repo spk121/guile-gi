@@ -985,12 +985,14 @@ manuals that refer to each other."
              (if (null? returns) '() (cons "⇒" returns)))
      " ")))
 
-(define* (->texinfo documentation #:key (links #f) (manual #f))
+(define* (->texinfo documentation #:key (links #f) (manual #f) (guile-gi-manual #f))
   "Display @var{documentation} as a Texinfo manual, with a node for each
 type.  @var{manual} names the manual, by default after the first
 namespace in @var{documentation}, so that other manuals can refer to
 it.  @var{links}, from @code{documentation-links}, says what the manual
-can refer to; by default, only what is in @var{documentation}."
+can refer to; by default, only what is in @var{documentation}.  If
+@var{guile-gi-manual} is given, the name of Guile-GI's own manual, the
+manual refers to it."
   (let* ((namespaces ((xpath:sxpath '(namespace)) documentation))
          (manual (or manual
                      (and (pair? namespaces) (%attr (car namespaces) 'name))
@@ -1371,7 +1373,14 @@ can refer to; by default, only what is in @var{documentation}."
                       namespaces)
                  " "))
               ".  Their descriptions are the library's own, which were "
-              "written for C.")
+              "written for C."
+              ,@(if guile-gi-manual
+                    `("  How Guile-GI makes them, and how to use them, is "
+                      "described in "
+                      (ref (% (node "Top") (section "the Guile-GI manual")
+                              (info-file ,guile-gi-manual)))
+                      ".")
+                    '()))
         ,@(append-map (cut apply chapter <>) %chapters)
         ,@callbacks
         ,@functions

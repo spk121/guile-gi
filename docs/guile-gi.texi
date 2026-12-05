@@ -399,6 +399,13 @@ guild gi-texinfo --html -o manuals GLib-2.0 GObject-2.0 Gio-2.0 \
   Pango-1.0 Gdk-4.0 Gsk-4.0 Gtk-4.0
 @end example
 
+The manuals of GLib, GTK 4 and the libraries around them are online,
+with this manual, at @uref{https://spk121.github.io/guile-gi/}.
+
+With @code{--guile-gi-manual=@var{name}}, the manuals refer to this
+manual, whose HTML is taken to be in the directory @var{name} next to
+theirs, and @file{index.html} lists it first.
+
 Like @code{use-typelibs}, it leaves out what a library marks
 deprecated; its @code{--deprecated} option includes it, for use with
 @code{#:deprecated? #t}.  The descriptions come from the libraries' GIR
@@ -2034,7 +2041,7 @@ non-standard @code{scheme} node for bindings created by Guile-GI.
 Display @var{documentation} in an @file{guile-procedures.txt}-esque style.
 @end deffn
 
-@deffn Procedure ->texinfo documentation [#:links] [#:manual]
+@deffn Procedure ->texinfo documentation [#:links] [#:manual] [#:guile-gi-manual]
 Display @var{documentation} as a Texinfo manual.  It has a chapter for
 each kind of type (classes, interfaces, structures, unions,
 enumerations and flags), with a node for each type, which gives its
@@ -2050,6 +2057,9 @@ indices of procedures and types.
 refer to.  By default it refers only to what is in @var{documentation}.
 Where the library's descriptions refer to something that is not in
 @var{links}, they show its name, without a reference.
+
+If @var{guile-gi-manual} is given, the manual refers to this manual,
+under that name.
 @end deffn
 
 @deffn Procedure documentation-links documentation
