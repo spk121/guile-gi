@@ -320,6 +320,10 @@
 (define-peg-pattern md-link all
   (and (ignore "[") link-text (ignore "](") link-url (ignore ")")))
 
+;; Keys, <kbd>F10</kbd>, as GTK's documentation writes them.
+(define-peg-pattern kbd all
+  (and (ignore "<kbd>") (+ (and (not-followed-by (or "</kbd>" "\n")) peg-any)) (ignore "</kbd>")))
+
 (define-peg-pattern paragraph all
   (+
    (and
@@ -332,7 +336,7 @@
       (*
        (and
         (not-followed-by "\n")
-        (or code docgen-link md-image md-link
+        (or code docgen-link md-image md-link kbd
             function parameter constant
             symbol property signal
             word wordsep)))
@@ -844,6 +848,7 @@ manuals that refer to each other."
            (list (docgen-ref links manual
                               (node-text (assq 'link-kind (cdr item)))
                               (node-text (assq 'link-target (cdr item))))))
+          ((kbd) `((kbd ,text)))
           ;; Pictures are the library's own, and elsewhere.
           ((md-image) '())
           ((md-link)
@@ -961,10 +966,118 @@ manuals that refer to each other."
    ((symbol? (car tree)) (list tree))
    (else (append-map flatten-blocks tree))))
 
+;; STR, with the HTML that some libraries write in their Markdown made
+;; Markdown, outside of code: pictures, which are the library's own and
+;; elsewhere, are dropped, and the DocBook that older documentation
+;; still has is made the Markdown it stands for.  <kbd> is left for the
+;; parser.  Other text in angle brackets, such as "<child>", is text.
+(define (html->markdown str)
+  ;; Each of the pieces of STR that are not code, replaced by (PROC
+  ;; PIECE).
+  (define (outside-code proc str)
+    (let loop ((start 0) (out '()))
+      (let* ((next (lambda (open)
+                     (let ((i (string-contains str open start)))
+                       (and i (cons i open)))))
+             (opening (fold (lambda (x best)
+                              (if (and x (or (not best) (< (car x) (car best)))) x best))
+                            #f
+                            (list (next "```") (next "|[") (next "`")))))
+        (if (not opening)
+            (string-concatenate-reverse (cons (proc (substring str start)) out))
+            (let* ((i (car opening))
+                   (open (cdr opening))
+                   (close (if (equal? open "|[") "]|" open))
+                   (j (if (equal? open "```")
+                          (closing-fence str (+ i 3))
+                          (string-contains str close (+ i (string-length open)))))
+                   (end (if j (+ j (string-length close)) (string-length str))))
+              (loop end
+                    (cons* (substring str i end)
+                           (proc (substring str start i))
+                           out)))))))
+  ;; Where the ``` that closes a fenced code block from START is: at the
+  ;; start of a line, after spaces, as the parser has it.
+  (define (closing-fence str start)
+    (let loop ((start start))
+      (let ((j (string-contains str "```" start)))
+        (and j
+             (let ((line (string-rindex str #\newline start j)))
+               (if (and line (string-every #\space str (1+ line) j))
+                   j
+                   (loop (+ j 3))))))))
+  ;; STR, with each piece from OPEN up to and including CLOSE replaced
+  ;; by (PROC TEXT), where TEXT is what is between them.
+  (define (between str open close proc)
+    (let loop ((start 0) (out '()))
+      (let* ((i (string-contains str open start))
+             (k (and i (string-index str #\> i)))
+             (j (and k (string-contains str close k))))
+        (if (not j)
+            (string-concatenate-reverse (cons (substring str start) out))
+            (loop (+ j (string-length close))
+                  (cons* (proc (substring str (1+ k) j))
+                         (substring str start i)
+                         out))))))
+  (define (rx-replace str rx proc)
+    (regexp-substitute/global #f rx str 'pre proc 'post))
+  (define (tag-replace str tags proc)
+    (fold (lambda (tag str)
+            (rx-replace str (string-append "<" tag "( [^>]*)?>([^<]*)</" tag ">")
+                        (lambda (m) (proc tag (match:substring m 2)))))
+          str tags))
+  (define (blocks str)
+    (let* ((str (between str "<picture" "</picture>" (const "")))
+           (str (between str "<figure" "</figure>" (const "")))
+           (str (rx-replace str "<(img|source)( [^>]*)?/?>" (const ""))))
+      str))
+  ;; A DocBook program listing is code, which the rest leaves as it is.
+  (define (listings str)
+    (between str "<programlisting" "</programlisting>"
+             (lambda (code)
+               (string-append "\n\n```\n"
+                              (string-trim-both code #\newline)
+                              "\n```\n\n"))))
+  ;; The items of a DocBook list, each a line of its own that starts
+  ;; with MARKER, with none between them.
+  (define (list-items str marker)
+    (let* ((str (rx-replace str "<listitem>[ \n]*<para>" (const "<listitem>")))
+           (str (rx-replace str "</para>[ \n]*</listitem>" (const "</listitem>")))
+           (str (rx-replace str "[ \n]*</listitem>[ \n]*" (const ""))))
+      (rx-replace str "[ \n]*<listitem>[ \n]*" (const (string-append "\n" marker)))))
+  (define (inline str)
+    (let* ((str (tag-replace str '("literal" "code" "filename" "command" "envar"
+                                   "type" "constant" "varname" "parameter"
+                                   "structname" "structfield" "classname" "symbol")
+                             (lambda (tag text) (string-append "`" text "`"))))
+           (str (tag-replace str '("function")
+                             (lambda (tag text)
+                               (if (string-suffix? "()" text)
+                                   text
+                                   (string-append text "()")))))
+           (str (tag-replace str '("emphasis") (lambda (tag text) (string-append "*" text "*"))))
+           (str (tag-replace str '("quote") (lambda (tag text) (string-append "“" text "”"))))
+           (str (rx-replace str "<ulink url=\"([^\"]*)\">([^<]*)</ulink>"
+                            (lambda (m)
+                              (string-append "[" (match:substring m 2) "]("
+                                             (match:substring m 1) ")"))))
+           (str (tag-replace str '("link") (lambda (tag text) text)))
+           ;; Numbered lists, then the rest.
+           (str (between str "<orderedlist" "</orderedlist>"
+                         (lambda (items) (string-append "\n\n" (list-items items "1. ") "\n\n"))))
+           (str (list-items str "- "))
+           (str (rx-replace str "</?(para|note|informalexample|itemizedlist|orderedlist)>"
+                            (const "\n\n"))))
+      str))
+  (if (string-index str #\<)
+      (outside-code inline (outside-code blocks (listings str)))
+      str))
+
 (define (docstring->stexi links manual str heading)
   (if (string-null? (string-trim-both str))
       '()
-      (let ((match (match-pattern doc-string str)))
+      (let* ((str (html->markdown str))
+             (match (match-pattern doc-string str)))
         (if match
             (append
              (markdown->stexi links manual (peg:tree match) heading)
@@ -987,6 +1100,111 @@ manuals that refer to each other."
              (map (cut string-append "[" <> "]") optional)
              (if (null? returns) '() (cons "⇒" returns)))
      " ")))
+
+;; What Scheme values VT, a <value-type>, is, as stexi inline items
+;; that start with an article.  DIRECTION is in, for a value given to C,
+;; out, for one that C gives, or both, for a property that is read and
+;; set: what C takes can be more than what it gives.
+(define* (value-type-text links manual vt direction #:optional nested?)
+  (define (attr name) (%attr vt name))
+  (define (kid) (%kid 'value-type vt))
+  (define (class-ref)
+    (let ((class (or (attr 'class) "an object"))
+          (type (attr 'type)))
+      (if type
+          (doc-link links manual (string-append "type " type) class)
+          `(code ,class))))
+  (define (integer-name)
+    (string-append (if (attr 'unsigned) "unsigned " "")
+                   (or (attr 'bits) "") (if (attr 'bits) "-bit " "")
+                   "integer"))
+  (define (article str)
+    (if (memv (string-ref str 0) '(#\a #\e #\i #\o #\u #\8))
+        (string-append "an " str)
+        (string-append "a " str)))
+  ;; The SRFI-4 vector that an array of numbers is, as "s32", or #f.
+  (define (uniform-tag elt)
+    (and elt
+         (match (%attr elt 'kind)
+           ("integer" (and (%attr elt 'bits)
+                           (string-append (if (%attr elt 'unsigned) "u" "s") (%attr elt 'bits))))
+           ("char" (if (%attr elt 'unsigned) "u8" "s8"))
+           ("real" (if (equal? (%attr elt 'bits) "32") "f32" "f64"))
+           (_ #f))))
+  ;; The elements of a container, without what else C takes for them,
+  ;; but the symbols of an enum or flags, so that the text stays clear.
+  (define (element vt)
+    (value-type-text links manual vt direction #t))
+  (define (each prefix elt)
+    (if elt
+        `(,prefix ", each " ,@(element elt))
+        (list prefix)))
+  (define (setting what)
+    ;; What else C takes.
+    (cond
+     (nested? '())
+     ((eq? direction 'in) `(", or " ,@what))
+     ((eq? direction 'both) `(" (or, to set it, " ,@what ")"))
+     (else '())))
+  (define (symbols what)
+    (if nested?
+        (case direction
+          ((in) `(" or " ,@what))
+          (else '()))
+        (setting what)))
+  (let ((text
+         (match (attr 'kind)
+           ("boolean" '("a boolean"))
+           ("char" `(,(article (integer-name* (attr 'unsigned) "8"))
+                     ,@(setting '("a character"))))
+           ("character" '("a character"))
+           ("integer" (list (article (integer-name))))
+           ("real" '("a real number"))
+           ("string" '("a string"))
+           ("filename" '("a file name, as a string"))
+           ;; A GType is its class, where it has one, else its number.
+           ("gtype" '("a class, or a GType number"))
+           ("enum" `("a " ,(class-ref) ,@(symbols '("one of its symbols"))))
+           ("flags" `("a " ,(class-ref)
+                      ,@(symbols (if nested?
+                                     '("a list of its symbols")
+                                     '("a list of its symbols, or one of them")))))
+           ("object" `("a " ,(class-ref)))
+           ("pointer" `("a foreign pointer" ,@(setting '("a bytevector"))))
+           ("procedure" '("a procedure"))
+           ("bytevector" '("a bytevector"))
+           ("any" '("any value"))
+           ("list" (each "a list" (kid)))
+           ("hash-table"
+            (match (%kids 'value-type vt)
+              ((key value)
+               `("a hash table, each key "
+                 ,@(element key)
+                 " and each value "
+                 ,@(element value)))
+              (_ '("a hash table"))))
+           ("array"
+            (let* ((elt (kid))
+                   (tag (uniform-tag elt))
+                   (vector (cond
+                            ((not tag) #f)
+                            ((equal? tag "u8") "a bytevector")
+                            (else (article (string-append tag "vector"))))))
+              (cond
+               ((and elt (equal? (%attr elt 'kind) "character")) '("a string"))
+               ((and vector (eq? direction 'out)) (list vector))
+               (vector `(,vector ,@(setting (each "a list or vector" elt))))
+               ((eq? direction 'out) (each "a vector" elt))
+               ((eq? direction 'in) (each "a list or vector" elt))
+               (else `(,@(each "a vector" elt)
+                       ,@(setting '("a list")))))))
+           (_ '()))))
+    (if (and (pair? text) (attr 'nullable) (not nested?))
+        (append text '(", or " (code "#f")))
+        text)))
+
+(define (integer-name* unsigned bits)
+  (string-append (if unsigned "unsigned " "") bits "-bit integer"))
 
 (define* (->texinfo documentation #:key (links #f) (manual #f) (guile-gi-manual #f))
   "Display @var{documentation} as a Texinfo manual, with a node for each
@@ -1168,11 +1386,44 @@ manual refers to it."
                       `((para "See " ,(doc-link links manual key type)
                               " for how it is called."))
                       '()))))
+             ;; A <call> is a procedure that C calls, whose arguments
+             ;; C gives, and whose returns it takes.
+             (call? (eq? (car proc) 'call))
+             (direction
+              (lambda (kind)
+                (if (member kind '("output" "fill"))
+                    (if call? 'in 'out)
+                    (if call? 'out 'in))))
+             (typed-role-text
+              (lambda (role)
+                (let* ((text (role-text role roles))
+                       (vt (%kid 'value-type role))
+                       (kind (%attr role 'kind))
+                       ;; What is passed, and what is returned, of an
+                       ;; in/out value, which can differ.
+                       (passed (and vt (value-type-text links manual vt (if call? 'out 'in))))
+                       (returned (and vt (value-type-text links manual vt (if call? 'in 'out)))))
+                  (cond
+                   ((not (and vt (pair? text) (string? (last text))
+                              (string-suffix? "." (last text))))
+                    text)
+                   ((and (member kind '("inout" "filled"))
+                         (not (equal? passed returned)))
+                    `("Passed: " ,@passed ".  "
+                      ,(if (equal? kind "filled")
+                           "It is filled in, and returned: "
+                           "Returned: ")
+                      ,@returned "."))
+                   (else
+                    (append (drop-right text 1)
+                            (list (string-drop-right (last text) 1) ": ")
+                            (value-type-text links manual vt (direction kind))
+                            '(".")))))))
              (entry
               (lambda (param heading)
                 (let ((role (param-role param)))
                   `(entry (% (heading ,heading))
-                          ,@(if role `((para ,@(role-text role roles))) '())
+                          ,@(if role `((para ,@(typed-role-text role))) '())
                           ,@(doc param 'subsubheading)
                           ,@(callback-ref param)))))
              (entries
@@ -1235,6 +1486,17 @@ manual refers to it."
                         (name ,name)
                         (arguments "self"))
                 ,@(doc prop 'subsubheading)
+                ,@(let ((vt (%kid 'value-type acc)))
+                    (if vt
+                        `((para "Its value is "
+                                ,@(value-type-text links manual vt
+                                                   (cond
+                                                    ((and readable? (or writable? construct-only?))
+                                                     'both)
+                                                    (readable? 'out)
+                                                    (else 'in)))
+                                "."))
+                        '()))
                 (para
                  ,@(cond
                     (construct-only?

@@ -661,6 +661,12 @@ gig_foreign_struct_name(const GigForeignStruct *fs)
     return fs->name;
 }
 
+const char *
+gig_foreign_struct_namespace(const GigForeignStruct *fs)
+{
+    return fs->ns;
+}
+
 size_t
 gig_foreign_struct_n_fields(const GigForeignStruct *fs)
 {

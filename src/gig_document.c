@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+#include <string.h>
 #include <libguile.h>
 #include <girepository.h>
 #include "type.h"
@@ -100,6 +101,237 @@ document_nested(GIBaseInfo *parent)
 #undef DOCUMENT_NESTED
 }
 
+// What Scheme values a type is, as <value-type kind="KIND" ...>, for
+// the documentation to describe.  The kinds are boolean, char (an 8-bit
+// integer, which takes a character too), character, integer and real
+// (with bits, and unsigned="1"), string, filename (a string in the
+// locale's encoding), gtype, enum, flags and object (with class, the
+// Scheme class, and type, the GIR's name for it, where it has one),
+// pointer, procedure (with type, the callback), bytevector, any (a
+// GValue, which holds any value), and array, list and hash-table, with
+// a <value-type> for their elements, or keys and values.  nullable="1"
+// means #f too.
+
+// " class=\"<CLASS>\" type=\"NS.NAME\"" for the registered type GTYPE.
+static void
+document_class(GType gtype)
+{
+    scm_printf(SCM_UNDEFINED, " class=\"&lt;%s&gt;\"", g_type_name(gtype));
+    GIBaseInfo *info = g_irepository_find_by_gtype(NULL, gtype);
+    if (info) {
+        scm_printf(SCM_UNDEFINED, " type=\"%s.%s\"", g_base_info_get_namespace(info),
+                   g_base_info_get_name(info));
+        g_base_info_unref(info);
+    }
+}
+
+// A value of the GValue type GTYPE, such as a property's, as
+// src/type/gig_value.c converts it.
+static void
+document_value_type(GType gtype)
+{
+    GType fundamental = G_TYPE_FUNDAMENTAL(gtype);
+    const char *open = "<value-type kind=";
+
+    if (gtype == G_TYPE_GTYPE)
+        scm_printf(SCM_UNDEFINED, "%s\"gtype\"/>", open);
+    else if (gtype == G_TYPE_STRV)
+        scm_printf(SCM_UNDEFINED, "%s\"array\" nullable=\"1\">%s\"string\"/></value-type>",
+                   open, open);
+    else if (gtype == G_TYPE_GSTRING)
+        scm_printf(SCM_UNDEFINED, "%s\"string\" nullable=\"1\"/>", open);
+    else if (gtype == G_TYPE_VALUE)
+        scm_printf(SCM_UNDEFINED, "%s\"any\"/>", open);
+    else {
+        switch (fundamental) {
+        case G_TYPE_BOOLEAN:
+            scm_printf(SCM_UNDEFINED, "%s\"boolean\"/>", open);
+            break;
+        case G_TYPE_CHAR:
+            scm_printf(SCM_UNDEFINED, "%s\"char\"/>", open);
+            break;
+        case G_TYPE_UCHAR:
+            scm_printf(SCM_UNDEFINED, "%s\"char\" unsigned=\"1\"/>", open);
+            break;
+        case G_TYPE_INT:
+        case G_TYPE_UINT:
+            scm_printf(SCM_UNDEFINED, "%s\"integer\" bits=\"%zu\"%s/>", open, sizeof(int) * 8,
+                       fundamental == G_TYPE_UINT ? " unsigned=\"1\"" : "");
+            break;
+        case G_TYPE_LONG:
+        case G_TYPE_ULONG:
+            scm_printf(SCM_UNDEFINED, "%s\"integer\" bits=\"%zu\"%s/>", open, sizeof(long) * 8,
+                       fundamental == G_TYPE_ULONG ? " unsigned=\"1\"" : "");
+            break;
+        case G_TYPE_INT64:
+        case G_TYPE_UINT64:
+            scm_printf(SCM_UNDEFINED, "%s\"integer\" bits=\"64\"%s/>", open,
+                       fundamental == G_TYPE_UINT64 ? " unsigned=\"1\"" : "");
+            break;
+        case G_TYPE_FLOAT:
+            scm_printf(SCM_UNDEFINED, "%s\"real\" bits=\"32\"/>", open);
+            break;
+        case G_TYPE_DOUBLE:
+            scm_printf(SCM_UNDEFINED, "%s\"real\" bits=\"64\"/>", open);
+            break;
+        case G_TYPE_STRING:
+            scm_printf(SCM_UNDEFINED, "%s\"string\" nullable=\"1\"/>", open);
+            break;
+        case G_TYPE_POINTER:
+            scm_printf(SCM_UNDEFINED, "%s\"pointer\"/>", open);
+            break;
+        case G_TYPE_ENUM:
+        case G_TYPE_FLAGS:
+            scm_printf(SCM_UNDEFINED, "%s\"%s\"", open,
+                       fundamental == G_TYPE_ENUM ? "enum" : "flags");
+            document_class(gtype);
+            scm_printf(SCM_UNDEFINED, "/>");
+            break;
+        default:
+            scm_printf(SCM_UNDEFINED, "%s\"object\"", open);
+            document_class(gtype);
+            scm_printf(SCM_UNDEFINED, " nullable=\"1\"/>");
+            break;
+        }
+    }
+}
+
+// A value of the type META, as src/func/gig_argument.c converts it for
+// an argument or a return value.
+static void
+document_type(const GigTypeMeta *meta)
+{
+    GType gtype = meta->gtype;
+    GType fundamental = G_TYPE_FUNDAMENTAL(gtype);
+    const char *nullable = meta->is_nullable ? " nullable=\"1\"" : "";
+    const char *open = "<value-type kind=";
+
+    if (gtype == G_TYPE_NONE || gtype == G_TYPE_INVALID)
+        return;
+    if (gtype == G_TYPE_PRIV_C_ARRAY || gtype == G_TYPE_ARRAY || gtype == G_TYPE_PTR_ARRAY) {
+        scm_printf(SCM_UNDEFINED, "%s\"array\"%s>", open, nullable);
+        if (meta->n_params > 0)
+            document_type(&meta->params[0]);
+        scm_printf(SCM_UNDEFINED, "</value-type>");
+    }
+    else if (gtype == G_TYPE_BYTE_ARRAY)
+        scm_printf(SCM_UNDEFINED, "%s\"bytevector\"%s/>", open, nullable);
+    else if (gtype == G_TYPE_HASH_TABLE) {
+        scm_printf(SCM_UNDEFINED, "%s\"hash-table\"%s>", open, nullable);
+        for (int i = 0; i < meta->n_params; i++)
+            document_type(&meta->params[i]);
+        scm_printf(SCM_UNDEFINED, "</value-type>");
+    }
+    else if (gtype == G_TYPE_POINTER) {
+        if (meta->pointer_type == GIG_DATA_LIST || meta->pointer_type == GIG_DATA_SLIST) {
+            scm_printf(SCM_UNDEFINED, "%s\"list\"%s>", open, nullable);
+            if (meta->n_params > 0)
+                document_type(&meta->params[0]);
+            scm_printf(SCM_UNDEFINED, "</value-type>");
+        }
+        else if (meta->pointer_type == GIG_DATA_CALLBACK && meta->callable_info)
+            scm_printf(SCM_UNDEFINED, "%s\"procedure\" type=\"%s.%s\"%s/>", open,
+                       g_base_info_get_namespace(meta->callable_info),
+                       g_base_info_get_name(meta->callable_info), nullable);
+        else
+            scm_printf(SCM_UNDEFINED, "%s\"pointer\"%s/>", open, nullable);
+    }
+    else if (gtype == G_TYPE_PRIV_FOREIGN_STRUCT)
+        scm_printf(SCM_UNDEFINED, "%s\"object\" class=\"&lt;%s&gt;\" type=\"%s.%s\"%s/>", open,
+                   gig_foreign_struct_c_name(meta->foreign_struct),
+                   gig_foreign_struct_namespace(meta->foreign_struct),
+                   gig_foreign_struct_name(meta->foreign_struct), nullable);
+    else if ((gtype == G_TYPE_ENUM || gtype == G_TYPE_FLAGS) && meta->enum_info) {
+        // Not a GType: guile-gi names its class after the C type.
+        char *class_name = gig_type_class_name_from_info(meta->enum_info);
+        char *escaped = g_markup_escape_text(class_name, -1);
+        scm_printf(SCM_UNDEFINED, "%s\"%s\" class=\"%s\" type=\"%s.%s\"/>", open,
+                   gtype == G_TYPE_ENUM ? "enum" : "flags", escaped,
+                   g_base_info_get_namespace(meta->enum_info),
+                   g_base_info_get_name(meta->enum_info));
+        g_free(escaped);
+        free(class_name);
+    }
+    else if (meta->is_unichar)
+        scm_printf(SCM_UNDEFINED, "%s\"character\"/>", open);
+    else if (gtype == G_TYPE_STRING)
+        scm_printf(SCM_UNDEFINED, "%s\"%s\"%s/>", open,
+                   meta->pointer_type == GIG_DATA_LOCALE_STRING ? "filename" : "string",
+                   nullable);
+    else if (fundamental == G_TYPE_INT || fundamental == G_TYPE_UINT)
+        // The typelib's integers of any size are G_TYPE_INT or G_TYPE_UINT.
+        scm_printf(SCM_UNDEFINED, "%s\"integer\" bits=\"%zu\"%s/>", open, meta->item_size * 8,
+                   fundamental == G_TYPE_UINT ? " unsigned=\"1\"" : "");
+    else if (fundamental == G_TYPE_BOOLEAN || fundamental == G_TYPE_CHAR
+             || fundamental == G_TYPE_UCHAR || fundamental == G_TYPE_INT64
+             || fundamental == G_TYPE_UINT64 || fundamental == G_TYPE_LONG
+             || fundamental == G_TYPE_ULONG || fundamental == G_TYPE_FLOAT
+             || fundamental == G_TYPE_DOUBLE || fundamental == G_TYPE_ENUM
+             || fundamental == G_TYPE_FLAGS || gtype == G_TYPE_GTYPE)
+        document_value_type(gtype);
+    else {
+        scm_printf(SCM_UNDEFINED, "%s\"object\"", open);
+        document_class(gtype);
+        scm_printf(SCM_UNDEFINED, "%s/>", nullable);
+    }
+}
+
+// The instance of the method INFO, whose class is its container's.
+static void
+document_self_role(GIBaseInfo *info)
+{
+    scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"      // name will be dropped
+               "<role kind=\"input\" name=\"self\">");
+    GIBaseInfo *container = g_base_info_get_container(info);
+    if (container && GI_IS_REGISTERED_TYPE_INFO(container)) {
+        GType gtype = g_registered_type_info_get_g_type(container);
+        const GigForeignStruct *fs = (gtype == G_TYPE_NONE)
+            ? gig_foreign_struct_find(container) : NULL;
+        if (fs)
+            scm_printf(SCM_UNDEFINED, "<value-type kind=\"object\" class=\"&lt;%s&gt;\""
+                       " type=\"%s.%s\"/>", gig_foreign_struct_c_name(fs),
+                       g_base_info_get_namespace(container), g_base_info_get_name(container));
+        else if (gtype != G_TYPE_NONE && gtype != G_TYPE_INVALID) {
+            scm_printf(SCM_UNDEFINED, "<value-type kind=\"object\"");
+            document_class(gtype);
+            scm_printf(SCM_UNDEFINED, "/>");
+        }
+    }
+    scm_printf(SCM_UNDEFINED, "</role></instance-parameter>");
+}
+
+// The return value of ARG_MAP, whose role is KIND.
+static void
+document_return_role(const GigArgMap *arg_map, const char *kind)
+{
+    scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"%s\" name=\"%%return\">", kind);
+    document_type(&arg_map->return_val.meta);
+    scm_printf(SCM_UNDEFINED, "</role></return-value>");
+}
+
+// The type of the value of the property INFO, as the GParamSpec of its
+// class or interface has it, or G_TYPE_INVALID.
+static GType
+property_value_type(GIPropertyInfo *info)
+{
+    GIBaseInfo *container = g_base_info_get_container(info);
+    if (container == NULL || !GI_IS_REGISTERED_TYPE_INFO(container))
+        return G_TYPE_INVALID;
+    GType gtype = g_registered_type_info_get_g_type(container);
+    GParamSpec *pspec = NULL;
+    if (G_TYPE_IS_OBJECT(gtype)) {
+        GObjectClass *klass = g_type_class_ref(gtype);
+        pspec = g_object_class_find_property(klass, g_base_info_get_name(info));
+        g_type_class_unref(klass);
+    }
+    else if (G_TYPE_IS_INTERFACE(gtype)) {
+        void *iface = g_type_default_interface_ref(gtype);
+        pspec = g_object_interface_find_property(iface, g_base_info_get_name(info));
+        g_type_default_interface_unref(iface);
+    }
+    return pspec ? G_PARAM_SPEC_VALUE_TYPE(pspec) : G_TYPE_INVALID;
+}
+
 // Describes ENTRY's role in the Scheme procedure that src/func makes
 // from ARG_MAP: an argument (input), a value it returns (output), both
 // (inout), a struct that is passed, filled in by C and returned
@@ -146,7 +378,13 @@ document_role(const GigArgMap *arg_map, GigArgMapEntry *entry)
     }
     if (entry->is_s_input && entry->presence == GIG_ARG_PRESENCE_OPTIONAL)
         scm_printf(SCM_UNDEFINED, " optional=\"1\"");
-    scm_printf(SCM_UNDEFINED, "/>");
+    scm_printf(SCM_UNDEFINED, ">");
+    // What guile-gi supplies, and what isn't returned, has no type a
+    // caller needs to know.
+    if (strcmp(kind, "supplied") != 0 && strcmp(kind, "length") != 0
+        && strcmp(kind, "skipped") != 0)
+        document_type(&entry->meta);
+    scm_printf(SCM_UNDEFINED, "</role>");
     free(name);
 }
 
@@ -268,8 +506,7 @@ document_call_roles(GICallableInfo *info, GigArgMap *arg_map)
 {
     scm_printf(SCM_UNDEFINED, "<parameters>");
     if (g_callable_info_is_method(info))
-        scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"
-                   "<role kind=\"input\" name=\"self\" />" "</instance-parameter>");
+        document_self_role(info);
     for (int i = 0; i < arg_map->len; i++) {
         GigArgMapEntry *entry = arg_map->pdata + i;
         const char *kind;
@@ -292,13 +529,15 @@ document_call_roles(GICallableInfo *info, GigArgMap *arg_map)
             scm_printf(SCM_UNDEFINED, " parent=\"%s\"", parent);
             free(parent);
         }
-        scm_printf(SCM_UNDEFINED, "/></parameter>");
+        scm_printf(SCM_UNDEFINED, ">");
+        if (entry->tuple != GIG_ARG_TUPLE_CALLBACK_DATA && entry->tuple != GIG_ARG_TUPLE_ARRAY_SIZE)
+            document_type(&entry->meta);
+        scm_printf(SCM_UNDEFINED, "</role></parameter>");
         free(name);
     }
     scm_printf(SCM_UNDEFINED, "</parameters>");
     if (arg_map->return_val.meta.gtype != G_TYPE_NONE)
-        scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"output\" name=\"%%return\" />"
-                   "</return-value>");
+        document_return_role(arg_map, "output");
 }
 
 static void
@@ -409,8 +648,7 @@ do_document(GIBaseInfo *info, const char *_namespace)
         // Each C parameter's role in the Scheme procedure.
         scm_printf(SCM_UNDEFINED, "<parameters>");
         if (g_callable_info_is_method(info))
-            scm_printf(SCM_UNDEFINED, "<instance-parameter name=\"self\">"      // name will be dropped
-                       "<role kind=\"input\" name=\"self\" />" "</instance-parameter>");
+            document_self_role(info);
 
         for (int i = 0; i < arg_map->len; i++) {
             GigArgMapEntry *entry = arg_map->pdata + i;
@@ -420,8 +658,7 @@ do_document(GIBaseInfo *info, const char *_namespace)
         }
         scm_printf(SCM_UNDEFINED, "</parameters>");
         if (gig_amap_return_is_returned(arg_map))
-            scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"output\" name=\"%%return\" />"
-                       "</return-value>");
+            document_return_role(arg_map, "output");
         else if (arg_map->return_val.meta.gtype != G_TYPE_NONE)
             scm_printf(SCM_UNDEFINED, "<return-value><role kind=\"skipped\" /></return-value>");
         scm_printf(SCM_UNDEFINED, "</%s>", kind);
@@ -487,9 +724,14 @@ do_document(GIBaseInfo *info, const char *_namespace)
 
         if (gtype != G_TYPE_NONE)
             scm_printf(SCM_UNDEFINED, "<type name=\"&lt;%s&gt;\" />", g_type_name(gtype));
-        else
-            scm_printf(SCM_UNDEFINED, "<type name=\"&lt;%%%s%s&gt;\" />",
-                       g_base_info_get_namespace(info), g_base_info_get_name(info));
+        else {
+            // Not a GType: guile-gi names its class after the C type.
+            char *class_name = gig_type_class_name_from_info(info);
+            char *escaped = g_markup_escape_text(class_name, -1);
+            scm_printf(SCM_UNDEFINED, "<type name=\"%s\" />", escaped);
+            g_free(escaped);
+            free(class_name);
+        }
 
         scm_printf(SCM_UNDEFINED, "</scheme>");
 
@@ -567,9 +809,14 @@ do_document(GIBaseInfo *info, const char *_namespace)
         const char *name = g_base_info_get_name(info);
         GParamFlags flags = g_property_info_get_flags(info);
         scm_printf(SCM_UNDEFINED, "<property name=\"%s\"><scheme>"
-                   "<accessor name=\"%s\" long-name=\"%s:%s\" readable=\"%d\" writable=\"%d\"/>"
-                   "</scheme></property>", name, name, _namespace, name,
+                   "<accessor name=\"%s\" long-name=\"%s:%s\" readable=\"%d\" writable=\"%d\">",
+                   name, name, _namespace, name,
                    ((flags & G_PARAM_READABLE) != 0), ((flags & G_PARAM_WRITABLE) != 0));
+        // Its value's type, which the class's GParamSpec says.
+        GType value_type = property_value_type(info);
+        if (value_type != G_TYPE_INVALID)
+            document_value_type(value_type);
+        scm_printf(SCM_UNDEFINED, "</accessor></scheme></property>");
         break;
     }
     case GI_INFO_TYPE_VALUE:

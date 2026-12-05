@@ -81,6 +81,12 @@ New features
    properties, signals and overrides.  test/documentation-signatures.scm
    checks these signatures against the introspection data, for GTK 4
    too.
+
+ - The generated documentation gives the type of each property's
+   value, and of each argument and return value, as the Scheme values
+   that guile-gi converts them to and from: "a boolean", "a <GtkAlign>,
+   or one of its symbols", "a list or vector, each a string", with a
+   cross reference to each class.
  - The examples, the manual and the tests use GTK 4, and the browser
    example WebKitGTK 6.0.  Loading typelibs is fast
    enough now that the examples load them whole, with use-typelibs,

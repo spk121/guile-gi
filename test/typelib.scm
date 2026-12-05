@@ -3,7 +3,7 @@
              (gi repository)
              (srfi srfi-64))
 
-(use-modules (oop goops) (ice-9 peg) (sxml simple) (sxml xpath) (srfi srfi-1))
+(use-modules (oop goops) (ice-9 peg) (ice-9 textual-ports) (sxml simple) (sxml xpath) (srfi srfi-1))
 
 (define %markdown-sample
   "Some text.\n\n# A heading\n\nMore text.\n\n```txt\n# a comment\n[group]\n```\n\nThe end.\n")
@@ -118,6 +118,60 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                     "@uref{https://example.org/guide,the guide}")
          (not (string-contains texi "picture")))))
 
+(test-assert "documentation HTML becomes Texinfo"
+  ;; GTK writes keys as <kbd>, libadwaita and GSK put pictures in
+  ;; <picture>, and WebKit still writes DocBook.  The tags were shown
+  ;; as they are, but not in code, nor text such as "<child>".
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Press &lt;kbd&gt;Ctrl&lt;/kbd&gt;+&lt;kbd&gt;F10&lt;/kbd&gt;, not `&lt;kbd&gt;`.
+
+&lt;picture&gt;
+  &lt;source srcset=\"dark.png\" media=\"(prefers-color-scheme: dark)\"&gt;
+  &lt;img alt=\"A picture\" src=\"light.png\"&gt;
+&lt;/picture&gt;
+
+A &lt;child&gt; element:
+&lt;itemizedlist&gt;
+&lt;listitem&gt;&lt;para&gt;
+one &lt;literal&gt;item&lt;/literal&gt;
+&lt;/para&gt;&lt;/listitem&gt;
+&lt;listitem&gt;&lt;para&gt;another &lt;emphasis&gt;item&lt;/emphasis&gt;&lt;/para&gt;&lt;/listitem&gt;
+&lt;/itemizedlist&gt;</doc>
+</class>" %gir-footer)))))
+    (and (contains? texi
+                    "Press @kbd{Ctrl}+@kbd{F10}, not @code{<kbd>}."
+                    "A <child> element:"
+                    "@itemize @bullet\n@item\none @code{item}\n\n@item\nanother @emph{item}\n\n@end itemize")
+         (not (string-contains texi "picture"))
+         (not (string-contains texi "para>")))))
+
+(test-assert "documentation HTML keeps numbered lists and code"
+  ;; Numbered DocBook lists were made bullets, and HTML in a program
+  ;; listing, or after ``` inside a fenced code block, was changed.
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Steps:
+&lt;orderedlist&gt;
+&lt;listitem&gt;&lt;para&gt;first&lt;/para&gt;&lt;/listitem&gt;
+&lt;listitem&gt;&lt;para&gt;second&lt;/para&gt;&lt;/listitem&gt;
+&lt;/orderedlist&gt;
+
+&lt;informalexample&gt;&lt;programlisting&gt;
+puts (\"&lt;img&gt;\"); /* `tick` */
+&lt;/programlisting&gt;&lt;/informalexample&gt;
+
+```c
+const char *fence = \"```\"; puts (\"&lt;img&gt;\");
+```</doc>
+</class>" %gir-footer)))))
+    (contains? texi
+               "@enumerate\n@item\nfirst\n@item\nsecond\n@end enumerate"
+               "puts (\"<img>\"); /* `tick` */"
+               "const char *fence = \"```\"; puts (\"<img>\");")))
+
 (test-assert "documentation refers to other manuals"
   ;; A manual refers to whatever its links name, in other manuals too.
   (let* ((gobject (gobject-documentation (string-append %gir-header %gir-footer)))
@@ -163,12 +217,12 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
     (close %typelib)
     (contains? texi
                "Calls @var{function} with @var{data}."
-               "@item priority\nPassed.\n\n@item function\nPassed.\n\nfunction to call"
-               "@item %return\nReturned.\n\nthe ID of the source"
+               "@item priority\nPassed: a 32-bit integer.\n\n@item function\nPassed: a procedure.\n\nfunction to call"
+               "@item %return\nReturned: an unsigned 32-bit integer.\n\nthe ID of the source"
                "@item notify\nNot passed: guile-gi supplies it."
                "@item data\nNot passed: guile-gi supplies it.\n\ndata to pass"
                "Runs @var{self}."
-               "@item self\nPassed.\n\na loop")))
+               "@item self\nPassed: a @code{@ref{MainLoop,,<GMainLoop>}}.\n\na loop")))
 
 (define (gio-documentation gir-xml)
   (let* ((%typelib (typelib "Gio" "2.0"))
@@ -205,6 +259,51 @@ See [the guide](https://example.org/guide) ![A picture](picture.png)</doc>
                  "@node AsyncReadyCallback\n@section GAsyncReadyCallback"
                  "A procedure given for it is called as @code{(procedure source-object res)}."
                  "it is also passed @var{data}, last."))))
+
+(test-assert "documentation gives the types of values"
+  ;; What Scheme values each property, argument and return value is,
+  ;; as guile-gi converts them.  Nothing said so.
+  (when (false-if-exception (require "Gio" "2.0"))
+    (let ((texi (texinfo-of (gio-documentation "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\"
+ xmlns:glib=\"http://www.gtk.org/introspection/glib/1.0\">
+<namespace name=\"Gio\">
+<class name=\"Application\">
+<property name=\"application-id\"><doc>The ID.</doc></property>
+<property name=\"flags\"><doc>The flags.</doc></property>
+<method name=\"get_application_id\"><doc>Gets the ID.</doc></method>
+<method name=\"set_flags\"><doc>Sets the flags.</doc></method>
+<glib:signal name=\"command-line\"><doc>Emitted for a command line.</doc></glib:signal>
+</class>
+<class name=\"ListStore\"><method name=\"splice\"><doc>Splices.</doc></method></class>
+</namespace></repository>"))))
+      (contains? texi
+                 ;; properties, read and set
+                 "Its value is a string, or @code{#f}."
+                 "Its value is a @code{@ref{ApplicationFlags,,<GApplicationFlags>}} (or, to set it, a list of its symbols, or one of them)."
+                 ;; arguments, which C can take more of, and returns
+                 "@item self\nPassed: a @code{@ref{Application,,<GApplication>}}."
+                 "@item %return\nReturned: a string, or @code{#f}."
+                 "@item flags\nPassed: a @code{@ref{ApplicationFlags,,<GApplicationFlags>}}, or a list of its symbols, or one of them."
+                 "@item position\nPassed: an unsigned 32-bit integer."
+                 "@item additions\nPassed: a list or vector, each a @code{<GObject>}."
+                 ;; what C gives a signal handler, and takes back
+                 "@item command-line\nPassed: a @code{@ref{ApplicationCommandLine,,<GApplicationCommandLine>}}."
+                 "@item %return\nReturned: a 32-bit integer."))))
+
+(test-assert "documentation gives what in/out values are passed and returned"
+  ;; A list is passed for an array of strings, but a vector returned.
+  ;; A GType is a class, or a number where it has none.  An enum
+  ;; without a GType has the class that guile-gi names after its C type.
+  (and (when (false-if-exception (require "Gio" "2.0"))
+         (contains? (texinfo-of (gio-documentation %gio-gir))
+                    "@deffn {Virtual method} application:do-local-command-line"
+                    "@item arguments\nPassed: a list or vector, each a string.  Returned: a vector, each a string."))
+       (contains? (texinfo-of (gobject-documentation (string-append %gir-header %gir-footer)))
+                  "@item target-type\nPassed: a class, or a GType number.")
+       (let ((xml (call-with-port (typelib "GLib" "2.0") get-string-all)))
+         (and (string-contains xml "<bitfield name=\"FileTest\"><scheme><type name=\"&lt;%GFileTest&gt;\"")
+              (string-contains xml "class=\"&lt;%GFileTest&gt;\" type=\"GLib.FileTest\"")
+              (not (string-contains xml "%GLibFileTest"))))))
 
 (test-assert "guile-procedures.txt lists properties, signals and overrides"
   (when (false-if-exception (require "Gio" "2.0"))

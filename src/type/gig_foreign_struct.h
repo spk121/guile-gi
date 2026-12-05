@@ -43,6 +43,7 @@ bool gig_foreign_struct_is_opaque(const GigForeignStruct *fs);
 bool gig_foreign_struct_is_read_only(const GigForeignStruct *fs);
 SCM gig_foreign_struct_scheme_type(const GigForeignStruct *fs);
 const char *gig_foreign_struct_name(const GigForeignStruct *fs);
+const char *gig_foreign_struct_namespace(const GigForeignStruct *fs);
 size_t gig_foreign_struct_n_fields(const GigForeignStruct *fs);
 const char *gig_foreign_struct_field_name(const GigForeignStruct *fs, size_t i);
 
