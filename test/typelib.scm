@@ -147,6 +147,31 @@ one &lt;literal&gt;item&lt;/literal&gt;
          (not (string-contains texi "picture"))
          (not (string-contains texi "para>")))))
 
+(test-assert "documentation HTML keeps numbered lists and code"
+  ;; Numbered DocBook lists were made bullets, and HTML in a program
+  ;; listing, or after ``` inside a fenced code block, was changed.
+  (let ((texi (texinfo-of
+               (gobject-documentation
+                (string-append %gir-header "<class name=\"Object\">
+<doc>Steps:
+&lt;orderedlist&gt;
+&lt;listitem&gt;&lt;para&gt;first&lt;/para&gt;&lt;/listitem&gt;
+&lt;listitem&gt;&lt;para&gt;second&lt;/para&gt;&lt;/listitem&gt;
+&lt;/orderedlist&gt;
+
+&lt;informalexample&gt;&lt;programlisting&gt;
+puts (\"&lt;img&gt;\"); /* `tick` */
+&lt;/programlisting&gt;&lt;/informalexample&gt;
+
+```c
+const char *fence = \"```\"; puts (\"&lt;img&gt;\");
+```</doc>
+</class>" %gir-footer)))))
+    (contains? texi
+               "@enumerate\n@item\nfirst\n@item\nsecond\n@end enumerate"
+               "puts (\"<img>\"); /* `tick` */"
+               "const char *fence = \"```\"; puts (\"<img>\");")))
+
 (test-assert "documentation refers to other manuals"
   ;; A manual refers to whatever its links name, in other manuals too.
   (let* ((gobject (gobject-documentation (string-append %gir-header %gir-footer)))

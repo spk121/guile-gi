@@ -988,12 +988,24 @@ manuals that refer to each other."
             (let* ((i (car opening))
                    (open (cdr opening))
                    (close (if (equal? open "|[") "]|" open))
-                   (j (string-contains str close (+ i (string-length open))))
+                   (j (if (equal? open "```")
+                          (closing-fence str (+ i 3))
+                          (string-contains str close (+ i (string-length open)))))
                    (end (if j (+ j (string-length close)) (string-length str))))
               (loop end
                     (cons* (substring str i end)
                            (proc (substring str start i))
                            out)))))))
+  ;; Where the ``` that closes a fenced code block from START is: at the
+  ;; start of a line, after spaces, as the parser has it.
+  (define (closing-fence str start)
+    (let loop ((start start))
+      (let ((j (string-contains str "```" start)))
+        (and j
+             (let ((line (string-rindex str #\newline start j)))
+               (if (and line (string-every #\space str (1+ line) j))
+                   j
+                   (loop (+ j 3))))))))
   ;; STR, with each piece from OPEN up to and including CLOSE replaced
   ;; by (PROC TEXT), where TEXT is what is between them.
   (define (between str open close proc)
@@ -1017,13 +1029,22 @@ manuals that refer to each other."
   (define (blocks str)
     (let* ((str (between str "<picture" "</picture>" (const "")))
            (str (between str "<figure" "</figure>" (const "")))
-           (str (rx-replace str "<(img|source)( [^>]*)?/?>" (const "")))
-           (str (between str "<programlisting" "</programlisting>"
-                         (lambda (code)
-                           (string-append "\n\n```\n"
-                                          (string-trim-both code #\newline)
-                                          "\n```\n\n")))))
+           (str (rx-replace str "<(img|source)( [^>]*)?/?>" (const ""))))
       str))
+  ;; A DocBook program listing is code, which the rest leaves as it is.
+  (define (listings str)
+    (between str "<programlisting" "</programlisting>"
+             (lambda (code)
+               (string-append "\n\n```\n"
+                              (string-trim-both code #\newline)
+                              "\n```\n\n"))))
+  ;; The items of a DocBook list, each a line of its own that starts
+  ;; with MARKER, with none between them.
+  (define (list-items str marker)
+    (let* ((str (rx-replace str "<listitem>[ \n]*<para>" (const "<listitem>")))
+           (str (rx-replace str "</para>[ \n]*</listitem>" (const "</listitem>")))
+           (str (rx-replace str "[ \n]*</listitem>[ \n]*" (const ""))))
+      (rx-replace str "[ \n]*<listitem>[ \n]*" (const (string-append "\n" marker)))))
   (define (inline str)
     (let* ((str (tag-replace str '("literal" "code" "filename" "command" "envar"
                                    "type" "constant" "varname" "parameter"
@@ -1041,16 +1062,15 @@ manuals that refer to each other."
                               (string-append "[" (match:substring m 2) "]("
                                              (match:substring m 1) ")"))))
            (str (tag-replace str '("link") (lambda (tag text) text)))
-           (str (rx-replace str "<listitem>[ \n]*<para>" (const "<listitem>")))
-           (str (rx-replace str "</para>[ \n]*</listitem>" (const "</listitem>")))
-           ;; Each item a line of its own, with none between them.
-           (str (rx-replace str "[ \n]*</listitem>[ \n]*" (const "")))
-           (str (rx-replace str "[ \n]*<listitem>[ \n]*" (const "\n- ")))
+           ;; Numbered lists, then the rest.
+           (str (between str "<orderedlist" "</orderedlist>"
+                         (lambda (items) (string-append "\n\n" (list-items items "1. ") "\n\n"))))
+           (str (list-items str "- "))
            (str (rx-replace str "</?(para|note|informalexample|itemizedlist|orderedlist)>"
                             (const "\n\n"))))
       str))
   (if (string-index str #\<)
-      (outside-code inline (outside-code blocks str))
+      (outside-code inline (outside-code blocks (listings str)))
       str))
 
 (define (docstring->stexi links manual str heading)
