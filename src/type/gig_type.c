@@ -540,6 +540,15 @@ g_registered_type_info_get_qualified_name(GIRegisteredTypeInfo *info)
     return concatenate3("%", prefix, g_base_info_get_name(info));
 }
 
+char *
+gig_type_class_name_from_info(GIRegisteredTypeInfo *info)
+{
+    char *name = g_registered_type_info_get_qualified_name(info);
+    char *class_name = bracketize(name);
+    free(name);
+    return class_name;
+}
+
 static SCM
 type_less_p(SCM a, SCM b)
 {

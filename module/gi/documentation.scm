@@ -1162,7 +1162,8 @@ manuals that refer to each other."
            ("real" '("a real number"))
            ("string" '("a string"))
            ("filename" '("a file name, as a string"))
-           ("gtype" `("a GType" ,@(setting '("a class"))))
+           ;; A GType is its class, where it has one, else its number.
+           ("gtype" '("a class, or a GType number"))
            ("enum" `("a " ,(class-ref) ,@(symbols '("one of its symbols"))))
            ("flags" `("a " ,(class-ref)
                       ,@(symbols (if nested?
@@ -1395,16 +1396,29 @@ manual refers to it."
                     (if call? 'out 'in))))
              (typed-role-text
               (lambda (role)
-                (let ((text (role-text role roles))
-                      (vt (%kid 'value-type role)))
-                  (if (and vt (pair? text) (string? (last text))
-                           (string-suffix? "." (last text)))
-                      (append (drop-right text 1)
-                              (list (string-drop-right (last text) 1) ": ")
-                              (value-type-text links manual vt
-                                               (direction (%attr role 'kind)))
-                              '("."))
-                      text))))
+                (let* ((text (role-text role roles))
+                       (vt (%kid 'value-type role))
+                       (kind (%attr role 'kind))
+                       ;; What is passed, and what is returned, of an
+                       ;; in/out value, which can differ.
+                       (passed (and vt (value-type-text links manual vt (if call? 'out 'in))))
+                       (returned (and vt (value-type-text links manual vt (if call? 'in 'out)))))
+                  (cond
+                   ((not (and vt (pair? text) (string? (last text))
+                              (string-suffix? "." (last text))))
+                    text)
+                   ((and (member kind '("inout" "filled"))
+                         (not (equal? passed returned)))
+                    `("Passed: " ,@passed ".  "
+                      ,(if (equal? kind "filled")
+                           "It is filled in, and returned: "
+                           "Returned: ")
+                      ,@returned "."))
+                   (else
+                    (append (drop-right text 1)
+                            (list (string-drop-right (last text) 1) ": ")
+                            (value-type-text links manual vt (direction kind))
+                            '(".")))))))
              (entry
               (lambda (param heading)
                 (let ((role (param-role param)))

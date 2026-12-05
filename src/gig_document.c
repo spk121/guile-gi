@@ -241,14 +241,17 @@ document_type(const GigTypeMeta *meta)
                    gig_foreign_struct_c_name(meta->foreign_struct),
                    gig_foreign_struct_namespace(meta->foreign_struct),
                    gig_foreign_struct_name(meta->foreign_struct), nullable);
-    else if ((gtype == G_TYPE_ENUM || gtype == G_TYPE_FLAGS) && meta->enum_info)
+    else if ((gtype == G_TYPE_ENUM || gtype == G_TYPE_FLAGS) && meta->enum_info) {
         // Not a GType: guile-gi names its class after the C type.
-        scm_printf(SCM_UNDEFINED, "%s\"%s\" class=\"&lt;%%%s%s&gt;\" type=\"%s.%s\"/>", open,
-                   gtype == G_TYPE_ENUM ? "enum" : "flags",
-                   g_base_info_get_namespace(meta->enum_info),
-                   g_base_info_get_name(meta->enum_info),
+        char *class_name = gig_type_class_name_from_info(meta->enum_info);
+        char *escaped = g_markup_escape_text(class_name, -1);
+        scm_printf(SCM_UNDEFINED, "%s\"%s\" class=\"%s\" type=\"%s.%s\"/>", open,
+                   gtype == G_TYPE_ENUM ? "enum" : "flags", escaped,
                    g_base_info_get_namespace(meta->enum_info),
                    g_base_info_get_name(meta->enum_info));
+        g_free(escaped);
+        free(class_name);
+    }
     else if (meta->is_unichar)
         scm_printf(SCM_UNDEFINED, "%s\"character\"/>", open);
     else if (gtype == G_TYPE_STRING)
@@ -721,9 +724,14 @@ do_document(GIBaseInfo *info, const char *_namespace)
 
         if (gtype != G_TYPE_NONE)
             scm_printf(SCM_UNDEFINED, "<type name=\"&lt;%s&gt;\" />", g_type_name(gtype));
-        else
-            scm_printf(SCM_UNDEFINED, "<type name=\"&lt;%%%s%s&gt;\" />",
-                       g_base_info_get_namespace(info), g_base_info_get_name(info));
+        else {
+            // Not a GType: guile-gi names its class after the C type.
+            char *class_name = gig_type_class_name_from_info(info);
+            char *escaped = g_markup_escape_text(class_name, -1);
+            scm_printf(SCM_UNDEFINED, "<type name=\"%s\" />", escaped);
+            g_free(escaped);
+            free(class_name);
+        }
 
         scm_printf(SCM_UNDEFINED, "</scheme>");
 

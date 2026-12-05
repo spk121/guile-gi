@@ -39,6 +39,9 @@ void *gig_type_ref_object(SCM obj);
 bool gig_type_check_typed_object(SCM obj, SCM expected_type);
 SCM gig_type_transfer_object(GType gtype, void *obj, GITransfer transfer);
 SCM gig_type_get_scheme_type_with_info(GIRegisteredTypeInfo *info);
+// The name of the class that guile-gi makes for INFO when it has no
+// GType, such as "<GFileTest>".  Free it.
+char *gig_type_class_name_from_info(GIRegisteredTypeInfo *info);
 size_t gig_type_struct_info_size(GIBaseInfo *info);
 SCM scm_from_gtype(GType x);
 GType scm_to_gtype(SCM x);

@@ -3,7 +3,7 @@
              (gi repository)
              (srfi srfi-64))
 
-(use-modules (oop goops) (ice-9 peg) (sxml simple) (sxml xpath) (srfi srfi-1))
+(use-modules (oop goops) (ice-9 peg) (ice-9 textual-ports) (sxml simple) (sxml xpath) (srfi srfi-1))
 
 (define %markdown-sample
   "Some text.\n\n# A heading\n\nMore text.\n\n```txt\n# a comment\n[group]\n```\n\nThe end.\n")
@@ -289,6 +289,21 @@ const char *fence = \"```\"; puts (\"&lt;img&gt;\");
                  ;; what C gives a signal handler, and takes back
                  "@item command-line\nPassed: a @code{@ref{ApplicationCommandLine,,<GApplicationCommandLine>}}."
                  "@item %return\nReturned: a 32-bit integer."))))
+
+(test-assert "documentation gives what in/out values are passed and returned"
+  ;; A list is passed for an array of strings, but a vector returned.
+  ;; A GType is a class, or a number where it has none.  An enum
+  ;; without a GType has the class that guile-gi names after its C type.
+  (and (when (false-if-exception (require "Gio" "2.0"))
+         (contains? (texinfo-of (gio-documentation %gio-gir))
+                    "@deffn {Virtual method} application:do-local-command-line"
+                    "@item arguments\nPassed: a list or vector, each a string.  Returned: a vector, each a string."))
+       (contains? (texinfo-of (gobject-documentation (string-append %gir-header %gir-footer)))
+                  "@item target-type\nPassed: a class, or a GType number.")
+       (let ((xml (call-with-port (typelib "GLib" "2.0") get-string-all)))
+         (and (string-contains xml "<bitfield name=\"FileTest\"><scheme><type name=\"&lt;%GFileTest&gt;\"")
+              (string-contains xml "class=\"&lt;%GFileTest&gt;\" type=\"GLib.FileTest\"")
+              (not (string-contains xml "%GLibFileTest"))))))
 
 (test-assert "guile-procedures.txt lists properties, signals and overrides"
   (when (false-if-exception (require "Gio" "2.0"))
