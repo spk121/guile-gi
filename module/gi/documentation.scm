@@ -74,6 +74,9 @@
             (lambda (name)
               (cond
                ((symbol? name) name)
+               ;; The typelib calls a constructor a function, so the
+               ;; GIR's constructors must be functions too, to merge.
+               ((equal? name '(core . constructor)) 'function)
                ((eq? (car name) 'core) (cdr name))
                (else (symbol-append (car name) ': (cdr name))))))
 

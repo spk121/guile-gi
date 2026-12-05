@@ -74,6 +74,19 @@
          (null? ((sxpath '(// td // refsect2)) tree))
          (null? ((sxpath '(// refsect2 refsect2)) tree)))))
 
+(test-equal "documentation merges the GIR's constructors"
+  ;; The typelib gives a constructor as a <function>, but the GIR as a
+  ;; <constructor>, so a constructor's documentation was dropped.
+  '("Creates a new main loop.")
+  (let* ((gir "<repository xmlns=\"http://www.gtk.org/introspection/core/1.0\">
+<namespace name=\"GLib\"><record name=\"MainLoop\">
+<constructor name=\"new\"><doc>Creates a new main loop.</doc></constructor>
+</record></namespace></repository>")
+         (%typelib (typelib "GLib" "2.0"))
+         (%doc (parse gir (parse %typelib '()))))
+    (close %typelib)
+    ((sxpath '(namespace record function doc *text*)) %doc)))
+
 (define (documented-procedure lib type long-name)
   ;; The <procedure> element %document emits for LONG-NAME.
   (let* ((xml (with-output-to-string
