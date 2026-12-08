@@ -6,6 +6,16 @@ on:
   pull_request:
     branches: [ master ]
 
+permissions:
+  contents: read
+
+env:
+  LANG: C.UTF-8
+  TERM: dumb
+  VERBOSE: "true"
+  DEBIAN_FRONTEND: noninteractive
+  TZ: America/Los_Angeles
+
 jobs:
   build:
 
@@ -13,8 +23,6 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-    - name: env
-      run: export LANG=C.UTF-8 TERM=dumb VERBOSE=true DEBIAN_FRONTEND=noninteractive TZ=America/Los_Angeles
     - name: install packages
       run: sudo apt-get update && sudo apt-get install -y libgirepository1.0-dev guile-3.0-dev autoconf automake libtool gettext texinfo gnulib texlive
     - name: look for guile

@@ -50,6 +50,19 @@ systems, this translates to
 
 Users of GNU Guix can set up development environments through the provided `guix.scm`.
 
+## Building with Docker
+
+The Dockerfile provides a development environment based on Ubuntu 24.04.
+From the repository root, build the image and run the build and tests:
+
+    docker build --pull -t guile-gi:dev .
+    docker run --rm guile-gi:dev sh -c './bootstrap && ./configure --enable-hardening && make && make check'
+
+The image contains a snapshot of the source; rebuild it after making changes.
+Build output remains in the container and is removed with it. Git history is
+excluded from the image, so use a full checkout for `make distcheck` and release
+tarballs.
+
 ## Running from source
 
 To run one of the examples or your own code with Guile-GI built directly from source,

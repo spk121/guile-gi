@@ -1,0 +1,20 @@
+name: Docker build
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build development image
+        run: docker build --pull --tag guile-gi:ci .
+      - name: Build and test Guile-GI
+        run: docker run --rm guile-gi:ci sh -c './bootstrap && ./configure --enable-hardening && make && make check'
