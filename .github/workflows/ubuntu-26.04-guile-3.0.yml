@@ -53,20 +53,20 @@ jobs:
     - name: make distcheck
       run: make distcheck
     - name: Archive production artifacts
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: dist
         path: dist
     - name: Uncompress tarballs
       run: gunzip *.tar.gz
     - name: Archive tarball
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: tarball
         path: guile_gi*tar
     - name: Archive test logs
       if: always()
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: logs
         path: |
