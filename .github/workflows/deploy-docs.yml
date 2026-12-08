@@ -109,7 +109,7 @@ jobs:
         uses: actions/configure-pages@v5
 
       - name: Upload documentation as artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           # The contents of this directory become the root of the site.
           path: './_site/'
