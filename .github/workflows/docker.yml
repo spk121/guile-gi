@@ -13,7 +13,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build development image
         run: docker build --pull --tag guile-gi:ci .
       - name: Build and test Guile-GI
