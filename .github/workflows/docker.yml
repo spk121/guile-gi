@@ -1,20 +1,168 @@
-name: Docker build
+name: Docker release
 
 on:
   push:
-    branches: [ master ]
-  pull_request:
-    branches: [ master ]
+    tags: ['*']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    runs-on: ubuntu-24.04
+  gate:
+    runs-on: ubuntu-latest
+    outputs:
+      allowed: ${{ steps.ancestry.outputs.allowed }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Build development image
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check tag ancestry
+        id: ancestry
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != push ]; then
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          elif git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/master; then
+            echo 'allowed=true' >> "$GITHUB_OUTPUT"
+          else
+            status=$?
+            if [ "$status" -ne 1 ]; then exit "$status"; fi
+            echo 'Tag is not reachable from master; skipping build and publication.'
+            echo 'allowed=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: gate
+    if: needs.gate.outputs.allowed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    env:
+      LANG: C.UTF-8
+      DEBIAN_FRONTEND: noninteractive
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Install build and forwarding dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential autoconf automake gettext gnulib gobject-introspection \
+            guile-3.0-dev libffi-dev libgirepository1.0-dev libtool pkg-config \
+            texinfo texlive xvfb xauth pulseaudio pulseaudio-utils
+
+      - name: Build and verify distribution
+        run: |
+          command -v g-ir-scanner
+          dpkg-query -W gir1.2-gtk-4.0 gir1.2-pango-1.0 || true
+          ./bootstrap
+          ./configure --enable-hardening --enable-introspection
+          make -j"$(nproc)"
+          xvfb-run -a make distcheck
+          shopt -s nullglob
+          tarballs=(guile_gi-*.tar.gz)
+          test "${#tarballs[@]}" -eq 1
+
+      - name: Build and test image from distribution
         run: docker build --pull --tag guile-gi:ci .
-      - name: Build and test Guile-GI
-        run: docker run --rm guile-gi:ci sh -c './bootstrap && ./configure --enable-hardening && make && make check'
+
+      - name: Test installed example over host X11 and PulseAudio
+        run: |
+          xvfb-run -a bash -euo pipefail <<'SCRIPT'
+          runtime="$GITHUB_WORKSPACE/.docker-ci-runtime"
+          mkdir -m 700 "$runtime"
+          head -c 256 /dev/urandom > "$runtime/cookie"
+          chmod 600 "$runtime/cookie"
+          export PULSE_SERVER="unix:$runtime/native"
+          export PULSE_COOKIE="$runtime/cookie"
+          export PULSE_RUNTIME_PATH="$runtime"
+          pulseaudio --daemonize=no --use-pid-file=no --exit-idle-time=-1 \
+            --log-target=stderr -n \
+            -L "module-native-protocol-unix socket=$runtime/native auth-cookie=$runtime/cookie" \
+            -L "module-null-sink sink_name=ci" &
+          pulse_pid=$!
+          cleanup() {
+            if [ -n "${monitor_pid:-}" ]; then kill "$monitor_pid" 2>/dev/null || true; fi
+            kill "$pulse_pid" 2>/dev/null || true
+            wait "$pulse_pid" 2>/dev/null || true
+            rm -rf "$runtime"
+          }
+          trap cleanup EXIT
+          ready=false
+          for _ in {1..60}; do
+            if pactl info >/dev/null 2>&1; then ready=true; break; fi
+            kill -0 "$pulse_pid"
+            sleep 0.25
+          done
+          "$ready"
+          stdbuf -oL pactl subscribe > "$runtime/events" &
+          monitor_pid=$!
+          sleep 1
+          xauth nlist "$DISPLAY" | sed 's/^..../ffff/' | xauth -f "$runtime/Xauthority" nmerge -
+          common=(
+            --rm --network none --user "$(id -u):$(id -g)"
+            -e HOME=/tmp -e DISPLAY -e XAUTHORITY=/tmp/Xauthority
+            -e CANBERRA_DRIVER=pulse
+            --mount "type=bind,src=/tmp/.X11-unix,dst=/tmp/.X11-unix,readonly"
+            --mount "type=bind,src=$runtime/Xauthority,dst=/tmp/Xauthority,readonly"
+          )
+          timeout 60s docker run "${common[@]}" \
+            -e PULSE_SERVER=unix:/tmp/pulse-native \
+            --mount "type=bind,src=$runtime/native,dst=/tmp/pulse-native" \
+            guile-gi:ci guile /usr/local/share/doc/guile-gi/gtk4-sound.scm --smoke-test
+          sleep 1
+          grep -E "Event 'new' on sink-input #[0-9]+" "$runtime/events"
+          set +e
+          timeout 60s docker run "${common[@]}" \
+            -e PULSE_SERVER=unix:/run/host/no-such-pulse-socket \
+            guile-gi:ci guile /usr/local/share/doc/guile-gi/gtk4-sound.scm --smoke-test
+          status=$?
+          set -e
+          case "$status" in
+            0|124|125|126|127|137)
+              echo "Missing audio server should fail promptly, got status $status" >&2
+              exit 1 ;;
+          esac
+          SCRIPT
+
+      - name: Choose publish tag
+        id: tag
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          tag=
+          if [ "$EVENT_NAME" = push ] && [ "$REF_TYPE" = tag ]; then
+            tag="$REF_NAME"
+          elif [ "$EVENT_NAME" = workflow_dispatch ] && [ "$REF_TYPE" = branch ] && [ "$REF_NAME" = master ]; then
+            if last_tag=$(git describe --tags --abbrev=0 2>/dev/null); then
+              tag="${last_tag}-$(date -u +%Y%m%d)"
+            else
+              echo "::warning::No reachable tag; skipping publication."
+            fi
+          fi
+          if [ -n "$tag" ]; then
+            if [[ ! "$tag" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$ ]]; then
+              echo "Invalid Docker tag: $tag" >&2
+              exit 1
+            fi
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish tested image to GHCR
+        if: steps.tag.outputs.tag != ''
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}:$TAG"
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag guile-gi:ci "$image"
+          docker push "$image"
+          docker logout ghcr.io

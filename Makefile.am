@@ -55,6 +55,9 @@ README: README.md
 #################
 
 info_TEXINFOS = docs/guile-gi.texi
+AM_MAKEINFOFLAGS = -I $(srcdir)
+
+$(srcdir)/docs/guile-gi.info: $(srcdir)/examples/gtk4-sound.scm
 
 dvi: # Don't build dvi
 
@@ -71,6 +74,7 @@ dist_example_DATA = \
   examples/cairo.scm \
   examples/editor.scm \
   examples/gtk4-robustness.scm \
+  examples/gtk4-sound.scm \
   examples/tree-model.scm
 
 dist_emptywindow_DATA = \
