@@ -667,7 +667,8 @@ gig_type_struct_info_size(GIBaseInfo *info)
 // reference to the object: while anything else holds the object, the
 // wrapper is protected from the collector, so that it, and what Scheme
 // keeps on it, lives as long as the object; once only the wrapper holds
-// the object, the wrapper may be collected, which releases the object.
+// the object, the wrapper may be collected, and the object is released
+// as the release policy says.
 static GRecMutex wrapper_lock;
 static SCM wrappers = SCM_BOOL_F;
 static GQuark wrapper_protected_quark;
@@ -1236,22 +1237,72 @@ scm_allocate_boxed(SCM type)
     return scm_make_with_value(type, pointer);
 }
 
-// Objects whose release waits for the thread that owns the default
-// main context, and whether an idle source to release them is pending.
+// How the objects of collected wrappers are released.  Typelibs don't
+// say in which thread an object may be disposed of, so the application
+// chooses, once, for every object: in an idle source of the default
+// main context, at once in the thread that collected the wrapper, or,
+// by default, when it drains them itself.
+typedef enum
+{
+    RELEASE_EXPLICIT,
+    RELEASE_MAIN_CONTEXT,
+    RELEASE_GC_THREAD,
+} ReleasePolicy;
+
+// The policy, whether it was set, the objects waiting to be released,
+// and whether an idle source to release them is pending, all guarded
+// by PENDING_UNREF_LOCK.
 static GMutex pending_unref_lock;
+static ReleasePolicy release_policy = RELEASE_EXPLICIT;
+static bool release_policy_set = false;
 static GSList *pending_unrefs = NULL;
 static bool pending_unref_scheduled = false;
 
-static void
+static SCM sym_explicit;
+static SCM sym_main_context;
+static SCM sym_gc_thread;
+
+// Releases the objects of PENDING, and frees it.  Returns how many
+// there were.
+static size_t
+release_unrefs(GSList *pending)
+{
+    size_t n = 0;
+    for (GSList *x = pending; x != NULL; x = x->next, n++)
+        release_wrapper_ref(x->data);
+    g_slist_free(pending);
+    return n;
+}
+
+// With PENDING_UNREF_LOCK held: takes the waiting objects.
+static GSList *
+take_pending_unrefs(void)
+{
+    GSList *pending = pending_unrefs;
+    pending_unrefs = NULL;
+    return pending;
+}
+
+// Releases the waiting objects, and returns how many there were.
+static size_t
 release_pending_unrefs(void)
 {
     g_mutex_lock(&pending_unref_lock);
-    GSList *pending = pending_unrefs;
-    pending_unrefs = NULL;
+    GSList *pending = take_pending_unrefs();
     g_mutex_unlock(&pending_unref_lock);
-    for (GSList *x = pending; x != NULL; x = x->next)
-        release_wrapper_ref(x->data);
-    g_slist_free(pending);
+    return release_unrefs(pending);
+}
+
+// Called from Scheme: releasing an object can run Scheme code, such as
+// a dispose override or a signal handler, whose error is raised once
+// the objects are all released.
+static size_t
+release_unrefs_from_scheme(GSList *pending)
+{
+    SCM callerr = gig_callerr_begin();
+    size_t n = release_unrefs(pending);
+    gig_callerr_end(callerr);
+    return n;
 }
 
 static gboolean
@@ -1265,56 +1316,132 @@ release_pending_unrefs_in_context(void *data)
     return G_SOURCE_REMOVE;
 }
 
+// With PENDING_UNREF_LOCK held: whether an idle source must be added
+// to release the waiting objects.  The caller adds it after letting go
+// of the lock.
 static bool
-have_pending_unrefs(void)
+need_idle_source(void)
 {
-    g_mutex_lock(&pending_unref_lock);
-    bool pending = pending_unrefs != NULL;
-    g_mutex_unlock(&pending_unref_lock);
-    return pending;
+    if (release_policy != RELEASE_MAIN_CONTEXT || pending_unrefs == NULL
+        || pending_unref_scheduled)
+        return false;
+    pending_unref_scheduled = true;
+    return true;
 }
 
-// Releases the waiting objects while no other thread owns CONTEXT.
-// Checking again after letting go of it releases those another thread
-// queued meanwhile: it failed to acquire CONTEXT because this thread
-// owned it.
 static void
-release_pending_unrefs_if_unowned(GMainContext *context)
+add_idle_source(void)
 {
-    while (have_pending_unrefs() && g_main_context_acquire(context)) {
-        release_pending_unrefs();
-        g_main_context_release(context);
-    }
+    g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);
 }
 
-// The unref function of GObject wrappers.  The collector releases
-// wrappers in a thread of its own, and also in the thread that calls
-// gc, but objects such as GTK widgets must be disposed of in the thread
-// running their main loop: the default main context's.  When this
-// thread owns that context, or can acquire it, the object is released
-// at once.  Otherwise it waits: for the other thread to let go of the
-// context, or, if that thread runs the main loop, for an idle source.
+// The unref function of GObject wrappers.  The collector calls it in
+// a thread of its own, or in the thread that calls gc.  The release
+// policy says whether the object is released here or waits.
 static void
 object_unref(void *object)
 {
-    GMainContext *context = g_main_context_default();
-    if (g_main_context_is_owner(context)) {
-        release_pending_unrefs();
+    g_mutex_lock(&pending_unref_lock);
+    if (release_policy == RELEASE_GC_THREAD) {
+        g_mutex_unlock(&pending_unref_lock);
         release_wrapper_ref(object);
         return;
     }
-    g_mutex_lock(&pending_unref_lock);
     pending_unrefs = g_slist_prepend(pending_unrefs, object);
+    bool schedule = need_idle_source();
     g_mutex_unlock(&pending_unref_lock);
-    release_pending_unrefs_if_unowned(context);
+    if (schedule)
+        add_idle_source();
+}
+
+static SCM
+policy_to_symbol(ReleasePolicy policy)
+{
+    switch (policy) {
+    case RELEASE_MAIN_CONTEXT:
+        return sym_main_context;
+    case RELEASE_GC_THREAD:
+        return sym_gc_thread;
+    case RELEASE_EXPLICIT:
+    default:
+        return sym_explicit;
+    }
+}
+
+static SCM
+scm_gobject_release_policy(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    ReleasePolicy policy = release_policy;
+    g_mutex_unlock(&pending_unref_lock);
+    return policy_to_symbol(policy);
+}
+
+static SCM
+scm_set_gobject_release_policy_x(SCM s_policy)
+{
+#define FUNC_NAME "set-gobject-release-policy!"
+    // Any attempt after the first fails, even with a policy that
+    // isn't one.
+    g_mutex_lock(&pending_unref_lock);
+    if (release_policy_set) {
+        SCM current = policy_to_symbol(release_policy);
+        g_mutex_unlock(&pending_unref_lock);
+        scm_misc_error(FUNC_NAME, "the GObject release policy is already set, to ~S",
+                       scm_list_1(current));
+    }
+    g_mutex_unlock(&pending_unref_lock);
+
+    ReleasePolicy policy;
+    if (scm_is_eq(s_policy, sym_explicit))
+        policy = RELEASE_EXPLICIT;
+    else if (scm_is_eq(s_policy, sym_main_context))
+        policy = RELEASE_MAIN_CONTEXT;
+    else if (scm_is_eq(s_policy, sym_gc_thread))
+        policy = RELEASE_GC_THREAD;
+    else
+        scm_wrong_type_arg_msg(FUNC_NAME, 1, s_policy,
+                               "explicit, main-context or gc-thread");
 
     g_mutex_lock(&pending_unref_lock);
-    bool schedule = pending_unrefs != NULL && !pending_unref_scheduled;
-    if (schedule)
-        pending_unref_scheduled = true;
+    // Another thread may have set it meanwhile.
+    if (release_policy_set) {
+        SCM current = policy_to_symbol(release_policy);
+        g_mutex_unlock(&pending_unref_lock);
+        scm_misc_error(FUNC_NAME, "the GObject release policy is already set, to ~S",
+                       scm_list_1(current));
+    }
+    release_policy_set = true;
+    release_policy = policy;
+    // The objects already waiting follow the new policy too.  With
+    // gc-thread, they are taken with the lock held, so that they are
+    // released in this thread, not by a drain in another.
+    bool schedule = need_idle_source();
+    GSList *release_now = (policy == RELEASE_GC_THREAD) ? take_pending_unrefs() : NULL;
     g_mutex_unlock(&pending_unref_lock);
     if (schedule)
-        g_idle_add_full(G_PRIORITY_DEFAULT, release_pending_unrefs_in_context, NULL, NULL);
+        add_idle_source();
+    release_unrefs_from_scheme(release_now);
+    return SCM_UNSPECIFIED;
+#undef FUNC_NAME
+}
+
+static SCM
+scm_drain_gobject_releases(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    GSList *pending = take_pending_unrefs();
+    g_mutex_unlock(&pending_unref_lock);
+    return scm_from_size_t(release_unrefs_from_scheme(pending));
+}
+
+static SCM
+scm_pending_gobject_release_count(void)
+{
+    g_mutex_lock(&pending_unref_lock);
+    size_t n = g_slist_length(pending_unrefs);
+    g_mutex_unlock(&pending_unref_lock);
+    return scm_from_size_t(n);
 }
 
 static void type_define_fundamental(GType type, SCM extra_supers,
@@ -1465,6 +1592,9 @@ gig_init_types_once(void)
     make_fundamental_proc = scm_c_private_ref("gi oop", "%make-fundamental-class");
 
     sym_sort_key = scm_from_utf8_symbol("sort-key");
+    sym_explicit = scm_from_utf8_symbol("explicit");
+    sym_main_context = scm_from_utf8_symbol("main-context");
+    sym_gc_thread = scm_from_utf8_symbol("gc-thread");
 
     gtype_hash_var = scm_c_private_lookup("gi oop", "%gtype-hash");
     reverse_hash_var = scm_c_private_lookup("gi oop", "%reverse-hash");
@@ -1497,6 +1627,12 @@ gig_init_types_once(void)
     scm_c_define_gsubr("gtype-is-derivable?", 1, 0, 0, scm_type_gtype_is_derivable_p);
     scm_c_define_gsubr("gtype-is-a?", 2, 0, 0, scm_type_gtype_is_a_p);
     scm_c_define_gsubr("%allocate-boxed", 1, 0, 0, scm_allocate_boxed);
+    scm_c_define_gsubr("gobject-release-policy", 0, 0, 0, scm_gobject_release_policy);
+    scm_c_define_gsubr("set-gobject-release-policy!", 1, 0, 0,
+                       scm_set_gobject_release_policy_x);
+    scm_c_define_gsubr("drain-gobject-releases", 0, 0, 0, scm_drain_gobject_releases);
+    scm_c_define_gsubr("pending-gobject-release-count", 0, 0, 0,
+                       scm_pending_gobject_release_count);
 }
 
 void

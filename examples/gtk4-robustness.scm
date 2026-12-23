@@ -68,6 +68,10 @@
              (ice-9 rdelim)
              (ice-9 regex))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 ;;; Small helpers
 
 (define (emit . record)

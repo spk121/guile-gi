@@ -499,6 +499,9 @@ TESTS = \
   test/datetime.scm \
   test/byte-array.scm \
   test/main-loop.scm \
+  test/release-explicit.scm \
+  test/release-gc-thread.scm \
+  test/release-main-context.scm \
   test/threads.scm \
   test/application.scm \
   test/gtk.scm \

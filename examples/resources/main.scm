@@ -4,6 +4,10 @@
 
 (use-modules (gi) (gi util))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 ;; GTK and Gio each have an application:new; Gio's becomes %application:new.
 (use-typelibs
  (("GObject" "2.0") #:select ())

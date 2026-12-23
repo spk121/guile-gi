@@ -40,6 +40,10 @@
              (srfi srfi-9)
              (system foreign))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 (use-typelibs
  (("GObject" "2.0") #:select ())
  (("Gio" "2.0") #:renamer (protect* '(application:new)))

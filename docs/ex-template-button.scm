@@ -1,6 +1,10 @@
 (use-modules (gi) (gi types) (gi util)
              (ice-9 match))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 ;; GObject has a register-type of its own, which would hide
 ;; guile-gi's, so it is renamed out of the way.  GTK and Gio each have
 ;; an application:new; Gio's becomes %application:new, so that
