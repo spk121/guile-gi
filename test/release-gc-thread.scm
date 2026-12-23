@@ -7,6 +7,10 @@
              (srfi srfi-1)
              (srfi srfi-64))
 
+;; The key of the error that THUNK raises, or #f.
+(define (error-key thunk)
+  (catch #t (lambda () (thunk) #f) (lambda (key . args) key)))
+
 (test-begin "release-gc-thread")
 
 (use-typelibs ("GObject" "2.0"))
@@ -72,21 +76,26 @@
     (and (collect-until (lambda () (>= (disposed-count) 50)))
          (zero? (pending-gobject-release-count)))))
 
-(test-assert "they are released in the collector's thread, not the main thread"
+(test-assert "they are released by the collector, not in a thread that waits"
+  ;; Guile runs finalizers in a thread of its own, and in a thread that
+  ;; calls gc: here, a worker, while this thread only waits for it.
   (begin
     (take-disposed!)
     (make-some 100)
-    (collect-until (lambda () (>= (disposed-count) 50)))
-    ;; Guile runs finalizers in a thread of its own.
-    (any (lambda (t) (not (eq? t (current-thread)))) (take-disposed!))))
+    (join-thread
+     (begin-thread
+      (collect-until (lambda () (>= (disposed-count) 50)))))
+    (let ((disposed (take-disposed!)))
+      (and (>= (length disposed) 50)
+           (not (memq (current-thread) disposed))))))
 
 (test-equal "there is nothing to drain"
   0
   (drain-gobject-releases))
 
-(test-error "the policy can be set only once"
+(test-eq "the policy can be set only once"
   'misc-error
-  (set-gobject-release-policy! 'explicit))
+  (error-key (lambda () (set-gobject-release-policy! 'explicit))))
 
 (test-equal "and stays as it was"
   'gc-thread

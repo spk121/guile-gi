@@ -7,6 +7,10 @@
              (srfi srfi-1)
              (srfi srfi-64))
 
+;; The key of the error that THUNK raises, or #f.
+(define (error-key thunk)
+  (catch #t (lambda () (thunk) #f) (lambda (key . args) key)))
+
 (test-begin "release-main-context")
 
 (require "GLib" "2.0")
@@ -43,10 +47,17 @@
 (define (make-some n)
   (map (lambda (i) (make <Disposed>)) (iota n)))
 
-(define (iterate-default-context)
+;; Runs the default main context until PRED holds.  A finalizer may
+;; queue an object just before it adds the idle source, so this waits
+;; a little when there is nothing to do.
+(define (iterate-until pred)
   (let ((context (main-context:default)))
-    (do ((i 0 (1+ i)))
-        ((or (= i 1000) (not (main-context:iteration? context #f)))))))
+    (let loop ((tries 0))
+      (cond
+       ((pred) #t)
+       ((= tries 200) #f)
+       ((main-context:iteration? context #f) (loop tries))
+       (else (usleep 10000) (loop (1+ tries)))))))
 
 ;; Made, and held, before the policy is set.
 (define made-before (make-some 100))
@@ -64,11 +75,9 @@
          (zero? on-main))))
 
 (test-assert "which releases them in its own thread"
-  (begin
-    (iterate-default-context)
-    (and (zero? (pending-gobject-release-count))
-         (>= on-main 50)
-         (zero? elsewhere))))
+  (and (iterate-until (lambda () (zero? (pending-gobject-release-count))))
+       (>= on-main 50)
+       (zero? elsewhere)))
 
 (test-assert "without a main loop, objects collected later wait"
   (begin
@@ -79,11 +88,9 @@
          (zero? elsewhere))))
 
 (test-assert "objects made before the policy was set are released by the main context"
-  (begin
-    (iterate-default-context)
-    (and (zero? (pending-gobject-release-count))
-         (>= on-main 50)
-         (zero? elsewhere))))
+  (and (iterate-until (lambda () (zero? (pending-gobject-release-count))))
+       (>= on-main 50)
+       (zero? elsewhere)))
 
 (test-assert "objects made after it are disposed of in the thread running the main loop"
   ;; The collector releases them in a thread of its own.
@@ -101,9 +108,9 @@
     (main-loop:run loop)
     (and (> on-main 50) (= elsewhere 0))))
 
-(test-error "the policy can be set only once"
+(test-eq "the policy can be set only once"
   'misc-error
-  (set-gobject-release-policy! 'gc-thread))
+  (error-key (lambda () (set-gobject-release-policy! 'gc-thread))))
 
 (test-equal "and stays as it was"
   'main-context

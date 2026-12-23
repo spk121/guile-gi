@@ -1262,18 +1262,46 @@ static SCM sym_explicit;
 static SCM sym_main_context;
 static SCM sym_gc_thread;
 
+// Releases the objects of PENDING, and frees it.  Returns how many
+// there were.
+static size_t
+release_unrefs(GSList *pending)
+{
+    size_t n = 0;
+    for (GSList *x = pending; x != NULL; x = x->next, n++)
+        release_wrapper_ref(x->data);
+    g_slist_free(pending);
+    return n;
+}
+
+// With PENDING_UNREF_LOCK held: takes the waiting objects.
+static GSList *
+take_pending_unrefs(void)
+{
+    GSList *pending = pending_unrefs;
+    pending_unrefs = NULL;
+    return pending;
+}
+
 // Releases the waiting objects, and returns how many there were.
 static size_t
 release_pending_unrefs(void)
 {
     g_mutex_lock(&pending_unref_lock);
-    GSList *pending = pending_unrefs;
-    pending_unrefs = NULL;
+    GSList *pending = take_pending_unrefs();
     g_mutex_unlock(&pending_unref_lock);
-    size_t n = 0;
-    for (GSList *x = pending; x != NULL; x = x->next, n++)
-        release_wrapper_ref(x->data);
-    g_slist_free(pending);
+    return release_unrefs(pending);
+}
+
+// Called from Scheme: releasing an object can run Scheme code, such as
+// a dispose override or a signal handler, whose error is raised once
+// the objects are all released.
+static size_t
+release_unrefs_from_scheme(GSList *pending)
+{
+    SCM callerr = gig_callerr_begin();
+    size_t n = release_unrefs(pending);
+    gig_callerr_end(callerr);
     return n;
 }
 
@@ -1353,6 +1381,17 @@ static SCM
 scm_set_gobject_release_policy_x(SCM s_policy)
 {
 #define FUNC_NAME "set-gobject-release-policy!"
+    // Any attempt after the first fails, even with a policy that
+    // isn't one.
+    g_mutex_lock(&pending_unref_lock);
+    if (release_policy_set) {
+        SCM current = policy_to_symbol(release_policy);
+        g_mutex_unlock(&pending_unref_lock);
+        scm_misc_error(FUNC_NAME, "the GObject release policy is already set, to ~S",
+                       scm_list_1(current));
+    }
+    g_mutex_unlock(&pending_unref_lock);
+
     ReleasePolicy policy;
     if (scm_is_eq(s_policy, sym_explicit))
         policy = RELEASE_EXPLICIT;
@@ -1365,6 +1404,7 @@ scm_set_gobject_release_policy_x(SCM s_policy)
                                "explicit, main-context or gc-thread");
 
     g_mutex_lock(&pending_unref_lock);
+    // Another thread may have set it meanwhile.
     if (release_policy_set) {
         SCM current = policy_to_symbol(release_policy);
         g_mutex_unlock(&pending_unref_lock);
@@ -1373,14 +1413,15 @@ scm_set_gobject_release_policy_x(SCM s_policy)
     }
     release_policy_set = true;
     release_policy = policy;
-    // The objects already waiting follow the new policy too.
+    // The objects already waiting follow the new policy too.  With
+    // gc-thread, they are taken with the lock held, so that they are
+    // released in this thread, not by a drain in another.
     bool schedule = need_idle_source();
-    bool release_now = (policy == RELEASE_GC_THREAD);
+    GSList *release_now = (policy == RELEASE_GC_THREAD) ? take_pending_unrefs() : NULL;
     g_mutex_unlock(&pending_unref_lock);
     if (schedule)
         add_idle_source();
-    if (release_now)
-        release_pending_unrefs();
+    release_unrefs_from_scheme(release_now);
     return SCM_UNSPECIFIED;
 #undef FUNC_NAME
 }
@@ -1388,7 +1429,10 @@ scm_set_gobject_release_policy_x(SCM s_policy)
 static SCM
 scm_drain_gobject_releases(void)
 {
-    return scm_from_size_t(release_pending_unrefs());
+    g_mutex_lock(&pending_unref_lock);
+    GSList *pending = take_pending_unrefs();
+    g_mutex_unlock(&pending_unref_lock);
+    return scm_from_size_t(release_unrefs_from_scheme(pending));
 }
 
 static SCM

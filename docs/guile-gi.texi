@@ -1710,10 +1710,10 @@ it; with @code{main-context} they wait for the idle source.
 @deffn Procedure set-gobject-release-policy! policy
 Make @var{policy}, one of the symbols @code{explicit},
 @code{main-context} and @code{gc-thread}, the release policy.  It can
-be called only once: calling it again, even with the same policy,
-raises a @code{misc-error}, and the policy stays as it was.  Any
-other @var{policy} raises a @code{wrong-type-arg} error, and leaves the
-policy unset.
+be called only once: calling it again, even with the same policy, or
+with one that isn't a policy, raises a @code{misc-error}, and the
+policy stays as it was.  Before then, any other @var{policy} raises a
+@code{wrong-type-arg} error, and leaves the policy unset.
 @end deffn
 
 @deffn Procedure gobject-release-policy
@@ -1729,6 +1729,9 @@ GObjects may be disposed of; with the others there is usually nothing
 to drain, but it may be called to release, at once, references that
 wait for a main context.  Disposing of a GObject can run its signal
 handlers and virtual functions, including those written in Scheme.
+If one of those raises an error, the other references are still
+released, and the first error is raised once they all are; setting
+the @code{gc-thread} policy raises it likewise.
 @end deffn
 
 @deffn Procedure pending-gobject-release-count
