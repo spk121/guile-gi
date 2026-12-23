@@ -3,4 +3,15 @@
 # Create the build system.
 
 set -e -x
+
+version=$(git describe --tags --always 2>/dev/null || :)
+if [ -z "$version" ]; then
+    version=$(sed -n 's/^AC_INIT(\[[^]]*\], \[\([^]]*\)\].*/\1/p' configure.ac)
+fi
+if [ -z "$version" ]; then
+    echo "Unable to determine package version" >&2
+    exit 1
+fi
+printf '@set VERSION %s\n' "$version" > docs/version.texi
+
 exec autoreconf -vfi
