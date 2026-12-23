@@ -1,5 +1,9 @@
 (use-modules (gi) (gi types) (gi util))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 ;; We're going to be creating many GOOPS generic functions
 ;; once we load up the typelibs.  We want the same-named
 ;; GOOPS generic functions to merge: we don't want the

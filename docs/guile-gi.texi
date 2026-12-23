@@ -1656,12 +1656,111 @@ thread-safe.  Notably, applications using GTK or GLib's main loop need
 all rendering and main loop activities to occur in one thread.  Also, all
 calls to @code{typelib-load} need to be made from the same thread.
 
-Guile's garbage collector runs finalizers in a thread of its own, but an
-object such as a GTK widget has to be disposed of in the thread that runs
-its main loop.  So while a thread runs the default main context, as a
-main loop or @code{application:run} does, guile-gi releases the objects
-of collected wrappers in that thread.  When no main loop is running,
-they are released at once, in whichever thread collects them.
+@menu
+* Releasing GObjects::
+@end menu
+
+@node Releasing GObjects
+@subsection Releasing GObjects
+@cindex garbage collection
+@cindex release policy
+@findex gobject-release-policy
+@findex set-gobject-release-policy!
+@findex drain-gobject-releases
+@findex pending-gobject-release-count
+
+The Scheme object of a GObject holds a reference to it.  Once nothing
+else holds the GObject, Guile's garbage collector may collect the
+Scheme object, and its reference must be released: if it was the last
+one, that disposes of the GObject.  Guile runs finalizers in a thread
+of its own, or in a thread that calls @code{gc}, but some GObjects,
+such as GTK widgets, may only be disposed of in the thread that runs
+their main loop.  Typelibs don't say which GObjects need that, so
+Guile-GI doesn't guess: the application chooses a @dfn{release
+policy}, which applies to every GObject.
+
+@table @code
+@item explicit
+The references wait until the application releases them with
+@code{drain-gobject-releases}, in whichever thread calls it.  This is
+the default.  A program that never drains them never releases the
+GObjects whose Scheme objects were collected.
+
+@item main-context
+The references wait for an idle source of the default main context,
+which releases them in the thread that runs that context, as a main
+loop or @code{application:run} does.  This suits GTK applications.
+While no thread runs the default main context, the references wait.
+
+@item gc-thread
+The references are released at once, in the thread that collected
+the Scheme objects: usually the finalizer thread.  This suits programs
+none of whose GObjects needs a particular thread, and those that run
+no main loop and drain nothing.
+@end table
+
+The policy can be set only once, and is best set at the start of the
+program, before any GObject is made.  It applies to every GObject,
+those made before it was set as well as those made after, because it
+is consulted when a Scheme object is collected.  References that were
+already waiting when it is set follow the new policy too: with
+@code{gc-thread} they are released at once, in the thread that sets
+it; with @code{main-context} they wait for the idle source.
+
+@deffn Procedure set-gobject-release-policy! policy
+Make @var{policy}, one of the symbols @code{explicit},
+@code{main-context} and @code{gc-thread}, the release policy.  It can
+be called only once: calling it again, even with the same policy,
+raises a @code{misc-error}, and the policy stays as it was.  Any
+other @var{policy} raises a @code{wrong-type-arg} error, and leaves the
+policy unset.
+@end deffn
+
+@deffn Procedure gobject-release-policy
+Return the release policy, as a symbol.  It is @code{explicit} until
+the policy is set.
+@end deffn
+
+@deffn Procedure drain-gobject-releases
+Release the references that are waiting, in the calling thread, and
+return how many there were.  With the @code{explicit} policy, the
+application must call it from time to time, in the thread where the
+GObjects may be disposed of; with the others there is usually nothing
+to drain, but it may be called to release, at once, references that
+wait for a main context.  Disposing of a GObject can run its signal
+handlers and virtual functions, including those written in Scheme.
+@end deffn
+
+@deffn Procedure pending-gobject-release-count
+Return how many references wait to be released.
+@end deffn
+
+A GTK application sets the @code{main-context} policy before it makes
+its application object:
+
+@lisp
+(use-modules (gi))
+(set-gobject-release-policy! 'main-context)
+(use-typelibs ("Gtk" "4.0"))
+@end lisp
+
+A program that runs no main loop, and whose GObjects may be disposed
+of in any thread, can choose @code{gc-thread}.  One that runs no main
+loop, but must dispose of its GObjects in a thread of its own, keeps
+the default, and drains them there, as after each unit of work:
+
+@lisp
+(define (process-batch batch)
+  (for-each process-item batch)
+  (drain-gobject-releases))
+@end lisp
+
+In version 0.5.0 and earlier, a GObject was released at once if the
+collecting thread owned the default main context, or could acquire
+it, and otherwise waited for an idle source of the default main
+context.  A program that relied on GObjects being released without
+draining them, and without running a main loop, now holds on to them
+until it drains them, or chooses @code{gc-thread}.
 
 @node Debugging and Profiling
 @section Debugging and Profiling

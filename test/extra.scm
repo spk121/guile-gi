@@ -709,9 +709,9 @@
     (gc) (gc)
     (procedure? (guardian))))
 
-;; The emitters are released by finalizers, which run in their own
-;; thread after a collection, and only then can the handlers be
-;; collected.  If this fails, the log says how many of each were.
+;; The emitters wait to be released after finalizers, which run in
+;; their own thread after a collection, queue them, and only once they
+;; are drained can the handlers be collected.  If this fails, the log says how many of each were.
 (define (collect-emitters-and-handlers)
   (let ((handlers (make-guardian))
         (emitters (make-guardian)))
@@ -725,6 +725,7 @@
       (if (guardian) (drain guardian (1+ n)) n))
     (let loop ((n-emitters 0) (n-handlers 0) (tries 0))
       (gc)
+      (drain-gobject-releases)
       (let ((n-emitters (drain emitters n-emitters))
             (n-handlers (drain handlers n-handlers)))
         (if (or (> n-handlers 50) (= tries 50))
@@ -736,10 +737,8 @@
     (format #t "emitters collected, handlers collected, tries: ~a~%" result)
     (> (cadr result) 50)))
 
-;; The collector releases objects both in its own thread and in the
-;; thread that calls gc.  Only one thread at a time can own the main
-;; context, and objects one thread queued while the other owned it were
-;; released only by an idle source: never, without a main loop.  Each
+;; The collector queues objects both in its own thread and in the
+;; thread that calls gc, and draining must release all of them.  Each
 ;; round drops 100 emitters, and counts the handlers still connected.
 (define (handlers-left-connected)
   (let ((handlers (make-weak-vector 100 #f)))
@@ -758,6 +757,7 @@
                     (if (and handler (is-registered-callback? handler)) (1+ n) n))))))
     (let loop ((tries 0))
       (gc)
+      (drain-gobject-releases)
       (let ((n (count-connected)))
         (if (or (zero? n) (= tries 50))
             n

@@ -43,7 +43,9 @@
                <GObject> <GInterface> <GParam> <GBoxed> <GIBaseInfo>
                <GVariant> <GValue> <GClosure>
                enum->number flags->number
-               transform procedure->closure)
+               transform procedure->closure
+               gobject-release-policy set-gobject-release-policy!
+               drain-gobject-releases pending-gobject-release-count)
   #:replace ((%new . make))
   #:export (use-typelibs
             register-type

@@ -2,6 +2,10 @@
 
 (use-modules (gi) (ice-9 format))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 (use-typelibs
  (("GLib" "2.0") #:select (PRIORITY_DEFAULT idle-add timeout-add))
  (("Gio" "2.0") #:select (application:activate application:run

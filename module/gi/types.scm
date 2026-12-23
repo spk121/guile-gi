@@ -39,6 +39,8 @@
             is-registered-callback?
             get-registered-callback-closure-pointer
             %c-callback-count
+            gobject-release-policy set-gobject-release-policy!
+            drain-gobject-releases pending-gobject-release-count
 
             ;;
             G_TYPE_NONE

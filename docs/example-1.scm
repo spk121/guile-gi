@@ -1,5 +1,9 @@
 (use-modules (gi) (gi repository))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 (require "Gio" "2.0")
 (require "Gtk" "4.0")
 

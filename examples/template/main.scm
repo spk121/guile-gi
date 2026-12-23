@@ -23,6 +23,10 @@
              (ice-9 format)
              (oop goops))
 
+;; Release GObjects, such as widgets, in the thread that runs the
+;; main loop (see "Releasing GObjects" in the manual).
+(set-gobject-release-policy! 'main-context)
+
 ;; GLib's GBytes, for the template; GObject's register-type would hide
 ;; guile-gi's; and GTK and Gio each have an application:new, of which
 ;; Gio's becomes %application:new.

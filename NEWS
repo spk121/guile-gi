@@ -1,3 +1,23 @@
+Unreleased
+
+Incompatible changes
+ - The GObjects of collected Scheme objects are released according to
+   a release policy, which set-gobject-release-policy! sets once, for
+   every GObject, made before or after it is set: in an idle source of
+   the default main context ('main-context), at once in the thread
+   that collected them ('gc-thread), or, by default, when the
+   application calls drain-gobject-releases ('explicit).  Setting it
+   again raises a misc-error.  They used to be released at once when
+   the collecting thread owned or could acquire the default main
+   context, and by an idle source otherwise, which didn't make sure
+   they were released in the thread they needed.  A GTK application
+   should call (set-gobject-release-policy! 'main-context) at its
+   start; a program that runs no main loop should choose 'gc-thread,
+   or drain the releases itself, or it keeps those GObjects.
+   gobject-release-policy and pending-gobject-release-count report the
+   policy and how many releases wait.  See "Releasing GObjects" in the
+   manual.
+
 2026-12-01: version 0.5.0
 
 Incompatible changes
