@@ -1583,6 +1583,7 @@ down some examples.
 
 @menu
 * Window with Button::
+* GTK 4 Sound::
 @end menu
 
 @node Window with Button
@@ -1621,6 +1622,29 @@ same way.
 @example
 @include ex-template-button.scm
 @end example
+
+@node GTK 4 Sound
+@subsection GTK 4 Sound
+
+This simple example demonstrates the GObject Introspection and GTK way
+to play a sound.  It uses GSound 1.0 and libcanberra's PulseAudio
+driver to play the freedesktop sound theme's @code{complete} event.
+It requires Guile-GI, GTK 4 and GSound 1.0 typelibs, the PulseAudio
+libcanberra driver, the freedesktop sound theme, a graphical display and
+an accessible PulseAudio-compatible server.  For example, on Ubuntu
+install @code{gir1.2-gtk-4.0}, @code{gir1.2-gsound-1.0},
+@code{libcanberra-pulse}, and @code{sound-theme-freedesktop}, in
+addition to Guile and Guile-GI.  Ensure display and audio authentication
+are configured, including the PulseAudio socket and cookie when needed.
+
+With the standard @file{/usr/local} prefix, run
+@command{guile /usr/local/share/doc/guile-gi/gtk4-sound.scm} and press
+the button.  Add @option{--smoke-test} to trigger that same button and
+exit with status zero only after asynchronous playback completes
+successfully.  It exits nonzero on errors or a 15-second timeout; this
+checks server playback, not whether a listener can hear it.
+
+@verbatiminclude examples/gtk4-sound.scm
 
 @node Threads and Concurrency
 @section Threads and Concurrency

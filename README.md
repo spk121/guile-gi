@@ -50,18 +50,33 @@ systems, this translates to
 
 Users of GNU Guix can set up development environments through the provided `guix.scm`.
 
-## Building with Docker
+## Running with Docker
 
-The Dockerfile provides a development environment based on Ubuntu 24.04.
-From the repository root, build the image and run the build and tests:
+The published image contains Guile-GI and the GTK 4 examples. Pull a release
+tag from GitHub Packages:
 
-    docker build --pull -t guile-gi:dev .
-    docker run --rm guile-gi:dev sh -c './bootstrap && ./configure --enable-hardening && make && make check'
+    docker pull ghcr.io/spk121/guile-gi:TAG
 
-The image contains a snapshot of the source; rebuild it after making changes.
-Build output remains in the container and is removed with it. Git history is
-excluded from the image, so use a full checkout for `make distcheck` and release
-tarballs.
+On an Ubuntu desktop, the following runs the installed sound example using
+X11 (also available through XWayland) and the user's PulseAudio-compatible
+server. It requires `xauth` and a running graphical and audio session:
+
+```sh
+XAUTH=$(mktemp)
+xauth nlist "$DISPLAY" | sed 's/^..../ffff/' | xauth -f "$XAUTH" nmerge -
+docker run --rm --user "$(id -u):$(id -g)" \
+  -e HOME=/tmp -e DISPLAY -e XAUTHORITY=/tmp/Xauthority \
+  -e PULSE_SERVER=unix:/tmp/pulse-native -e CANBERRA_DRIVER=pulse \
+  -v /tmp/.X11-unix:/tmp/.X11-unix:ro \
+  -v "$XAUTH":/tmp/Xauthority:ro \
+  -v "$XDG_RUNTIME_DIR/pulse/native":/tmp/pulse-native \
+  ghcr.io/spk121/guile-gi:TAG \
+  guile /usr/local/share/doc/guile-gi/gtk4-sound.scm
+rm -f "$XAUTH"
+```
+
+Replace `TAG` with the desired image tag. The mounted sockets grant the
+container access to your display and audio session; only run trusted images.
 
 ## Running from source
 
