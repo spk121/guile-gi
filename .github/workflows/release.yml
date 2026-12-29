@@ -45,7 +45,7 @@ jobs:
           done
 
       - name: Upload to GitHub Release
-        uses: softprops/action-gh-release@v3.0.6
+        uses: softprops/action-gh-release@v3.1.1
         with:
           files: |
             guile_gi-*.tar.gz
